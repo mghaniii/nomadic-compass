@@ -7,10 +7,13 @@ import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
+
 import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
+
+
 
 
 import { AzureOpenAI } from "openai";
@@ -172,39 +175,39 @@ export async function GET(request: Request) {
 // POST - Receive messages
 export async function POST(request: Request) {
   try {
-  console.log("!!! META WEBHOOK DIPANGGIL !!!");
-  const response = new NextResponse(JSON.stringify({ status: "success" }), { status: 200 });
-  // Read raw body first so we can HMAC-verify the exact bytes Meta
-  // signed. request.json() would re-encode and break the signature.
-  const rawBody = await request.text()
-  const signature = request.headers.get('x-hub-signature-256')
+    console.log("!!! META WEBHOOK DIPANGGIL !!!");
 
-  if (!verifyMetaWebhookSignature(rawBody, signature)) {
-    // 401 (not 200) — we want Meta's delivery dashboard to show failures
-    // loudly if a misconfiguration causes signatures to stop matching,
-    // rather than silently eating events.
-    console.warn('[webhook] rejected request with invalid signature')
-    return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
-  }
+    // 1. BACA RAW BODY DULU (HANYA SEKALI)
+    const rawBody = await request.text();
+    const signature = request.headers.get('x-hub-signature-256');
 
-  let body: { entry?: WhatsAppWebhookEntry[] }
-  try {
-    body = JSON.parse(rawBody)
-  } catch {
-    return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
-  }
+    // 2. VERIFIKASI SIGNATURE (Satpam Keamanan - WAJIB!)
+    if (!verifyMetaWebhookSignature(rawBody, signature)) {
+      console.warn('[webhook] rejected request with invalid signature');
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+    }
 
-  // Process asynchronously so we can ack Meta within their timeout.
-  processWebhook(body).catch((error) => {
-    console.error('Error processing webhook:', error)
-  })
+    // 3. BARU PARSE JSON DARI RAW BODY
+    let body;
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+    }
 
-  return NextResponse.json({ status: 'received' }, { status: 200 })
+    console.log("Isi Pesan dari Meta:", JSON.stringify(body));
 
+    // 4. PROSES ASYNCHRONOUS (Jangan pakai await supaya tidak timeout)
+    processWebhook(body).catch((error) => {
+      console.error('Error di latar belakang:', error);
+    });
+
+    // 5. KIRIM RESPON 200 OK
+    return NextResponse.json({ status: 'received' }, { status: 200 });
 
   } catch (error) {
-    console.error("!!! TERJADI ERROR DI DALAM POST !!!", error); // <--- INI SANGAT PENTING
-    return new Response("Error", { status: 500 });
+    console.error("!!! TERJADI ERROR DI DALAM POST !!!", error);
+    return new NextResponse("Error", { status: 500 });
   }
 }
 
