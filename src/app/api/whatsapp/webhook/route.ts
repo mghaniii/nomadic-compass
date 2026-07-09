@@ -18,7 +18,12 @@ import {
 
 import { AzureOpenAI } from "openai";
 
-
+const ai = new AzureOpenAI({
+  apiKey: process.env.AZURE_OPENAI_API_KEY,
+  endpoint: process.env.AZURE_OPENAI_ENDPOINT,
+  apiVersion: "2024-12-01-preview", // Gunakan versi API terbaru yang didukung Azure
+  deployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
+});
 // Lazy-initialized to avoid build-time crash when env vars are missing
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _adminClient: any = null
@@ -168,21 +173,19 @@ export async function GET(request: Request) {
 }
 
 // POST - Receive messages
+// POST - Receive messages
 export async function POST(request: Request) {
   try {
     console.log("!!! META WEBHOOK DIPANGGIL !!!");
 
-    // 1. BACA RAW BODY DULU (HANYA SEKALI)
     const rawBody = await request.text();
     const signature = request.headers.get('x-hub-signature-256');
 
-    // 2. VERIFIKASI SIGNATURE (Satpam Keamanan - WAJIB!)
     if (!verifyMetaWebhookSignature(rawBody, signature)) {
       console.warn('[webhook] rejected request with invalid signature');
       return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
     }
 
-    // 3. BARU PARSE JSON DARI RAW BODY
     let body;
     try {
       body = JSON.parse(rawBody);
@@ -192,10 +195,14 @@ export async function POST(request: Request) {
 
     console.log("Isi Pesan dari Meta:", JSON.stringify(body));
 
-    // 4. PROSES ASYNCHRONOUS (Jangan pakai await supaya tidak timeout)
-    processWebhook(body).catch((error) => {
-      console.error('Error di latar belakang:', error);
-    });
+    // ==========================================
+    // PERUBAHAN UTAMA: GUNAKAN AWAIT DI SINI
+    // ==========================================
+    try {
+      await processWebhook(body);
+    } catch (error) {
+      console.error('Error saat memproses webhook:', error);
+    }
 
     // 5. KIRIM RESPON 200 OK
     return NextResponse.json({ status: 'received' }, { status: 200 });
@@ -589,15 +596,6 @@ async function processMessage(
   let isAiReminderProcessed = false;
 
   if (message.type === 'text' && contentText) {
-
-    const ai = new AzureOpenAI({
-  apiKey: process.env.AZURE_OPENAI_API_KEY,
-  endpoint: process.env.AZURE_OPENAI_ENDPOINT,
-  apiVersion: "2024-12-01-preview", // Gunakan versi API terbaru yang didukung Azure
-  deployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
-});
-
-
       const systemPrompt = `
       Anda adalah "Widom", mesin ekstraksi jadwal.
       Waktu server saat ini: ${new Date().toISOString()} (WIB).
