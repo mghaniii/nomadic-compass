@@ -171,7 +171,9 @@ export async function GET(request: Request) {
 
 // POST - Receive messages
 export async function POST(request: Request) {
+  try {
   console.log("!!! META WEBHOOK DIPANGGIL !!!");
+  const response = new NextResponse(JSON.stringify({ status: "success" }), { status: 200 });
   // Read raw body first so we can HMAC-verify the exact bytes Meta
   // signed. request.json() would re-encode and break the signature.
   const rawBody = await request.text()
@@ -198,6 +200,12 @@ export async function POST(request: Request) {
   })
 
   return NextResponse.json({ status: 'received' }, { status: 200 })
+
+
+  } catch (error) {
+    console.error("!!! TERJADI ERROR DI DALAM POST !!!", error); // <--- INI SANGAT PENTING
+    return new Response("Error", { status: 500 });
+  }
 }
 
 async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
