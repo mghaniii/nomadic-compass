@@ -18,7 +18,12 @@ import {
 
 import { AzureOpenAI } from "openai";
 
-
+const ai = new AzureOpenAI({
+  apiKey: process.env.AZURE_OPENAI_API_KEY,
+  endpoint: process.env.AZURE_OPENAI_ENDPOINT,
+  apiVersion: "2024-12-01-preview", // Gunakan versi API terbaru yang didukung Azure
+  deployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
+});
 // Lazy-initialized to avoid build-time crash when env vars are missing
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _adminClient: any = null
@@ -589,15 +594,6 @@ async function processMessage(
   let isAiReminderProcessed = false;
 
   if (message.type === 'text' && contentText) {
-
-    const ai = new AzureOpenAI({
-  apiKey: process.env.AZURE_OPENAI_API_KEY,
-  endpoint: process.env.AZURE_OPENAI_ENDPOINT,
-  apiVersion: "2024-12-01-preview", // Gunakan versi API terbaru yang didukung Azure
-  deployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
-});
-
-
       const systemPrompt = `
       Anda adalah "Widom", mesin ekstraksi jadwal.
       Waktu server saat ini: ${new Date().toISOString()} (WIB).
