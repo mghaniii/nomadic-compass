@@ -607,7 +607,7 @@ async function processMessage(
 
     try {
         const completion = await ai.chat.completions.create({
-          model: process.env.AZURE_OPENAI_DEPLOYMENT_NAME || 'llama-3.3-70b-versatile',
+          model: process.env.OPENAI_MODEL_NAME || 'llama-3.3-70b-versatile',
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: contentText }
