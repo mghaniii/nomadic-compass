@@ -594,8 +594,69 @@ async function processMessage(
   let isAiReminderProcessed = false;
 
   if (message.type === 'text' && contentText) {
+
+      // ============================================================
+      // 1. SATPAM DIGITAL: CEK APAKAH PENGGUNA SUDAH TERDAFTAR DI DB
+      // ============================================================
+      const { data: userData, error: userError } = await supabaseAdmin()
+        .from('users')
+        .select('*')
+        .eq('phone_number', senderPhone)
+        .single();
+
+      if (!userData) {
+          // Cek apakah dia sedang mencoba mendaftar (Format: REG#Nama)
+          if (contentText.toUpperCase().startsWith('REG#')) {
+              const namaPendaftar = contentText.split('#')[1]?.trim();
+              
+              if (namaPendaftar) {
+                  // Simpan ke database users
+                  await supabaseAdmin().from('users').insert([{ 
+                      phone_number: senderPhone, 
+                      name: namaPendaftar 
+                  }]);
+                  
+                  // Menggunakan variabel accessToken & phoneNumberId asli milik Anda
+                  await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
+                      method: 'POST',
+                      headers: {
+                          'Authorization': `Bearer ${accessToken}`,
+                          'Content-Type': 'application/json',
+                      },
+                      body: JSON.stringify({
+                          messaging_product: "whatsapp",
+                          to: senderPhone,
+                          text: { body: `🎉 *Registrasi Berhasil!*\nSelamat datang, ${namaPendaftar}. Saya adalah Widom, asisten AI pribadi Anda.\nSilakan perintahkan saya untuk mencatat jadwal Anda.` }
+                      })
+                  });
+              } else {
+                  await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
+                      method: 'POST',
+                      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ messaging_product: "whatsapp", to: senderPhone, text: { body: `❌ Format salah. Silakan ketik dengan benar, contoh:\n*REG#Ghani*` } })
+                  });
+              }
+          } else {
+              // Jika belum daftar dan kirim chat biasa, TOLAK AKSESNYA!
+              await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
+                  method: 'POST',
+                  headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ messaging_product: "whatsapp", to: senderPhone, text: { body: `⛔ *Akses Ditolak*\nMaaf, Anda belum terdaftar di sistem WCARM.\n\nSilakan registrasi terlebih dahulu dengan membalas pesan ini menggunakan format:\n*REG#NamaAnda*` } })
+              });
+          }
+          
+          // HENTIKAN PROSES DI SINI (Jangan biarkan dia pakai AI)
+          return NextResponse.json({ status: 'unauthorized_but_handled' });
+      }
+
+      // Ambil nama pengguna yang sudah terdaftar untuk disapa oleh AI
+      const namaUser = userData.name || "Pengguna";
+
+      // ============================================================
+      // 2. INJEKSI LOGIKA AI WIDOM (Menggunakan Groq / Llama 3.3)
+      // ============================================================
       const systemPrompt = `
-      Anda adalah "Widom", mesin ekstraksi jadwal.
+      Anda adalah "Widom", mesin ekstraksi jadwal untuk ${namaUser}.
       Waktu server saat ini: ${new Date().toISOString()} (WIB).
       
       ATURAN MUTLAK:
@@ -613,6 +674,7 @@ async function processMessage(
             { role: "user", content: contentText }
           ],
           temperature: 0.2, // Dibuat rendah agar JSON selalu stabil
+          response_format: { type: "json_object" },
         });
 
         // 1. TANGKAP DAN BERSIHKAN RESPONS AI (SANITASI MARKDOWN)
@@ -625,7 +687,6 @@ async function processMessage(
         let parsedData = { is_reminder: false, task: "", trigger_time: "", motivasi: "" };
         
         try {
-          // Pengekstrak JSON hanya memproses teks yang sudah dibersihkan
           parsedData = JSON.parse(cleanJsonString);
         } catch (e) {
           console.error("Gagal parsing JSON dari AI. Respons mentah:", rawResponse);
@@ -636,22 +697,19 @@ async function processMessage(
         // 2. CEK APAKAH INI PERINTAH PENGINGAT
         if (parsedData.is_reminder) {
             
-            // Konversi WIB ke UTC (Mundur 7 Jam)
-            const waktuWIB = parsedData.trigger_time.replace(' ', 'T'); 
-            const dateObj = new Date(waktuWIB);
-          
             // TEMPELKAN ZONA WAKTU WIB SECARA PAKSA (+07:00)
-const waktuWIB_Pasti = parsedData.trigger_time.replace(' ', 'T') + '+07:00'; 
+            const waktuWIB_Pasti = parsedData.trigger_time.replace(' ', 'T') + '+07:00'; 
 
-// Biarkan mesin JavaScript yang mengonversinya ke UTC secara otomatis
-const triggerTimeUTC = new Date(waktuWIB_Pasti).toISOString();
+            // Biarkan mesin JavaScript mengonversinya ke UTC secara otomatis
+            const triggerTimeUTC = new Date(waktuWIB_Pasti).toISOString();
+
             // Simpan ke Pangkalan Data (Supabase)
             const { error: reminderErr } = await supabaseAdmin()
               .from('reminders')
               .insert([{
-                  phone_number: senderPhone, // Nomor WA Pengguna
-                  task_content: parsedData.task, // Nama Tugas
-                  trigger_time: triggerTimeUTC, // WAKTU YANG SUDAH UTC
+                  phone_number: senderPhone, 
+                  task_content: parsedData.task, 
+                  trigger_time: triggerTimeUTC, 
                   motivasi: parsedData.motivasi,
                   status: 'pending'
               }]);
@@ -661,15 +719,15 @@ const triggerTimeUTC = new Date(waktuWIB_Pasti).toISOString();
                 replyText = "Gagal menyimpan pengingat karena gangguan pangkalan data.";
             } else {
                 console.log("Pengingat berhasil disimpan dalam UTC:", triggerTimeUTC);
-                replyText = `Sistem mencatat: Pengingat "${parsedData.task}" disetel untuk ${parsedData.trigger_time} WIB.`;
+                replyText = `✅ **Jadwal Dicatat!**: Pengingat "${parsedData.task}" disetel untuk ${parsedData.trigger_time} WIB.\n\n💡 *Motivasi:* ${parsedData.motivasi}`;
             }
             
         } else {
             // JIKA BUKAN PENGINGAT
-            replyText = "Mohon maaf, saya adalah AI yang berfungsi eksklusif sebagai mesin pengingat. Saya tidak memiliki kapabilitas untuk merespons percakapan umum. Silakan kirim pesan dengan contoh: ingatkan saya untuk mengerjakan tugas X pada tanggal Y jam Z.";
+            replyText = `Halo ${namaUser}! Mohon maaf, saya adalah AI yang berfungsi eksklusif sebagai mesin pengingat. Silakan kirim pesan dengan contoh: ingatkan saya untuk mengerjakan tugas X pada tanggal Y jam Z.`;
         }
 
-        // 3. TEMBAK BALASAN KE WHATSAPP META
+        // 3. TEMBAK BALASAN KE WHATSAPP META (Menggunakan token asli Anda)
         await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
           method: 'POST',
           headers: {
@@ -686,7 +744,7 @@ const triggerTimeUTC = new Date(waktuWIB_Pasti).toISOString();
         isAiReminderProcessed = true; 
 
       } catch (error) {
-        console.error("Kesalahan Azure OpenAI:", error);
+        console.error("Kesalahan API AI Groq:", error);
       }
   }
   // ============================================================
