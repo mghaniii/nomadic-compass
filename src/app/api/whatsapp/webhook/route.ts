@@ -16,13 +16,11 @@ import {
 
 
 
-import { AzureOpenAI } from "openai";
+import { OpenAI } from "openai";
 
-const ai = new AzureOpenAI({
-  apiKey: process.env.AZURE_OPENAI_API_KEY,
-  endpoint: process.env.AZURE_OPENAI_ENDPOINT,
-  apiVersion: "2024-12-01-preview", // Gunakan versi API terbaru yang didukung Azure
-  deployment: process.env.AZURE_OPENAI_DEPLOYMENT_NAME,
+const ai = new OpenAI({
+ apiKey: process.env.OPENAI_API_KEY,
+  baseURL: process.env.OPENAI_BASE_URL,
 });
 // Lazy-initialized to avoid build-time crash when env vars are missing
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -609,7 +607,7 @@ async function processMessage(
 
     try {
         const completion = await ai.chat.completions.create({
-          model: process.env.AZURE_OPENAI_DEPLOYMENT_NAME || 'gpt-4.1-mini',
+          model: process.env.AZURE_OPENAI_DEPLOYMENT_NAME || 'llama-3.3-70b-versatile',
           messages: [
             { role: "system", content: systemPrompt },
             { role: "user", content: contentText }
