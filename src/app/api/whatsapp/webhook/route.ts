@@ -22,6 +22,154 @@ const ai = new OpenAI({
  apiKey: process.env.OPENAI_API_KEY,
   baseURL: process.env.OPENAI_BASE_URL,
 });
+
+
+// kode dibawah ini adalah konfigurasi dan tipe data untuk pengaturan persona AI, batasan retry, rate limit, dan cache TTL. Ini membantu dalam mengelola interaksi dengan pengguna melalui WhatsApp dan memastikan bahwa sistem dapat menangani permintaan dengan cara yang terstruktur dan efisien.
+const CONFIG = {
+  VALID_PERSONAS: ['formal', 'stoik', 'sarkas', 'militer'] as const,
+  DEFAULT_PERSONA: 'formal',
+  MAX_RETRIES: 3,
+  RETRY_DELAY_MS: 1000,
+  RATE_LIMIT_MAX_REQUESTS: 10,
+  RATE_LIMIT_WINDOW_MS: 60 * 1000, // 1 Menit
+  CACHE_TTL_MS: 5 * 60 * 1000,     // 5 Menit
+} as const;
+
+type PersonaType = typeof CONFIG.VALID_PERSONAS[number];
+
+
+
+function logStructured(level: 'INFO' | 'WARN' | 'ERROR', event: string, metadata: Record<string, any> = {}) {
+  const logPayload = {
+    timestamp: new Date().toISOString(),
+    level,
+    event,
+    service: 'WCARM-Webhook',
+    ...metadata,
+  };
+  
+  if (level === 'ERROR') console.error(JSON.stringify(logPayload));
+  else console.log(JSON.stringify(logPayload));
+}
+
+
+
+interface UserCacheData {
+  name: string;
+  persona: PersonaType;
+}
+
+
+const userCache = new Map<string, { data: UserCacheData; expiresAt: number }>();
+const rateLimiter = new Map<string, { count: number; resetTime: number }>();
+
+
+function checkRateLimit(phone: string): boolean {
+  const now = Date.now();
+  const userLimit = rateLimiter.get(phone);
+
+  if (!userLimit || now > userLimit.resetTime) {
+    rateLimiter.set(phone, { count: 1, resetTime: now + CONFIG.RATE_LIMIT_WINDOW_MS });
+    return true;
+  }
+
+  if (userLimit.count >= CONFIG.RATE_LIMIT_MAX_REQUESTS) {
+    logStructured('WARN', 'RATE_LIMIT_EXCEEDED', { phone });
+    return false;
+  }
+
+  userLimit.count += 1;
+  return true;
+}
+
+
+function getCachedUser(phone: string): UserCacheData | null {
+  const cached = userCache.get(phone);
+  if (!cached) return null;
+
+  // Cache Poisoning Prevention & TTL Validation
+  if (Date.now() > cached.expiresAt || !CONFIG.VALID_PERSONAS.includes(cached.data.persona)) {
+    userCache.delete(phone);
+    return null;
+  }
+
+  return cached.data;
+}
+
+
+function setCachedUser(phone: string, data: UserCacheData): void {
+  userCache.set(phone, {
+    data,
+    expiresAt: Date.now() + CONFIG.CACHE_TTL_MS,
+  });
+}
+
+
+
+//SECURITY: INPUT SANITIZATION & DUAL WHITELIST VALIDATION
+function sanitizeInput(text: string): string {
+  if (!text) return "";
+  // Menghapus karakter kontrol berbahaya, tag HTML/Script, dan trim whitespace
+  return text
+    .replace(/<[^>]*>?/gm, '')
+    .replace(/[\u0000-\u001F\u007F-\u009F]/g, '')
+    .trim();
+}
+
+function isValidPersona(persona: string): persona is PersonaType {
+  return CONFIG.VALID_PERSONAS.includes(persona as any);
+}
+
+//  RELIABILITY: WHATSAPP API FETCHER WITH EXPONENTIAL BACKOFF
+
+async function sendWhatsAppMessage(toPhone: string, textMessage: string, phoneId: string, token: string): Promise<boolean> {
+  const url = `https://graph.facebook.com/v25.0/${phoneId}/messages`;
+  const payload = {
+    messaging_product: "whatsapp",
+    to: toPhone,
+    text: { body: textMessage }
+  };
+
+  for (let attempt = 1; attempt <= CONFIG.MAX_RETRIES; attempt++) {
+    const startTime = performance.now();
+    try {
+      const response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const latencyMs = Math.round(performance.now() - startTime);
+
+      if (response.ok) {
+        logStructured('INFO', 'WA_MESSAGE_SENT', { toPhone, attempt, latencyMs });
+        return true;
+      }
+
+      const errData = await response.json();
+      logStructured('WARN', 'WA_API_RETRY_WARNING', { toPhone, attempt, errData, latencyMs });
+    } catch (error: any) {
+      const latencyMs = Math.round(performance.now() - startTime);
+      logStructured('ERROR', 'WA_API_NETWORK_ERROR', { toPhone, attempt, error: error.message, latencyMs });
+    }
+
+    // Exponential Backoff: 1s, 2s, 4s...
+    if (attempt < CONFIG.MAX_RETRIES) {
+      const backoffDelay = CONFIG.RETRY_DELAY_MS * Math.pow(2, attempt - 1);
+      await new Promise(res => setTimeout(res, backoffDelay));
+    }
+  }
+
+  logStructured('ERROR', 'WA_MESSAGE_FAILED_ALL_RETRIES', { toPhone });
+  return false;
+}
+
+
+// Kode baru diatas ini menambahkan log terstruktur untuk memudahkan debugging dan pemantauan. Setiap log akan mencakup timestamp, level log, event, dan metadata tambahan yang relevan. Ini membantu dalam melacak alur eksekusi dan mendeteksi masalah dengan lebih cepat.
+
 // Lazy-initialized to avoid build-time crash when env vars are missing
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _adminClient: any = null
@@ -174,6 +322,7 @@ export async function GET(request: Request) {
 // POST - Receive messages
 export async function POST(request: Request) {
   try {
+
     console.log("!!! META WEBHOOK DIPANGGIL !!!");
 
     const rawBody = await request.text();
@@ -211,97 +360,285 @@ export async function POST(request: Request) {
   }
 }
 
+
+
 async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
-  if (!body.entry) return
+  if (!body.entry) return;
 
   for (const entry of body.entry) {
     for (const change of entry.changes) {
-      // Template-lifecycle events (status / quality / components
-      // updates from Meta) come in on a different change.field and
-      // have a different value shape — route them through the
-      // dedicated handler. Skip the messaging branches below so we
-      // don't try to read message-shaped fields off a template event.
+      
+      // ======================================================================
+      // GERBANG 0: TEMPLATE LIFECYCLE EVENTS (Kode Asli Anda)
+      // ======================================================================
       if (isTemplateWebhookField(change.field)) {
         await handleTemplateWebhookChange(
           { field: change.field, value: change.value as unknown },
           supabaseAdmin(),
-        )
-        continue
+        );
+        continue;
       }
 
-      const value = change.value
+      const value = change.value;
+      if (!value) continue;
 
-      // Handle status updates
-      if (value.statuses) {
+      // ======================================================================
+      // GERBANG 1: PENANGANAN STATUS UPDATE (Terkirim / Dibaca / Gagal)
+      // Wajib ditaruh SEBELUM filter pesan teks!
+      // ======================================================================
+      if (value.statuses && value.statuses.length > 0) {
         for (const status of value.statuses) {
-          await handleStatusUpdate(status)
+          await handleStatusUpdate(status);
+        }
+        // Jika event ini cuma laporan status (tidak ada pesan chat), langsung lompat!
+        if (!value.messages || value.messages.length === 0) {
+          continue; 
         }
       }
 
-      // Handle incoming messages
-      if (!value.messages || !value.contacts) continue
+      // Pastikan ada pesan dan kontak masuk
+      if (!value.messages || !value.contacts || value.messages.length === 0) {
+        console.log("[Webhook] Bukan pesan chat atau format kontak tidak lengkap, diabaikan.");
+        continue;
+      }
 
-      const phoneNumberId = value.metadata.phone_number_id
+      const message = value.messages[0];
+      const senderPhone = message.from;
+      const phoneNumberId = value.metadata?.phone_number_id;
 
-      // Find user's config by phone_number_id. `.single()` returns
-      // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
-      // operators see the real cause in logs. ≥2 rows shouldn't happen
-      // post-migration 013 (UNIQUE constraint), but a row created
-      // before the constraint, or a race, would still surface here.
+      if (!phoneNumberId) {
+        console.error("[Webhook Error] phone_number_id tidak ditemukan pada metadata!");
+        continue;
+      }
+
+      // ======================================================================
+      // GERBANG 2: PENGAMBILAN KONFIGURASI SAAS & DEKRIPSI TOKEN
+      // Dipindahkan ke ATAS agar AI Widom bisa memakai token asli dari database!
+      // ======================================================================
       const { data: configRows, error: configError } = await supabaseAdmin()
         .from('whatsapp_config')
         .select('*')
-        .eq('phone_number_id', phoneNumberId)
+        .eq('phone_number_id', phoneNumberId);
 
-      if (configError) {
-        console.error(
-          'Error fetching whatsapp_config for phone_number_id:',
-          phoneNumberId,
-          configError
-        )
-        continue
-      }
-
-      if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
-        continue
+      if (configError || !configRows || configRows.length === 0) {
+        console.error(`[Tenancy Error] Konfigurasi tidak ditemukan untuk phone_number_id: ${phoneNumberId}`, configError);
+        continue;
       }
 
       if (configRows.length > 1) {
-        console.error(
-          `Multiple configs (${configRows.length}) found for phone_number_id:`,
-          phoneNumberId,
-          '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
-          'Account owners:',
-          configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-        )
-        continue
+        console.error(`[Tenancy Error] Duplikasi konfigurasi (${configRows.length}) untuk ID: ${phoneNumberId}. Pesan diabaikan.`);
+        continue;
       }
 
-      const config = configRows[0]
+      const config = configRows[0];
+      const decryptedAccessToken = decrypt(config.access_token); // Inilah token asli yang sah!
 
-      const decryptedAccessToken = decrypt(config.access_token)
+      // ======================================================================
+      // GERBANG 3: SATPAM FILTER TEKS, RATE LIMIT, REGISTRASI, & PERSONA
+      // ======================================================================
+      if (message.type !== 'text' || !message.text?.body) {
+        console.log(`[Webhook] Pesan dari ${senderPhone} bertipe "${message.type}". Diabaikan karena bukan teks.`);
+        
+        // OPSI: Jika Anda ingin pesan non-teks diproses oleh flow engine lama Anda, 
+        // hapus kata 'continue;' di bawah ini dan panggil processMessage(...).
+        continue; 
+      }
 
+      const contentText = sanitizeInput(message.text.body);
+      console.log(`[Webhook] Teks Sah dari ${senderPhone}: "${contentText}"`);
+
+      // 1. Cek Rate Limit
+      if (!checkRateLimit(senderPhone)) {
+        await sendWhatsAppMessage(senderPhone, "⚠️ *Rate Limit*: Anda mengirim pesan terlalu cepat. Mohon tunggu 1 menit.", phoneNumberId, decryptedAccessToken);
+        continue; 
+      }
+
+      const supabase = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
+
+      // 2. Cek Registrasi Pengguna & Memory Cache
+      let userData = getCachedUser(senderPhone);
+
+      if (!userData) {
+        const { data: dbUser, error: dbError } = await supabase
+          .from('users')
+          .select('name, persona')
+          .eq('phone_number', senderPhone)
+          .single();
+
+        if (dbError || !dbUser) {
+          if (contentText.toUpperCase().startsWith('REG#')) {
+            const cleanName = sanitizeInput(contentText.split('#')[1] || "");
+            if (cleanName.length >= 2) {
+              await supabase.from('users').insert([{ phone_number: senderPhone, name: cleanName, persona: CONFIG.DEFAULT_PERSONA }]);
+              await sendWhatsAppMessage(senderPhone, `🎉 *Registrasi Berhasil!*\nSelamat datang, ${cleanName}. Asisten AI Widom siap melayani Anda.`, phoneNumberId, decryptedAccessToken);
+            } else {
+              await sendWhatsAppMessage(senderPhone, "❌ *Format Nama Salah*\nNama minimal 2 karakter. Contoh: *REG#Ghani*", phoneNumberId, decryptedAccessToken);
+            }
+            continue;
+          }
+
+          const pesanSambutan = `👋 *Selamat Datang di WCARM!*\n(WhatsApp Chatbot AI Reminder System)\n\nSaya adalah **Widom**, asisten AI pribadi yang siap mencatat jadwal dan mengingatkan tugas-tugas penting Anda tepat waktu.\n\n🔒 *STATUS: BELUM TERDAFTAR*\nUntuk mulai menggunakan layanan ini, silakan daftarkan nama Anda terlebih dahulu.\n\n👇 *Caranya sangat mudah, cukup balas pesan ini dengan format:*\n*REG#NamaAnda*\n\n*Contoh:* \nREG#Ghani`;
+          
+          await sendWhatsAppMessage(senderPhone, pesanSambutan, phoneNumberId, decryptedAccessToken);
+          continue; // Lompati! Hentikan proses di sini sampai dia mendaftar.
+        }
+
+        userData = {
+          name: dbUser.name,
+          persona: isValidPersona(dbUser.persona) ? dbUser.persona : CONFIG.DEFAULT_PERSONA
+        };
+        setCachedUser(senderPhone, userData);
+      }
+
+      // 3. Intersepsi Perintah Ganti Persona
+      const pesanUpper = contentText.toUpperCase();
+
+      if (pesanUpper === 'PERSONA' || pesanUpper === 'MENU PERSONA') {
+        const katalog = `🎭 *KATALOG PERSONA WIDOM*\n\n1️⃣ *PERSONA#FORMAL* 🧐\n2️⃣ *PERSONA#STOIK* 🏛️\n3️⃣ *PERSONA#SARKAS* 🌶️\n4️⃣ *PERSONA#MILITER* 🪖\n\n💡 *Cara ganti:* Balas pesan ini, contoh: *PERSONA#STOIK*`;
+        await sendWhatsAppMessage(senderPhone, katalog, phoneNumberId, decryptedAccessToken);
+        continue;
+      }
+
+      if (pesanUpper.startsWith('PERSONA#')) {
+        const requestedPersona = sanitizeInput(contentText.split('#')[1] || "").toLowerCase();
+        if (isValidPersona(requestedPersona)) {
+          await supabase.from('users').update({ persona: requestedPersona }).eq('phone_number', senderPhone);
+          setCachedUser(senderPhone, { ...userData, persona: requestedPersona });
+          supabase.from('persona_audit_logs').insert([{ phone_number: senderPhone, old_persona: userData.persona, new_persona: requestedPersona }]).then();
+
+          await sendWhatsAppMessage(senderPhone, `🎭 *Persona Diubah: ${requestedPersona.toUpperCase()}*\nAsisten kini akan menyesuaikan gaya bicaranya.`, phoneNumberId, decryptedAccessToken);
+          continue;
+        } else {
+          await sendWhatsAppMessage(senderPhone, `❌ *Persona Tidak Dikenali*\nPilihan sah: ${CONFIG.VALID_PERSONAS.join(', ')}.`, phoneNumberId, decryptedAccessToken);
+          continue;
+        }
+      }
+      
+
+      const kataKunciPanduan = ['HALO', 'ELO', 'HI', 'HAI', 'PING', 'P', 'HELP', 'BANTUAN', 'PANDUAN', 'CARA PAKAI', 'INFO', 'MENU', 'START'];
+      
+      // Jika pesan pengguna cuma 1-2 kata dan merupakan kata sapaan/bantuan:
+      if (kataKunciPanduan.includes(pesanUpper) || pesanUpper.startsWith('HALO') || pesanUpper.startsWith('HELP')) {
+        const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN WIDOM AI*\nHalo, *${userData.name}*! 👋\n\nSaya adalah asisten pengingat pintar Anda (Gaya bicara aktif: *${userData.persona.toUpperCase()}*).\n\n📌 *APA YANG BISA SAYA LAKUKAN?*\nCukup ketik jadwal Anda dengan bahasa sehari-hari, saya akan mengerti jamnya dan mengingatkan Anda nanti!\n\n💬 *CONTOH CARA MEMBUAT JADWAL:*\n▪️ *"Ingatkan saya rapat zoom besok jam 8 pagi"*\n▪️ *"Tolong ingatkan bayar listrik nanti malam jam 19.30"*\n▪️ *"Ingatkan ngerjain revisi skripsi tanggal 25 Juli jam 14.00"*\n\n🎭 *FITUR GANTI PERSONA (GAYA BICARA):*\nAnda bisa mengubah kepribadian saya kapan saja dengan membalas:\n▪️ *PERSONA* (Untuk melihat katalog)\n▪️ *PERSONA#STOIK* (Gaya filsuf Marcus Aurelius)\n▪️ *PERSONA#SARKAS* (Sindiran pedas biar ga malas)\n▪️ *PERSONA#MILITER* (Tegas & disiplin tinggi)\n\nSilakan coba ketik jadwal pertama Anda sekarang! 👇`;
+
+        await sendWhatsAppMessage(senderPhone, bukuPanduan, phoneNumberId, decryptedAccessToken);
+        continue; // Lompati! Jangan biarkan sapaan "Halo" masuk ke AI Groq (Hemat Token!)
+      }
+     
+      // GERBANG 4: RUANG MESIN AI WIDOM (Groq Llama 3.3 70B & Supabase Scheduler)
+     
+      console.log(`[AI Engine] Memproses pesan dari ${userData.name} (Persona: ${userData.persona.toUpperCase()})...`);
+
+      const ai = new OpenAI({
+        apiKey: process.env.OPENAI_API_KEY,
+        baseURL: process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
+      });
+
+      let instruksiMotivasi = "1 kalimat motivasi kehidupan yang filosofis agar semangat mengerjakan tugas ini.";
+      if (userData.persona === 'stoik') {
+        instruksiMotivasi = "1 kalimat motivasi bertema Stoikisme (mengingat kefanaan waktu, fokus pada apa yang bisa dikontrol ala Marcus Aurelius atau Seneca).";
+      } else if (userData.persona === 'sarkas') {
+        instruksiMotivasi = "1 kalimat sindiran pedas, sarkastik, namun lucu dan menohok agar pengguna merasa malu jika menunda-nunda tugas ini.";
+      } else if (userData.persona === 'militer') {
+        instruksiMotivasi = "1 kalimat perintah ala komandan militer yang sangat tegas, keras, tanpa basa-basi, menuntut eksekusi instan dan disiplin mutlak.";
+      }
+
+      const systemPrompt = `
+      Anda adalah "Widom", asisten pribadi dan mesin ekstraksi jadwal untuk ${userData.name}.
+      Kepribadian dan gaya bicara Anda saat ini adalah: ${userData.persona.toUpperCase()}.
+      Waktu server saat ini: ${new Date().toISOString()} (WIB).
+      
+      ATURAN MUTLAK:
+      1. Jika pesan pengguna berisi niat untuk mengatur jadwal/pengingat, balas HANYA dengan JSON:
+         {"is_reminder": true, "task": "Nama tugas yang jelas", "trigger_time": "YYYY-MM-DD HH:mm:ss", "motivasi": "${instruksiMotivasi}"}
+      2. Jika pesan pengguna BUKAN tentang pengingat (misal: "halo", "apa kabar", "bantu coding", "pagi"), Anda DILARANG menjawab dengan teks biasa. Cukup balas HANYA dengan JSON:
+         {"is_reminder": false}
+      `;
+
+      try {
+        const completion = await ai.chat.completions.create({
+          model: process.env.OPENAI_MODEL_NAME || 'llama-3.3-70b-versatile',
+          messages: [
+            { role: "system", content: systemPrompt },
+            { role: "user", content: contentText }
+          ],
+          temperature: 0.2,
+          response_format: { type: "json_object" },
+        });
+
+        const rawResponse = completion.choices?.[0]?.message?.content?.trim() || "{}";
+        const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
+        const cleanJsonString = jsonMatch ? jsonMatch[0] : "{}";
+
+        let parsedData = { is_reminder: false, task: "", trigger_time: "", motivasi: "" };
+        try {
+          parsedData = JSON.parse(cleanJsonString);
+        } catch (parseError) {
+          console.error("[AI Engine] Gagal memparsing JSON dari AI. Respons mentah:", rawResponse);
+        }
+
+        let replyText = "";
+
+        if (parsedData.is_reminder && parsedData.task && parsedData.trigger_time) {
+          const waktuWIB_Pasti = parsedData.trigger_time.replace(' ', 'T') + '+07:00'; 
+          const triggerTimeUTC = new Date(waktuWIB_Pasti).toISOString();
+
+          console.log(`[AI Engine] Menyimpan jadwal UTC: ${triggerTimeUTC} untuk tugas: "${parsedData.task}"`);
+
+          const { error: reminderErr } = await supabase
+            .from('reminders')
+            .insert([{
+              phone_number: senderPhone,
+              task_content: parsedData.task,
+              trigger_time: triggerTimeUTC,
+              motivasi: parsedData.motivasi || "",
+              status: 'pending'
+            }]);
+
+          if (reminderErr) {
+            console.error("[Supabase Error] Gagal menyimpan pengingat:", reminderErr);
+            replyText = "❌ Mohon maaf, jadwal gagal dicatat karena terjadi gangguan pada pangkalan data kami.";
+          } else {
+            replyText = `✅ *Jadwal Dicatat!*\n\n📌 *Tugas:* "${parsedData.task}"\n⏰ *Waktu:* ${parsedData.trigger_time} WIB\n\n💡 *Widom (${userData.persona.toUpperCase()}):*\n"${parsedData.motivasi}"`;
+          }
+
+        } else {
+          replyText = `Halo, *${userData.name}*! 👋\n\nMaaf, saya didesain khusus untuk mencatat jadwal & pengingat, jadi saya tidak bisa merespons obrolan umum tersebut.\n\n💡 *Bingung cara pakainya?*\nKetik **PANDUAN** atau **HELP** untuk melihat contoh perintah dan cara mengganti gaya bicara bot.\n\nAtau langsung ketik jadwal Anda, contoh:\n*"Ingatkan saya untuk kerja kelompok besok jam 9 pagi"*`;
+        }
+
+        // Tembakkan balasan menggunakan decryptedAccessToken asli dari database!
+        await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, decryptedAccessToken);
+
+      } catch (aiError: any) {
+        console.error("[AI Engine Fatal Error] Kegagalan pada Groq API:", aiError.message);
+        await sendWhatsAppMessage(
+          senderPhone, 
+          "⚠️ Mohon maaf, otak AI sedang mengalami kepadatan lalu lintas sesaat. Silakan coba kirim ulang jadwal Anda dalam beberapa detik.", 
+          phoneNumberId, 
+          decryptedAccessToken
+        );
+      }
+
+      // ======================================================================
+      // GERBANG 5: LEGACY FLOW ENGINE (Opsional)
+      // Karena pesan teks sudah selesai ditangani oleh AI Widom di atas, kita ketik continue
+      // agar bot TIDAK membalas dua kali dengan memanggil processMessage di bawah.
+      // ======================================================================
+      continue; 
+
+      /* Catatan Arsitek: Jika Anda kelak ingin fungsi processMessage(message, contact, ...) 
+      tetap dipanggil (misalnya untuk mencatat riwayat kontak CRM tanpa membalas chat), 
+      Anda bisa membuka komentar di bawah ini dan menghapus 'continue;' di atas:
+      
       for (let i = 0; i < value.messages.length; i++) {
-        const message = value.messages[i]
-        const contact = value.contacts[i] || value.contacts[0]
-
-        await processMessage(
-          message,
-          contact,
-          // Tenancy — drives every contact / conversation lookup
-          // and the engines' active-row dispatch.
-          config.account_id,
-          // Audit / sender-of-record — used as the user_id on row
-          // inserts that need it for NOT NULL FK compliance. Always
-          // the admin who saved the WhatsApp config.
-          config.user_id,
-          decryptedAccessToken,
-          phoneNumberId
-        )
+        const msg = value.messages[i];
+        const contact = value.contacts[i] || value.contacts[0];
+        await processMessage(msg, contact, config.account_id, config.user_id, decryptedAccessToken, phoneNumberId);
       }
-    }
-  }
+      */
+
+    } // Akhir loop change
+  } // Akhir loop entry
 }
 
 // The happy-path status ladder — pending → sent → delivered → read →
@@ -398,7 +735,7 @@ async function handleStatusUpdate(status: {
   if (recUpdateErr) {
     console.error('Error updating broadcast recipient status:', recUpdateErr)
   }
-}
+} 
 
 /**
  * If an inbound message's sender is on a still-unreplied
@@ -591,162 +928,9 @@ async function processMessage(
 // ============================================================
   // INJEKSI LOGIKA AI WIDOM (VERSI HEMAT TOKEN & FOKUS PENGINGAT)
   // ============================================================
-  let isAiReminderProcessed = false;
 
-  if (message.type === 'text' && contentText) {
 
-      // ============================================================
-      // 1. SATPAM DIGITAL: CEK APAKAH PENGGUNA SUDAH TERDAFTAR DI DB
-      // ============================================================
-      const { data: userData, error: userError } = await supabaseAdmin()
-        .from('users')
-        .select('*')
-        .eq('phone_number', senderPhone)
-        .single();
-
-      if (!userData) {
-          // Cek apakah dia sedang mencoba mendaftar (Format: REG#Nama)
-          if (contentText.toUpperCase().startsWith('REG#')) {
-              const namaPendaftar = contentText.split('#')[1]?.trim();
-              
-              if (namaPendaftar) {
-                  // Simpan ke database users
-                  await supabaseAdmin().from('users').insert([{ 
-                      phone_number: senderPhone, 
-                      name: namaPendaftar 
-                  }]);
-                  
-                  // Menggunakan variabel accessToken & phoneNumberId asli milik Anda
-                  await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
-                      method: 'POST',
-                      headers: {
-                          'Authorization': `Bearer ${accessToken}`,
-                          'Content-Type': 'application/json',
-                      },
-                      body: JSON.stringify({
-                          messaging_product: "whatsapp",
-                          to: senderPhone,
-                          text: { body: `🎉 *Registrasi Berhasil!*\nSelamat datang, ${namaPendaftar}. Saya adalah Widom, asisten AI pribadi Anda.\nSilakan perintahkan saya untuk mencatat jadwal Anda.` }
-                      })
-                  });
-              } else {
-                  await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
-                      method: 'POST',
-                      headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-                      body: JSON.stringify({ messaging_product: "whatsapp", to: senderPhone, text: { body: `❌ Format salah. Silakan ketik dengan benar, contoh:\n*REG#Ghani*` } })
-                  });
-              }
-          } else {
-              // Jika belum daftar dan kirim chat biasa, TOLAK AKSESNYA!
-              await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
-                  method: 'POST',
-                  headers: { 'Authorization': `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ messaging_product: "whatsapp", to: senderPhone, text: { body: `⛔ *Akses Ditolak*\nMaaf, Anda belum terdaftar di sistem WCARM.\n\nSilakan registrasi terlebih dahulu dengan membalas pesan ini menggunakan format:\n*REG#NamaAnda*` } })
-              });
-          }
-          
-          // HENTIKAN PROSES DI SINI (Jangan biarkan dia pakai AI)
-          return NextResponse.json({ status: 'unauthorized_but_handled' });
-      }
-
-      // Ambil nama pengguna yang sudah terdaftar untuk disapa oleh AI
-      const namaUser = userData.name || "Pengguna";
-
-      // ============================================================
-      // 2. INJEKSI LOGIKA AI WIDOM (Menggunakan Groq / Llama 3.3)
-      // ============================================================
-      const systemPrompt = `
-      Anda adalah "Widom", mesin ekstraksi jadwal untuk ${namaUser}.
-      Waktu server saat ini: ${new Date().toISOString()} (WIB).
-      
-      ATURAN MUTLAK:
-      1. Jika pesan pengguna berisi niat untuk mengatur jadwal/pengingat, balas dengan JSON:
-         {"is_reminder": true, "task": "Nama tugas", "trigger_time": "YYYY-MM-DD HH:mm:ss", "motivasi": "1 kalimat motivasi kehidupan yang filosofis agar semangat mengerjakan tugas ini."}
-      2. Jika pesan pengguna BUKAN tentang pengingat (misal: "halo", "apa kabar", "bantu saya coding"), Anda DILARANG menjawab. Cukup balas dengan JSON:
-         {"is_reminder": false}
-      `;
-
-    try {
-        const completion = await ai.chat.completions.create({
-          model: process.env.OPENAI_MODEL_NAME || 'llama-3.3-70b-versatile',
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "user", content: contentText }
-          ],
-          temperature: 0.2, // Dibuat rendah agar JSON selalu stabil
-          response_format: { type: "json_object" },
-        });
-
-        // 1. TANGKAP DAN BERSIHKAN RESPONS AI (SANITASI MARKDOWN)
-        const rawResponse = completion.choices?.[0]?.message?.content?.trim() || "{}";
-        
-        // Jaring Regex: Memaksa sistem HANYA mengambil teks dari { sampai }
-        const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
-        const cleanJsonString = jsonMatch ? jsonMatch[0] : "{}";
-        
-        let parsedData = { is_reminder: false, task: "", trigger_time: "", motivasi: "" };
-        
-        try {
-          parsedData = JSON.parse(cleanJsonString);
-        } catch (e) {
-          console.error("Gagal parsing JSON dari AI. Respons mentah:", rawResponse);
-        }
-
-        let replyText = "";
-
-        // 2. CEK APAKAH INI PERINTAH PENGINGAT
-        if (parsedData.is_reminder) {
-            
-            // TEMPELKAN ZONA WAKTU WIB SECARA PAKSA (+07:00)
-            const waktuWIB_Pasti = parsedData.trigger_time.replace(' ', 'T') + '+07:00'; 
-
-            // Biarkan mesin JavaScript mengonversinya ke UTC secara otomatis
-            const triggerTimeUTC = new Date(waktuWIB_Pasti).toISOString();
-
-            // Simpan ke Pangkalan Data (Supabase)
-            const { error: reminderErr } = await supabaseAdmin()
-              .from('reminders')
-              .insert([{
-                  phone_number: senderPhone, 
-                  task_content: parsedData.task, 
-                  trigger_time: triggerTimeUTC, 
-                  motivasi: parsedData.motivasi,
-                  status: 'pending'
-              }]);
-
-            if (reminderErr) {
-                console.error("Gagal menyimpan ke Supabase:", reminderErr);
-                replyText = "Gagal menyimpan pengingat karena gangguan pangkalan data.";
-            } else {
-                console.log("Pengingat berhasil disimpan dalam UTC:", triggerTimeUTC);
-                replyText = `✅ **Jadwal Dicatat!**: Pengingat "${parsedData.task}" disetel untuk ${parsedData.trigger_time} WIB.\n\n💡 *Motivasi:* ${parsedData.motivasi}`;
-            }
-            
-        } else {
-            // JIKA BUKAN PENGINGAT
-            replyText = `Halo ${namaUser}! Mohon maaf, saya adalah AI yang berfungsi eksklusif sebagai mesin pengingat. Silakan kirim pesan dengan contoh: ingatkan saya untuk mengerjakan tugas X pada tanggal Y jam Z.`;
-        }
-
-        // 3. TEMBAK BALASAN KE WHATSAPP META (Menggunakan token asli Anda)
-        await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/messages`, {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${accessToken}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            messaging_product: "whatsapp",
-            to: senderPhone,
-            text: { body: replyText }
-          })
-        });
-        
-        isAiReminderProcessed = true; 
-
-      } catch (error) {
-        console.error("Kesalahan API AI Groq:", error);
-      }
-  }
+// telah dihapus pindah ke web 
   // ============================================================
   // ============================================================
   // AKHIR INJEKSI LOGIKA AI
@@ -787,11 +971,7 @@ async function processMessage(
 
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
-  // Jika AI sudah memproses (menyimpan pengingat/membalas kasual), 
-  // cegah pesan ini masuk ke alur Flow/Automations asli WACM untuk menghindari konflik balasan ganda.
-  if (isAiReminderProcessed) {
-     return; 
-  }
+  
 
   const flowResult = await dispatchInboundToFlows({
     accountId,
