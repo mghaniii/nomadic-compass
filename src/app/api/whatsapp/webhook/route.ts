@@ -1042,9 +1042,9 @@ const activePersona: PersonaType = isValidPersona(rawPersona)
 
   // Jika AI sudah memproses (menyimpan pengingat/membalas kasual), 
   // cegah pesan ini masuk ke alur Flow/Automations asli WACM untuk menghindari konflik balasan ganda.
-  if (isAiReminderProcessed) {
-     return; 
-  }
+  if (isAiProcessed) {
+  return
+}
 
   const flowResult = await dispatchInboundToFlows({
     accountId,
