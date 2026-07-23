@@ -412,26 +412,37 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       }
 
       // ======================================================================
-      // GERBANG 2: PENGAMBILAN KONFIGURASI SAAS & DEKRIPSI TOKEN
-      // Dipindahkan ke ATAS agar AI Widom bisa memakai token asli dari database!
+      // GERBANG 2: PENGAMBILAN TOKEN (SMART FALLBACK: DB -> .ENV VERCEL)
       // ======================================================================
-      const { data: configRows, error: configError } = await supabaseAdmin()
-        .from('whatsapp_config')
-        .select('*')
-        .eq('phone_number_id', phoneNumberId);
+      let activeAccessToken = process.env.META_ACCESS_TOKEN || "";
+      let activeAccountId = "";
+      let activeUserId = "";
 
-      if (configError || !configRows || configRows.length === 0) {
-        console.error(`[Tenancy Error] Konfigurasi tidak ditemukan untuk phone_number_id: ${phoneNumberId}`, configError);
-        continue;
+      try {
+        const { data: configRows, error: configError } = await supabaseAdmin()
+          .from('whatsapp_config')
+          .select('*')
+          .eq('phone_number_id', phoneNumberId);
+
+        if (!configError && configRows && configRows.length > 0) {
+          // 1. Jika config ada di DB, gunakan token dari DB (SaaS Mode)
+          activeAccessToken = decrypt(configRows[0].access_token);
+          activeAccountId = configRows[0].account_id || "";
+          activeUserId = configRows[0].user_id || "";
+          console.log(`[Token System] Menggunakan token dari DB untuk ID: ${phoneNumberId}`);
+        } else {
+          // 2. Jika tidak ada di DB, GUNAKAN FALLBACK DARI .ENV (Local/Env Mode)
+          console.log(`[Token System] Config DB tidak ditemukan. Menggunakan fallback token dari .env Vercel.`);
+        }
+      } catch (err) {
+        console.warn("[Token System] Gagal mengakses tabel whatsapp_config, tetap menggunakan fallback token .env");
       }
 
-      if (configRows.length > 1) {
-        console.error(`[Tenancy Error] Duplikasi konfigurasi (${configRows.length}) untuk ID: ${phoneNumberId}. Pesan diabaikan.`);
+      // Pastikan token benar-teman ada sebelum melanjutkan
+      if (!activeAccessToken) {
+        console.error("[Fatal Error] Token tidak ditemukan di DB maupun di .env Vercel! Pesan diabaikan.");
         continue;
       }
-
-      const config = configRows[0];
-      const decryptedAccessToken = decrypt(config.access_token); // Inilah token asli yang sah!
 
       // ======================================================================
       // GERBANG 3: SATPAM FILTER TEKS, RATE LIMIT, REGISTRASI, & PERSONA
@@ -449,7 +460,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       // 1. Cek Rate Limit
       if (!checkRateLimit(senderPhone)) {
-        await sendWhatsAppMessage(senderPhone, "⚠️ *Rate Limit*: Anda mengirim pesan terlalu cepat. Mohon tunggu 1 menit.", phoneNumberId, decryptedAccessToken);
+        await sendWhatsAppMessage(senderPhone, "⚠️ *Rate Limit*: Anda mengirim pesan terlalu cepat. Mohon tunggu 1 menit.", phoneNumberId, activeAccessToken);
         continue; 
       }
 
@@ -470,16 +481,16 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
             const cleanName = sanitizeInput(contentText.split('#')[1] || "");
             if (cleanName.length >= 2) {
               await supabase.from('users').insert([{ phone_number: senderPhone, name: cleanName, persona: CONFIG.DEFAULT_PERSONA }]);
-              await sendWhatsAppMessage(senderPhone, `🎉 *Registrasi Berhasil!*\nSelamat datang, ${cleanName}. Asisten AI Widom siap melayani Anda.`, phoneNumberId, decryptedAccessToken);
+              await sendWhatsAppMessage(senderPhone, `🎉 *Registrasi Berhasil!*\nSelamat datang, ${cleanName}. Asisten AI Widom siap melayani Anda.`, phoneNumberId, activeAccessToken);
             } else {
-              await sendWhatsAppMessage(senderPhone, "❌ *Format Nama Salah*\nNama minimal 2 karakter. Contoh: *REG#Ghani*", phoneNumberId, decryptedAccessToken);
+              await sendWhatsAppMessage(senderPhone, "❌ *Format Nama Salah*\nNama minimal 2 karakter. Contoh: *REG#Ghani*", phoneNumberId, activeAccessToken);
             }
             continue;
           }
 
           const pesanSambutan = `👋 *Selamat Datang di WCARM!*\n(WhatsApp Chatbot AI Reminder System)\n\nSaya adalah **Widom**, asisten AI pribadi yang siap mencatat jadwal dan mengingatkan tugas-tugas penting Anda tepat waktu.\n\n🔒 *STATUS: BELUM TERDAFTAR*\nUntuk mulai menggunakan layanan ini, silakan daftarkan nama Anda terlebih dahulu.\n\n👇 *Caranya sangat mudah, cukup balas pesan ini dengan format:*\n*REG#NamaAnda*\n\n*Contoh:* \nREG#Ghani`;
           
-          await sendWhatsAppMessage(senderPhone, pesanSambutan, phoneNumberId, decryptedAccessToken);
+          await sendWhatsAppMessage(senderPhone, pesanSambutan, phoneNumberId, activeAccessToken);
           continue; // Lompati! Hentikan proses di sini sampai dia mendaftar.
         }
 
@@ -495,7 +506,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       if (pesanUpper === 'PERSONA' || pesanUpper === 'MENU PERSONA') {
         const katalog = `🎭 *KATALOG PERSONA WIDOM*\n\n1️⃣ *PERSONA#FORMAL* 🧐\n2️⃣ *PERSONA#STOIK* 🏛️\n3️⃣ *PERSONA#SARKAS* 🌶️\n4️⃣ *PERSONA#MILITER* 🪖\n\n💡 *Cara ganti:* Balas pesan ini, contoh: *PERSONA#STOIK*`;
-        await sendWhatsAppMessage(senderPhone, katalog, phoneNumberId, decryptedAccessToken);
+        await sendWhatsAppMessage(senderPhone, katalog, phoneNumberId, activeAccessToken);
         continue;
       }
 
@@ -506,10 +517,10 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           setCachedUser(senderPhone, { ...userData, persona: requestedPersona });
           supabase.from('persona_audit_logs').insert([{ phone_number: senderPhone, old_persona: userData.persona, new_persona: requestedPersona }]).then();
 
-          await sendWhatsAppMessage(senderPhone, `🎭 *Persona Diubah: ${requestedPersona.toUpperCase()}*\nAsisten kini akan menyesuaikan gaya bicaranya.`, phoneNumberId, decryptedAccessToken);
+          await sendWhatsAppMessage(senderPhone, `🎭 *Persona Diubah: ${requestedPersona.toUpperCase()}*\nAsisten kini akan menyesuaikan gaya bicaranya.`, phoneNumberId, activeAccessToken);
           continue;
         } else {
-          await sendWhatsAppMessage(senderPhone, `❌ *Persona Tidak Dikenali*\nPilihan sah: ${CONFIG.VALID_PERSONAS.join(', ')}.`, phoneNumberId, decryptedAccessToken);
+          await sendWhatsAppMessage(senderPhone, `❌ *Persona Tidak Dikenali*\nPilihan sah: ${CONFIG.VALID_PERSONAS.join(', ')}.`, phoneNumberId, activeAccessToken);
           continue;
         }
       }
@@ -521,7 +532,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
       if (kataKunciPanduan.includes(pesanUpper) || pesanUpper.startsWith('HALO') || pesanUpper.startsWith('HELP')) {
         const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN WIDOM AI*\nHalo, *${userData.name}*! 👋\n\nSaya adalah asisten pengingat pintar Anda (Gaya bicara aktif: *${userData.persona.toUpperCase()}*).\n\n📌 *APA YANG BISA SAYA LAKUKAN?*\nCukup ketik jadwal Anda dengan bahasa sehari-hari, saya akan mengerti jamnya dan mengingatkan Anda nanti!\n\n💬 *CONTOH CARA MEMBUAT JADWAL:*\n▪️ *"Ingatkan saya rapat zoom besok jam 8 pagi"*\n▪️ *"Tolong ingatkan bayar listrik nanti malam jam 19.30"*\n▪️ *"Ingatkan ngerjain revisi skripsi tanggal 25 Juli jam 14.00"*\n\n🎭 *FITUR GANTI PERSONA (GAYA BICARA):*\nAnda bisa mengubah kepribadian saya kapan saja dengan membalas:\n▪️ *PERSONA* (Untuk melihat katalog)\n▪️ *PERSONA#STOIK* (Gaya filsuf Marcus Aurelius)\n▪️ *PERSONA#SARKAS* (Sindiran pedas biar ga malas)\n▪️ *PERSONA#MILITER* (Tegas & disiplin tinggi)\n\nSilakan coba ketik jadwal pertama Anda sekarang! 👇`;
 
-        await sendWhatsAppMessage(senderPhone, bukuPanduan, phoneNumberId, decryptedAccessToken);
+        await sendWhatsAppMessage(senderPhone, bukuPanduan, phoneNumberId, activeAccessToken);
         continue; // Lompati! Jangan biarkan sapaan "Halo" masuk ke AI Groq (Hemat Token!)
       }
      
@@ -606,8 +617,8 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           replyText = `Halo, *${userData.name}*! 👋\n\nMaaf, saya didesain khusus untuk mencatat jadwal & pengingat, jadi saya tidak bisa merespons obrolan umum tersebut.\n\n💡 *Bingung cara pakainya?*\nKetik **PANDUAN** atau **HELP** untuk melihat contoh perintah dan cara mengganti gaya bicara bot.\n\nAtau langsung ketik jadwal Anda, contoh:\n*"Ingatkan saya untuk kerja kelompok besok jam 9 pagi"*`;
         }
 
-        // Tembakkan balasan menggunakan decryptedAccessToken asli dari database!
-        await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, decryptedAccessToken);
+        // Tembakkan balasan menggunakan activeAccessToken asli dari database!
+        await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, activeAccessToken);
 
       } catch (aiError: any) {
         console.error("[AI Engine Fatal Error] Kegagalan pada Groq API:", aiError.message);
@@ -615,7 +626,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           senderPhone, 
           "⚠️ Mohon maaf, otak AI sedang mengalami kepadatan lalu lintas sesaat. Silakan coba kirim ulang jadwal Anda dalam beberapa detik.", 
           phoneNumberId, 
-          decryptedAccessToken
+          activeAccessToken
         );
       }
 
