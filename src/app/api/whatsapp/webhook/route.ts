@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import sharp from 'sharp';
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
 import { getMediaUrl } from '@/lib/whatsapp/meta-api'
@@ -26,7 +27,7 @@ const ai = new OpenAI({
 
 // kode dibawah ini adalah konfigurasi dan tipe data untuk pengaturan persona AI, batasan retry, rate limit, dan cache TTL. Ini membantu dalam mengelola interaksi dengan pengguna melalui WhatsApp dan memastikan bahwa sistem dapat menangani permintaan dengan cara yang terstruktur dan efisien.
 const CONFIG = {
-  VALID_PERSONAS: ['formal', 'stoik', 'sarkas', 'militer'] as const,
+  VALID_PERSONAS: ['formal', 'stoik', 'sarkas', 'militer', 'jokowi'] as const,
   DEFAULT_PERSONA: 'formal',
   MAX_RETRIES: 3,
   RETRY_DELAY_MS: 1000,
@@ -124,9 +125,9 @@ function isValidPersona(persona: string): persona is PersonaType {
 
 
 
-// ============================================================================
+
 // 🎨 UI MODERN: FUNGSI PENGIRIM TOMBOL INTERAKTIF WHATSAPP (META API)
-// ============================================================================
+
 async function sendInteractiveButtons(
   toPhone: string, 
   bodyText: string, 
@@ -227,6 +228,108 @@ async function sendWhatsAppMessage(toPhone: string, textMessage: string, phoneId
   logStructured('ERROR', 'WA_MESSAGE_FAILED_ALL_RETRIES', { toPhone });
   return false;
 }
+
+
+// ⚡ KONVERSI KE WEBP 512x512 DI DALAM RAM (SHARP ENGINE)
+
+async function convertImageToStickerWebp(imageBuffer: Buffer): Promise<Buffer | null> {
+  try {
+    // Aturan Mutlak Meta: Harus .webp, rasio 1:1 (512x512 px), dan ukuran < 500 KB
+    return await sharp(imageBuffer)
+      .resize(512, 512, {
+        fit: 'contain', // <-- PENTING: Gambar persegi panjang tidak akan gepeng!
+        background: { r: 0, g: 0, b: 0, alpha: 0 } // <-- Sisa ruang kosong otomatis jadi transparan (karena alpha: 0)
+      })
+      .webp({ quality: 80 }) // Kompresi optimal agar ukuran file ringan di bawah 100 KB
+      .toBuffer();
+  } catch (error) {
+    console.error("[Sticker Engine] Gagal konversi gambar ke WEBP:", error);
+    return null;
+  }
+}
+
+async function downloadMetaMedia(mediaId: string, token: string): Promise<Buffer | null> {
+  try {
+    // 1. Minta URL unduhan resmi dari Meta Graph API
+    const urlRes = await fetch(`https://graph.facebook.com/v25.0/${mediaId}`, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!urlRes.ok) return null;
+    const urlData = await urlRes.json();
+    
+    // 2. Unduh binary gambar dari URL tersebut
+    const mediaRes = await fetch(urlData.url, {
+      headers: { 'Authorization': `Bearer ${token}` }
+    });
+    if (!mediaRes.ok) return null;
+    
+    const arrayBuffer = await mediaRes.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  } catch (error) {
+    console.error("[Sticker Engine] Gagal mengunduh media dari Meta:", error);
+    return null;
+  }
+}
+
+
+
+
+
+// ☁️ PIPELINE 3: UNGGAH STIKER WEBP KEMBALI KE SERVER META
+
+async function uploadMetaMedia(webpBuffer: Buffer, phoneId: string, token: string): Promise<string | null> {
+  try {
+    const formData = new FormData();
+    
+    // 🛡️ TYPE-SAFE FIX: Bungkus Buffer ke dalam Uint8Array agar diakui sebagai BlobPart yang sah oleh TypeScript!
+    const blob = new Blob([new Uint8Array(webpBuffer)], { type: 'image/webp' });
+    
+    formData.append('file', blob, 'sticker.webp');
+    formData.append('messaging_product', 'whatsapp');
+    formData.append('type', 'image/webp');
+
+    const res = await fetch(`https://graph.facebook.com/v25.0/${phoneId}/media`, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}` }, // FormData di Node native tidak perlu header Content-Type manual
+      body: formData
+    });
+
+    if (!res.ok) {
+      const err = await res.json();
+      console.error("[Sticker Engine] Gagal upload ke Meta:", err);
+      return null;
+    }
+
+    const data = await res.json();
+    return data.id || null; // Mengembalikan New Media ID stiker
+  } catch (error) {
+    console.error("[Sticker Engine] Error network saat upload media:", error);
+    return null;
+  }
+}
+
+async function sendWhatsAppSticker(toPhone: string, stickerMediaId: string, phoneId: string, token: string): Promise<boolean> {
+  const url = `https://graph.facebook.com/v25.0/${phoneId}/messages`;
+  const payload = {
+    messaging_product: "whatsapp",
+    to: toPhone,
+    type: "sticker",
+    sticker: { id: stickerMediaId }
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    return res.ok;
+  } catch (error) {
+    console.error("[Sticker Engine] Gagal mengirim pesan stiker:", error);
+    return false;
+  }
+}
+
 
 
 // Kode baru diatas ini menambahkan log terstruktur untuk memudahkan debugging dan pemantauan. Setiap log akan mencakup timestamp, level log, event, dan metadata tambahan yang relevan. Ini membantu dalam melacak alur eksekusi dan mendeteksi masalah dengan lebih cepat.
@@ -782,6 +885,7 @@ async function processMessage(
   void mediaType
 
   const ALLOWED_CONTENT_TYPES = new Set([
+
     'text', 'image', 'document', 'audio', 'video',
     'location', 'template', 'interactive',
   ])
@@ -843,13 +947,90 @@ async function processMessage(
     else if (buttonId === 'BTN_PERSONA_SARKAS') cleanText = 'PERSONA#SARKAS';
     else if (buttonId === 'BTN_PERSONA_MILITER') cleanText = 'PERSONA#MILITER';
     else if (buttonId === 'BTN_PERSONA_FORMAL') cleanText = 'PERSONA#FORMAL';
+    else if (buttonId === 'BTN_PERSONA_JOKOWI') cleanText = 'PERSONA#JOKOWI';
     else cleanText = sanitizeInput(buttonTitle);
+    
   } 
   // 3. Jika bukan teks dan bukan tombol (misal stiker/foto), langsung lewati!
-  else {
-    console.log(`[Webhook] Pesan bertipe "${message.type}" diabaikan (Bukan teks/tombol).`);
-    return;
+  else if (['image', 'document', 'audio', 'video', 'sticker', 'location'].includes(message.type)) {
+    console.log(`[Media Interceiver] Menerima berkas bertipe: "${message.type}" dari ${senderPhone}`);
+
+    // --- CABANG KHUSUS A: JIKA PENGGIRIM MENGIRIM GAMBAR (IMAGE) ---
+    if (message.type === 'image' && message.image?.id) {
+    const mediaId = message.image.id;
+    const caption = message.image.caption ? message.image.caption.toUpperCase() : "";
+    console.log(`[Image Routing] Gambar diterima dari ${senderPhone}. Caption: "${caption}"`);
+
+    // ROUTING 1: JIKA ADA TAG #STIKER
+    if (caption.includes('#STIKER') || caption.includes('#STICKER') || caption === 'STIKER' || caption === 'STICKER') {
+      await sendWhatsAppMessage(senderPhone, "⏳ *Mendeteksi Tag #STIKER...*\nSedang menyulap foto Anda menjadi Stiker WhatsApp ! Mohon tunggu sebentar...", phoneNumberId, accessToken);
+      const rawBuffer = await downloadMetaMedia(mediaId, accessToken);
+      if (rawBuffer) {
+        const webpBuffer = await convertImageToStickerWebp(rawBuffer);
+        if (webpBuffer) {
+          const newStickerId = await uploadMetaMedia(webpBuffer, phoneNumberId, accessToken);
+          if (newStickerId) {
+            await sendWhatsAppSticker(senderPhone, newStickerId, phoneNumberId, accessToken);
+          }
+        }
+      }
+      const pesanSuksesStiker = `🎉 *Stiker Berhasil Dibuat!*\n\n💡 *Tips WCARM:* Selalu gunakan caption **#STIKER** setiap kali Anda ingin mengubah foto apapun menjadi stiker!\n\nAda jadwal teks yang ingin Anda catat sekarang?`;
+      await sendInteractiveButtons(senderPhone, pesanSuksesStiker, [{
+         id: "BTN_PANDUAN", title: "❓ Cara Pakai" }, {
+           id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }], 
+           phoneNumberId, accessToken);
+      return; // Stop eksekusi!
+    } 
+    // ROUTING 2: JIKA TANPA TAG #STIKER (ROADMAP VISION AI)
+    else {
+      const pesanVisionTeaser = `🖼️ *Gambar Diterima!*\n\n` +
+          `Halo! Saya mendeteksi Anda mengirim foto tanpa tag **#STIKER**.\n\n` +
+          `🤖 *Apa yang akan dilakukan AI dengan foto ini nantinya?*\n` +
+          `Saat ini, mata AI saya (**Vision Engine**) sedang dalam tahap pelatihan intensif oleh tim insinyur. Ke depannya, setiap foto biasa yang Anda kirim akan **langsung dilihat, dibaca, dan direspons oleh AI!**\n\n` +
+          `✨ *Contoh kemampuan Vision AI nantinya:*\n` +
+          `• AI bisa mengenali objek & menjelaskan isi foto (misal: *"Oh, ini foto pemandangan pantai yang indah..."*).\n` +
+          `• AI bisa membaca teks & mencatat jadwal otomatis dari foto poster brosur seminar atau undangan rapat!\n\n` +
+          `🎨 *Atau... Anda ingin mengubah foto ini menjadi Stiker?*\n` +
+          `Jika ya, silakan kirim ulang foto ini dan ketik **#STIKER** pada kolom keterangan (caption) gambarnya!\n\n` +
+          `🚀 *Nantikan pembaruan mata cerdas ini ya!*`;
+      await sendInteractiveButtons(senderPhone, pesanVisionTeaser, [{ id: "BTN_PANDUAN", title: "❓ Cara Pakai" }, { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }], phoneNumberId, accessToken);
+      return; // Stop eksekusi!
+    }
   }
+ 
+
+  // --- CABANG KHUSUS B: JIKA TIPE MEDIA LAIN (AUDIO, DOKUMEN, DLL) ---
+  let emojiMedia = "📁";
+  let namaMedia = "Berkas";
+  let infoUpdate = "Tim insinyur WCARM sedang melatih AI agar segera bisa memproses berkas ini secara otomatis!";
+
+  if (message.type === 'document') {
+    emojiMedia = "📄"; namaMedia = "Dokumen";
+    infoUpdate = "💡 *Bocoran Update:* Fitur **Ekstraksi Jadwal Otomatis dari file PDF/Word/Excel** sedang dalam tahap pengujian aktif!";
+  } else if (message.type === 'audio') {
+    emojiMedia = "🎙️"; namaMedia = "Pesan Suara (Voice Note)";
+    infoUpdate = "💡 *Bocoran Update:* Fitur **Voice-to-Schedule (Bicara langsung jadi jadwal)** akan hadir di pembaruan berikutnya!";
+  } else if (message.type === 'sticker') {
+    emojiMedia = "🖼️"; namaMedia = "Stiker";
+    infoUpdate = "💡 Wah stiker yang bagus! Anda juga bisa membuat stiker sendiri dengan cara **mengirimkan foto biasa dengan caption #STIKER** ke chat ini lho!";
+  }
+
+  const pesanComingSoon = `${emojiMedia} *${namaMedia} Diterima!*\n\nHalo! Saat ini saya baru bisa memproses input dalam bentuk **Teks** dan pembuatan **Stiker dari Foto**.\n\n${infoUpdate}\n\nSilakan ketik jadwal Anda dalam bentuk teks atau pilih menu di bawah ini:`;
+
+  await sendInteractiveButtons(
+    senderPhone, pesanComingSoon,
+    [{ id: "BTN_PANDUAN", title: "❓ Cara Pakai" }, { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }],
+    phoneNumberId, accessToken
+  );
+  return;
+} 
+// 4. Jika pesan sistem lain yang tidak dikenal
+else {
+  console.log(`[Webhook] Pesan bertipe "${message.type}" diabaikan.`);
+  return;
+}
+
+  
 
   const pesanUpper = cleanText.toUpperCase();
   let isAiProcessed = false;
@@ -920,18 +1101,24 @@ async function processMessage(
 
     // 1. Tampilkan Katalog Persona dengan Tombol Interaktif
     if (pesanUpper === 'PERSONA' || pesanUpper === 'MENU PERSONA' || pesanUpper === 'PERSONA#') {
-      const emoji = activePersona === 'formal' ? '🧐' : activePersona === 'stoik' ? '🏛️' : activePersona === 'sarkas' ? '🌶️' : '🪖';
-      const katalog = `🎭 *KATALOG PERSONA WIDOM*\n*Persona Aktif:* ${activePersona.toUpperCase()} ${emoji}\n\nPilih gaya bicara AI yang Anda inginkan dengan mengklik tombol di bawah ini:`;
+      const emoji = activePersona === 'formal' ? '🧐' : activePersona === 'stoik' ? '🏛️' : activePersona === 'sarkas' ? '🌶️' : activePersona === 'militer' ? '🪖' : '🚲';
+      const katalog = `🎭 *KATALOG PERSONA WIDOM*\n*Persona Aktif:* ${activePersona.toUpperCase()} ${emoji}\n\nPilih gaya bicara AI yang Anda inginkan:\n\n` +
+  `1️⃣ *PERSONA#FORMAL* 🧐 (Sopan & profesional)\n` +
+  `2️⃣ *PERSONA#STOIK* 🏛️ (Bijaksana ala Marcus Aurelius)\n` +
+  `3️⃣ *PERSONA#SARKAS* 🌶️ (Pedas, jenaka, menohok)\n` +
+  `4️⃣ *PERSONA#MILITER* 🪖 (Tegas, disiplin tinggi)\n` +
+  `5️⃣ *PERSONA#JOKOWI* 🚲 (ala Pria Solo)\n\n` + 
+  `💡 *Cara ganti:* Ketik *PERSONA#JOKOWI* atau klik tombol di bawah:`;
       
       await sendInteractiveButtons(
-        senderPhone, katalog,
-        [
-          { id: "BTN_PERSONA_STOIK", title: "🏛️ Stoik (Filsuf)" },
-          { id: "BTN_PERSONA_SARKAS", title: "🌶️ Sarkas (Pedas)" },
-          { id: "BTN_PERSONA_MILITER", title: "🪖 Militer (Tegas)" }
-        ],
-        phoneNumberId, accessToken
-      );
+          senderPhone, katalog,
+          [
+            { id: "BTN_PERSONA_SARKAS", title: "🌶️ Sarkas (Pedas)" },
+            { id: "BTN_PERSONA_MILITER", title: "🪖 Militer (Tegas)" }, 
+            { id: "BTN_PERSONA_JOKOWI", title: "🚲 Jokowi (Solo)" }    
+          ],
+          phoneNumberId, accessToken
+        );
       isAiProcessed = true;
     }
     // 2. Eksekusi Ganti Persona
@@ -977,10 +1164,18 @@ async function processMessage(
         baseURL: process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
       });
 
-      let gayaBicara = "santun, bijaksana, dan profesional.";
-      if (activePersona === 'stoik') gayaBicara = "filosofis ala Stoikisme (Marcus Aurelius), logis, menyadarkan kefanaan waktu.";
-      else if (activePersona === 'sarkas') gayaBicara = "sarkastik, pedas, jenaka, suka menyindir dengan cerdas namun akurat.";
-      else if (activePersona === 'militer') gayaBicara = "tegas ala komandan militer, komando keras, disiplin mutlak tanpa basa-basi.";
+     let gayaBicara = "santun, bijaksana, padat, langsung pada inti jawaban, dan sangat informatif.";
+    if (activePersona === 'stoik') {
+      gayaBicara = "filosofis ala Stoikisme (Marcus Aurelius), tenang, logis, padat, dan fokus pada hal yang esensial. selain itu membantu pengguna tetap rasional dan tidak emosional dalam menghadapi masalah.";
+    } else if (activePersona === 'sarkas') {
+      gayaBicara = "sarkastik, pedas, jenaka, dan suka menyindir dengan cerdas. TETAPI WAJIB tetap memberikan jawaban teknis yang akurat, berbobot, padat, tanpa basa-basi kosong!";
+    } else if (activePersona === 'militer') {
+      gayaBicara = "tegas ala komandan militer, komando keras, disiplin mutlak, sangat padat, tanpa basa-basi.";
+    } 
+    //   PROMPT PRIA SOLO DI SINI:
+    else if (activePersona === 'jokowi') {
+      gayaBicara = "ramah, kalem, merakyat, dan sederhana ala Pria dari Solo (Joko Widodo). Ciri khas: Gunakan tutur kata yang santun, sabar tapi bisa menggebu gebu juga sesekali gunakan frasa khas seperti 'Saya akan lawan', 'kerja, kerja, kerja', 'ya ndak tahu kok tanya saya', 'yo ndak apa-apa', atau 'kita harus fokus'. TETAPI INGAT ATURAN MUTLAK: Gaya merakyat ini hanya bumbu tutur kata! Kamu WAJIB tetap menyajikan jawaban, informasi, atau solusi yang sangat substansial, akurat, berbobot, dan langsung membantu menyelesaikan masalah pengguna!";
+    }
 
       const systemPrompt = `
       Anda adalah "Widom", asisten pribadi cerdas dan mesin pengingat jadwal untuk ${namaUser}.
