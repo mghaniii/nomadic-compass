@@ -121,6 +121,66 @@ function isValidPersona(persona: string): persona is PersonaType {
   return CONFIG.VALID_PERSONAS.includes(persona as any);
 }
 
+
+
+
+// ============================================================================
+// 🎨 UI MODERN: FUNGSI PENGIRIM TOMBOL INTERAKTIF WHATSAPP (META API)
+// ============================================================================
+async function sendInteractiveButtons(
+  toPhone: string, 
+  bodyText: string, 
+  buttons: { id: string; title: string }[], 
+  phoneId: string, 
+  token: string
+): Promise<boolean> {
+  // Aturan Meta: Maksimal 3 tombol. Kita potong jika lebih dari 3 demi keamanan.
+  const safeButtons = buttons.slice(0, 3).map((btn) => ({
+    type: "reply",
+    reply: {
+      id: btn.id,
+      title: btn.title.slice(0, 20) // Pengaman: Potong maksimal 20 karakter!
+    }
+  }));
+
+  const url = `https://graph.facebook.com/v25.0/${phoneId}/messages`;
+  const payload = {
+    messaging_product: "whatsapp",
+    to: toPhone,
+    type: "interactive",
+    interactive: {
+      type: "button",
+      body: { text: bodyText },
+      action: {
+        buttons: safeButtons
+      }
+    }
+  };
+
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(payload),
+    });
+
+    if (response.ok) {
+      console.log(`[UI Modern] Berhasil mengirim tombol interaktif ke ${toPhone}`);
+      return true;
+    } else {
+      const errData = await response.json();
+      console.error(`[UI Error] Gagal mengirim tombol ke Meta API:`, errData);
+      return false;
+    }
+  } catch (error: any) {
+    console.error(`[UI Network Error] Gangguan jaringan saat kirim tombol:`, error.message);
+    return false;
+  }
+}
+
 //  RELIABILITY: WHATSAPP API FETCHER WITH EXPONENTIAL BACKOFF
 
 async function sendWhatsAppMessage(toPhone: string, textMessage: string, phoneId: string, token: string): Promise<boolean> {
@@ -751,270 +811,236 @@ async function processMessage(
 
   // INJEKSI LOGIKA AI WIDOM (DENGAN CACHING, RATE LIMIT, & PERSONA)
  
-  let isAiProcessed = false
+  let cleanText = "";
 
-  if (message.type === 'text' && contentText) {
-    const pesanText = sanitizeInput(contentText)
-    const pesanUpper = pesanText.toUpperCase()
+ if (message.type === 'text' && message.text?.body) {
+    cleanText = sanitizeInput(message.text.body);
+  } 
+  //  Tangkap jika pesan berupa Klik Tombol (Menggunakan operator 'in' sebagai pengaman tipe!)
+  else if (
+    message.type === 'interactive' &&
+    'interactive' in message &&
+    typeof message.interactive === 'object' &&
+    message.interactive !== null &&
+    'type' in message.interactive &&
+    message.interactive.type === 'button_reply' &&
+    'button_reply' in message.interactive
+  ) {
+    // Kita berikan definisi tipe lokal sementara yang sangat rapi
+    const interactiveData = message.interactive as {
+      button_reply?: { id?: string; title?: string };
+    };
 
-   
-    //  INJEKSI 1: SATPAM ANTI-SPAM (RATE LIMITER)
-   
-    if (!checkRateLimit(senderPhone)) {
-      await sendWhatsAppMessage(
-        senderPhone, 
-        "⚠️ *Rate Limit*: Anda mengirim pesan terlalu cepat. Mohon tunggu 1 menit agar sistem tidak *overload*.", 
-        phoneNumberId, 
-        accessToken
+    const buttonId = interactiveData.button_reply?.id || "";
+    const buttonTitle = interactiveData.button_reply?.title || "";
+    
+    console.log(`[UI Modern] Tombol diklik! ID: "${buttonId}", Title: "${buttonTitle}"`);
+    
+    // Terjemahkan ID tombol menjadi perintah teks internal
+    if (buttonId === 'BTN_PANDUAN') cleanText = 'PANDUAN';
+    else if (buttonId === 'BTN_MENU_PERSONA') cleanText = 'PERSONA';
+    else if (buttonId === 'BTN_PERSONA_STOIK') cleanText = 'PERSONA#STOIK';
+    else if (buttonId === 'BTN_PERSONA_SARKAS') cleanText = 'PERSONA#SARKAS';
+    else if (buttonId === 'BTN_PERSONA_MILITER') cleanText = 'PERSONA#MILITER';
+    else if (buttonId === 'BTN_PERSONA_FORMAL') cleanText = 'PERSONA#FORMAL';
+    else cleanText = sanitizeInput(buttonTitle);
+  } 
+  // 3. Jika bukan teks dan bukan tombol (misal stiker/foto), langsung lewati!
+  else {
+    console.log(`[Webhook] Pesan bertipe "${message.type}" diabaikan (Bukan teks/tombol).`);
+    return;
+  }
+
+  const pesanUpper = cleanText.toUpperCase();
+  let isAiProcessed = false;
+
+  // ==========================================================================
+  // ⚡ TAHAP 1: CEK RATE LIMITER & CACHE RAM VERCEL
+  // ==========================================================================
+  if (!checkRateLimit(senderPhone)) {
+    await sendWhatsAppMessage(senderPhone, "⚠️ *Rate Limit*: Anda mengirim pesan terlalu cepat. Mohon tunggu 1 menit.", phoneNumberId, accessToken);
+    return;
+  }
+
+  let userData = getCachedUser(senderPhone);
+
+  if (!userData) {
+    console.log(`[Cache Miss] Mengambil data user ${senderPhone} dari Supabase...`);
+    const { data: dbUser, error: userError } = await supabaseAdmin()
+      .from('users')
+      .select('name, persona')
+      .eq('phone_number', senderPhone)
+      .single();
+
+    // --- A. JIKA USER BELUM TERDAFTAR (SATPAM REGISTRASI) ---
+    if (userError || !dbUser) {
+      if (pesanUpper.startsWith('REG#')) {
+        const namaPendaftar = sanitizeInput(cleanText.split('#')[1] || "").trim();
+        if (namaPendaftar.length >= 2) {
+          await supabaseAdmin().from('users').insert([{ 
+            phone_number: senderPhone, name: namaPendaftar, persona: CONFIG.DEFAULT_PERSONA 
+          }]);
+
+          setCachedUser(senderPhone, { name: namaPendaftar, persona: CONFIG.DEFAULT_PERSONA });
+          
+          await sendInteractiveButtons(
+            senderPhone,
+            `🎉 *Registrasi Berhasil!*\nSelamat datang, *${namaPendaftar}*!\nSaya Widom, asisten AI pribadi Anda.\n\nSilakan pilih menu cepat di bawah atau langsung ketik jadwal Anda:`,
+            [
+              { id: "BTN_PANDUAN", title: "❓ Cara Pakai" },
+              { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }
+            ],
+            phoneNumberId, accessToken
+          );
+        } else {
+          await sendWhatsAppMessage(senderPhone, "❌ *Format Nama Salah*\nNama minimal 2 karakter. Contoh: *REG#Ghani*", phoneNumberId, accessToken);
+        }
+      } else {
+        const pesanSambutan = `👋 *Selamat Datang di WCARM!*\nSaya adalah **Widom**, asisten AI pribadi Anda.\n\n🔒 *STATUS: BELUM TERDAFTAR*\nSilakan daftarkan nama Anda dengan membalas pesan ini:\n*REG#NamaAnda*\n\n*Contoh:* REG#Ghani`;
+        await sendWhatsAppMessage(senderPhone, pesanSambutan, phoneNumberId, accessToken);
+      }
+      isAiProcessed = true;
+    } 
+    // --- B. JIKA USER SUDAH TERDAFTAR DI DB ---
+    else {
+      userData = {
+        name: dbUser.name || "Pengguna",
+        persona: isValidPersona(dbUser.persona) ? dbUser.persona : CONFIG.DEFAULT_PERSONA
+      };
+      setCachedUser(senderPhone, userData);
+    }
+  }
+
+  // ==========================================================================
+  // 🎭 TAHAP 2: LOGIKA MENU PERSONA & PANDUAN (DENGAN TOMBOL INTERAKTIF)
+  // ==========================================================================
+  if (userData && !isAiProcessed) {
+    const namaUser = userData.name;
+    const activePersona: PersonaType = userData.persona;
+
+    // 1. Tampilkan Katalog Persona dengan Tombol Interaktif
+    if (pesanUpper === 'PERSONA' || pesanUpper === 'MENU PERSONA' || pesanUpper === 'PERSONA#') {
+      const emoji = activePersona === 'formal' ? '🧐' : activePersona === 'stoik' ? '🏛️' : activePersona === 'sarkas' ? '🌶️' : '🪖';
+      const katalog = `🎭 *KATALOG PERSONA WIDOM*\n*Persona Aktif:* ${activePersona.toUpperCase()} ${emoji}\n\nPilih gaya bicara AI yang Anda inginkan dengan mengklik tombol di bawah ini:`;
+      
+      await sendInteractiveButtons(
+        senderPhone, katalog,
+        [
+          { id: "BTN_PERSONA_STOIK", title: "🏛️ Stoik (Filsuf)" },
+          { id: "BTN_PERSONA_SARKAS", title: "🌶️ Sarkas (Pedas)" },
+          { id: "BTN_PERSONA_MILITER", title: "🪖 Militer (Tegas)" }
+        ],
+        phoneNumberId, accessToken
       );
       isAiProcessed = true;
-      return; // Berhenti memproses pesan ini demi keamanan server!
     }
-
-   
-    //  INJEKSI 2: IN-MEMORY CACHING (CEK RAM SEBELUM KE DB)
-   
-    let userData = getCachedUser(senderPhone); // 1. Cek dulu di memori sementara (RAM)
-
-    // Jika tidak ada di cache RAM, baru kita ambil dari Supabase
-    if (!userData) {
-      console.log(`[Cache Miss] Mengambil data user ${senderPhone} langsung dari Supabase DB...`);
-      const { data: dbUser, error: userError } = await supabaseAdmin()
-        .from('users')
-        .select('name, persona') // Selective fetch biar ringan
-        .eq('phone_number', senderPhone)
-        .single();
-
-      // --- A. JIKA USER BELUM TERDAFTAR ---
-      if (userError || !dbUser) {
-        if (pesanUpper.startsWith('REG#')) {
-          const namaPendaftar = sanitizeInput(pesanText.split('#')[1] || "").trim()
-          
-          if (namaPendaftar && namaPendaftar.length >= 2) {
-            await supabaseAdmin().from('users').insert([{ 
-              phone_number: senderPhone, 
-              name: namaPendaftar,
-              persona: CONFIG.DEFAULT_PERSONA
-            }]);
-
-            //  SIMPAN LANGSUNG KE CACHE AGAR CHAT BERIKUTNYA SIAP PAKAI
-            setCachedUser(senderPhone, { name: namaPendaftar, persona: CONFIG.DEFAULT_PERSONA });
-            
-            await sendWhatsAppMessage(
-              senderPhone,
-              `🎉 *Registrasi Berhasil!*\n\nSelamat datang, *${namaPendaftar}*!\nSaya Widom, asisten AI pribadi Anda.\n\n📋 *Fitur Utama:*\n• Pencatatan jadwal & pengingat\n• 4 Pilihan persona AI\n\n💡 Kirim *PERSONA* untuk melihat katalog gaya bicara.\n📝 Coba ketik jadwal sekarang: *"Ingatkan rapat besok jam 14:00"*`,
-              phoneNumberId,
-              accessToken
-            )
-          } else {
-            await sendWhatsAppMessage(senderPhone, "❌ *Format Nama Salah*\n\nNama minimal 2 karakter.\nContoh: *REG#Ghani*", phoneNumberId, accessToken)
-          }
-        } else {
-          // Pesan sambutan & panduan daftar untuk orang yang belum terdaftar
-          const pesanSambutan = `👋 *Selamat Datang di WCARM!*\n(WhatsApp Chatbot AI Reminder System)\n\nSaya adalah **Widom**, asisten AI pribadi yang siap mencatat jadwal dan mengingatkan tugas penting Anda.\n\n🔒 *STATUS: BELUM TERDAFTAR*\nUntuk mulai menggunakan layanan ini, silakan daftarkan nama Anda terlebih dahulu.\n\n👇 *Caranya sangat mudah, cukup balas pesan ini dengan format:*\n*REG#NamaAnda*\n\n*Contoh:* \nREG#Ghani`;
-          await sendWhatsAppMessage(senderPhone, pesanSambutan, phoneNumberId, accessToken)
-        }
+    // 2. Eksekusi Ganti Persona
+    else if (pesanUpper.startsWith('PERSONA#')) {
+      const reqPersona = sanitizeInput(cleanText.split('#')[1] || "").toLowerCase();
+      if (isValidPersona(reqPersona)) {
+        await supabaseAdmin().from('users').update({ persona: reqPersona }).eq('phone_number', senderPhone);
+        setCachedUser(senderPhone, { ...userData, persona: reqPersona });
         
-        isAiProcessed = true;
-      } 
-      // --- B. JIKA USER SUDAH TERDAFTAR DI DB ---
-      else {
-        userData = {
-          name: dbUser.name || "Pengguna",
-          persona: isValidPersona(dbUser.persona) ? dbUser.persona : CONFIG.DEFAULT_PERSONA
-        };
-        //  SIMPAN KE CACHE RAM VERCEL (TTL 5 MENIT)
-        setCachedUser(senderPhone, userData);
-        console.log(`[Cache Saved] Data user ${senderPhone} berhasil disimpan di RAM Vercel.`);
-      }
-    } else {
-      console.log(`[Cache Hit ⚡] Menggunakan data memori RAM untuk user: ${userData.name}`);
-    }
+        supabaseAdmin().from('persona_audit_logs').insert([{ 
+          phone_number: senderPhone, old_persona: activePersona, new_persona: reqPersona, changed_at: new Date().toISOString() 
+        }]).then();
 
-   
-    // 3. LOGIKA LANJUTAN: PERSONA & AI GROQ (JIKA USER TERDAFTAR)
-   
-    if (userData) {
-      const namaUser = userData.name;
-      const activePersona = userData.persona || CONFIG.DEFAULT_PERSONA;
+        const emojiBaru = reqPersona === 'formal' ? '🧐' : reqPersona === 'stoik' ? '🏛️' : reqPersona === 'sarkas' ? '🌶️' : '🪖';
+        await sendWhatsAppMessage(senderPhone, `🎭 *Persona Diubah!*\nGaya bicara AI kini beradaptasi menjadi: *${reqPersona.toUpperCase()}* ${emojiBaru}`, phoneNumberId, accessToken);
+      } else {
+        await sendWhatsAppMessage(senderPhone, `❌ Persona tidak dikenali. Pilihan sah: ${CONFIG.VALID_PERSONAS.join(', ')}`, phoneNumberId, accessToken);
+      }
+      isAiProcessed = true;
+    }
+    // 3. Menu Panduan Eksplisit (Catatan: Kata "HALO" sengaja dilepas ke AI agar bisa ngobrol bebas!)
+    else if (['HELP', 'BANTUAN', 'PANDUAN', 'CARA PAKAI', 'INFO', 'MENU'].includes(pesanUpper)) {
+      const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN WIDOM AI*\nHalo, *${namaUser}*! 👋\n\n📌 *CARA MEMBUAT JADWAL:*\nCukup ketik jadwal dengan bahasa sehari-hari, contoh:\n▪️ *"Ingatkan saya rapat zoom besok jam 8 pagi"*\n▪️ *"Tolong ingatkan bayar listrik nanti malam jam 19.30"*\n\n💬 *OBROLAN BEBAS:*\nAnda juga bisa menyapa atau mengobrol santai dengan saya kapan saja!\n\n👇 *Pilih menu cepat di bawah ini:*`;
       
-      // --- HANDLER PERINTAH PERSONA ---
-      if (pesanUpper === 'PERSONA' || pesanUpper === 'MENU PERSONA' || pesanUpper === 'PERSONA#') {
-        const currentPersonaEmoji = 
-          activePersona === 'formal' ? '🧐' :
-          activePersona === 'stoik' ? '🏛️' :
-          activePersona === 'sarkas' ? '🌶️' : '🪖';
-        
-        const katalog = `🎭 *KATALOG PERSONA WIDOM*\n\n` +
-          `*Persona Aktif:* ${activePersona.toUpperCase()} ${currentPersonaEmoji}\n\n` +
-          `1️⃣ *PERSONA#FORMAL* 🧐 (Sopan & profesional)\n` +
-          `2️⃣ *PERSONA#STOIK* 🏛️ (Bijaksana ala Marcus Aurelius)\n` +
-          `3️⃣ *PERSONA#SARKAS* 🌶️ (Pedas, jenaka, menohok)\n` +
-          `4️⃣ *PERSONA#MILITER* 🪖 (Tegas, disiplin tinggi)\n\n` +
-          `💡 *Cara ganti:* Balas pesan ini, contoh: *PERSONA#STOIK*`;
-        
-        await sendWhatsAppMessage(senderPhone, katalog, phoneNumberId, accessToken);
-        isAiProcessed = true;
-      }
-      else if (pesanUpper.startsWith('PERSONA#')) {
-        const requestedPersona = sanitizeInput(pesanText.split('#')[1] || "").toLowerCase();
-        
-        if (isValidPersona(requestedPersona)) {
-          const oldPersona = activePersona;
-          
-          await supabaseAdmin()
-            .from('users')
-            .update({ persona: requestedPersona })
-            .eq('phone_number', senderPhone);
-          
-          // 🔥 INJEKSI 3: UPDATE JUGA DATA CACHE MEMORI KITA
-          setCachedUser(senderPhone, { ...userData, persona: requestedPersona });
-          console.log(`[Cache Updated ⚡] Persona di RAM diubah menjadi: ${requestedPersona}`);
+      await sendInteractiveButtons(
+        senderPhone, bukuPanduan,
+        [
+          { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" },
+          { id: "BTN_PANDUAN", title: "❓ Cara Pakai" }
+        ],
+        phoneNumberId, accessToken
+      );
+      isAiProcessed = true;
+    }
+    // ========================================================================
+    // 🤖 TAHAP 3: RUANG MESIN AI WIDOM (DUAL-MODE: OBROLAN BEBAS & JADWAL)
+    // ========================================================================
+    else {
+      console.log(`[AI Engine] Memproses pesan dari ${namaUser} (Persona: ${activePersona.toUpperCase()})...`);
+      
+      const ai = new OpenAI({
+        apiKey: process.env.OPENAI_API_KEY,
+        baseURL: process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
+      });
 
-          // Audit Log (Non-blocking)
-          supabaseAdmin()
-            .from('persona_audit_logs')
-            .insert([{ 
-              phone_number: senderPhone, 
-              old_persona: oldPersona, 
-              new_persona: requestedPersona,
-              changed_at: new Date().toISOString()
-            }]).then();
-          
-          const emojiBaru = 
-            requestedPersona === 'formal' ? '🧐' :
-            requestedPersona === 'stoik' ? '🏛️' :
-            requestedPersona === 'sarkas' ? '🌶️' : '🪖';
-          
-          await sendWhatsAppMessage(
-            senderPhone,
-            `🎭 *Persona Diubah!*\n\nDari: *${oldPersona.toUpperCase()}*\nKe: *${requestedPersona.toUpperCase()}* ${emojiBaru}\n\nAsisten AI kini akan menyesuaikan gaya bicaranya.`,
-            phoneNumberId,
-            accessToken
-          );
-        } else {
-          await sendWhatsAppMessage(
-            senderPhone,
-            `❌ *Persona Tidak Dikenali*\n\nPilihan tersedia: ${CONFIG.VALID_PERSONAS.join(', ').toUpperCase()}\nContoh: *PERSONA#STOIK*`,
-            phoneNumberId,
-            accessToken
-          );
-        }
-        isAiProcessed = true;
-      }
-      // --- INTERSEPSI PANDUAN (ZERO-TOKEN GUIDE) ---
-      else if (['HALO', 'ELO', 'HI', 'HAI', 'PING', 'P', 'HELP', 'BANTUAN', 'PANDUAN', 'CARA PAKAI', 'INFO', 'MENU'].includes(pesanUpper) || pesanUpper.startsWith('HALO') || pesanUpper.startsWith('HELP')) {
-        const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN WIDOM AI*\nHalo, *${namaUser}*! 👋\n\nSaya adalah asisten pengingat pintar Anda (Gaya bicara aktif: *${activePersona.toUpperCase()}*).\n\n📌 *APA YANG BISA SAYA LAKUKAN?*\nCukup ketik jadwal Anda dengan bahasa sehari-hari, saya akan mengerti jamnya dan mengingatkan Anda nanti!\n\n💬 *CONTOH CARA MEMBUAT JADWAL:*\n▪️ *"Ingatkan saya rapat zoom besok jam 8 pagi"*\n▪️ *"Tolong ingatkan bayar listrik nanti malam jam 19.30"*\n▪️ *"Ingatkan ngerjain revisi skripsi tanggal 25 Juli jam 14.00"*\n\n🎭 *FITUR GANTI PERSONA (GAYA BICARA):*\nAnda bisa mengubah kepribadian saya kapan saja dengan membalas:\n▪️ *PERSONA* (Untuk melihat katalog)\n▪️ *PERSONA#STOIK* (Gaya filsuf Marcus Aurelius)\n▪️ *PERSONA#SARKAS* (Sindiran pedas biar ga malas)\n▪️ *PERSONA#MILITER* (Tegas & komando keras)\n\nSilakan coba ketik jadwal pertama Anda sekarang! 👇`;
+      let gayaBicara = "santun, bijaksana, dan profesional.";
+      if (activePersona === 'stoik') gayaBicara = "filosofis ala Stoikisme (Marcus Aurelius), logis, menyadarkan kefanaan waktu.";
+      else if (activePersona === 'sarkas') gayaBicara = "sarkastik, pedas, jenaka, suka menyindir dengan cerdas namun akurat.";
+      else if (activePersona === 'militer') gayaBicara = "tegas ala komandan militer, komando keras, disiplin mutlak tanpa basa-basi.";
 
-        await sendWhatsAppMessage(senderPhone, bukuPanduan, phoneNumberId, accessToken);
-        isAiProcessed = true;
-      }
-      // --- RUANG MESIN AI WIDOM (GROQ LLAMA 3.3) ---
-      else {
-        console.log(`[AI Engine] Memproses pesan dari ${namaUser} (Persona: ${activePersona.toUpperCase()})...`);
+      const systemPrompt = `
+      Anda adalah "Widom", asisten pribadi cerdas dan mesin pengingat jadwal untuk ${namaUser}.
+      Gaya bicara Anda saat ini WAJIB: ${gayaBicara}
+      Waktu server saat ini: ${new Date().toISOString()} (WIB).
+      
+      ATURAN MUTLAK KELUARAN JSON:
+      Anda WAJIB membalas HANYA dengan JSON: {"is_reminder": boolean, "task": "string", "trigger_time": "YYYY-MM-DD HH:mm:ss", "reply_text": "string"}
+      
+      Skenario 1 (KONDISI JADWAL/PENGINGAT):
+      Jika pesan pengguna mengandung niat/perintah mencatat jadwal (misal: "ingatkan rapat besok", "nanti jam 5 ada kelas"):
+      - Set "is_reminder": true, isi "task" dengan nama tugas, isi "trigger_time" dengan waktu WIB (YYYY-MM-DD HH:mm:ss).
+      - Isi "reply_text" dengan 1 kalimat motivasi yang kuat sesuai gaya bicara kepribadian Anda (${activePersona.toUpperCase()}).
+      
+      Skenario 2 (KONDISI OBROLAN BEBAS / TANYA JAWAB):
+      Jika pesan BUKAN tentang pengingat (misal menyapa "halo", bertanya ilmu, curhat, bercanda):
+      - Set "is_reminder": false, kosongkan "task" dan "trigger_time" ("").
+      - Isi "reply_text" dengan jawaban obrolan yang natural, cerdas, dan wajar sebagai asisten AI, WAJIB menggunakan gaya bicara kepribadian Anda (${activePersona.toUpperCase()})!
+      `;
 
-        const ai = new OpenAI({
-          apiKey: process.env.OPENAI_API_KEY,
-          baseURL: process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
+      try {
+        const completion = await ai.chat.completions.create({
+          model: process.env.OPENAI_MODEL_NAME || 'llama-3.3-70b-versatile',
+          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: cleanText }],
+          temperature: 0.4,
+          response_format: { type: "json_object" },
         });
 
-        let instruksiMotivasi = "1 kalimat motivasi kehidupan yang filosofis agar semangat mengerjakan tugas ini.";
-        if (activePersona === 'stoik') {
-          instruksiMotivasi = "1 kalimat motivasi bertema Stoikisme (mengingat kefanaan waktu, fokus pada apa yang bisa dikontrol ala Marcus Aurelius atau Seneca).";
-        } else if (activePersona === 'sarkas') {
-          instruksiMotivasi = "1 kalimat sindiran pedas, sarkastik, namun lucu dan menohok agar pengguna merasa malu jika menunda-nunda tugas ini.";
-        } else if (activePersona === 'militer') {
-          instruksiMotivasi = "1 kalimat perintah ala komandan militer yang sangat tegas, keras, tanpa basa-basi, menuntut eksekusi instan dan disiplin mutlak.";
-        }
-        
-        const systemPrompt = `
-        Anda adalah "Widom", asisten pribadi dan mesin ekstraksi jadwal untuk ${namaUser}.
-        Kepribadian dan gaya bicara Anda saat ini adalah: ${activePersona.toUpperCase()}.
-        Waktu server saat ini: ${new Date().toISOString()} (WIB).
-        
-        ATURAN MUTLAK:
-        1. Jika pesan pengguna berisi niat untuk mengatur jadwal/pengingat, balas HANYA dengan JSON:
-           {"is_reminder": true, "task": "Nama tugas yang jelas", "trigger_time": "YYYY-MM-DD HH:mm:ss", "motivasi": "${instruksiMotivasi}"}
-        2. Jika pesan pengguna BUKAN tentang pengingat (misal: "halo", "apa kabar", "bantu coding", "pagi"), Anda DILARANG menjawab dengan teks biasa. Cukup balas HANYA dengan JSON:
-           {"is_reminder": false}
-        `;
+        const rawResponse = completion.choices?.[0]?.message?.content?.trim() || "{}";
+        const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
+        let parsedData = { is_reminder: false, task: "", trigger_time: "", reply_text: "" };
+        try { parsedData = JSON.parse(jsonMatch ? jsonMatch[0] : "{}"); } catch (e) { console.error("[AI Parse Error]", e); }
 
-        try {
-          const completion = await ai.chat.completions.create({
-            model: process.env.OPENAI_MODEL_NAME || 'llama-3.3-70b-versatile',
-            messages: [
-              { role: "system", content: systemPrompt },
-              { role: "user", content: pesanText }
-            ],
-            temperature: 0.2,
-            response_format: { type: "json_object" },
-          });
+        let replyText = "";
 
-          const rawResponse = completion.choices?.[0]?.message?.content?.trim() || "{}";
-          const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
-          const cleanJsonString = jsonMatch ? jsonMatch[0] : "{}";
-          
-          let parsedData = { is_reminder: false, task: "", trigger_time: "", motivasi: "" };
-          try {
-            parsedData = JSON.parse(cleanJsonString);
-          } catch (e) {
-            console.error("[AI] Gagal parsing JSON:", e);
+        // CABANG A: JIKA JADWAL
+        if (parsedData.is_reminder && parsedData.task && parsedData.trigger_time) {
+          const triggerTimeUTC = new Date(parsedData.trigger_time.replace(' ', 'T') + '+07:00').toISOString();
+          const { error: reminderErr } = await supabaseAdmin().from('reminders').insert([{
+            phone_number: senderPhone, task_content: parsedData.task, trigger_time: triggerTimeUTC, motivasi: parsedData.reply_text || "", status: 'pending'
+          }]);
+
+          if (reminderErr) replyText = "❌ Maaf, jadwal gagal dicatat karena gangguan pangkalan data.";
+          else {
+            const icon = activePersona === 'militer' ? '🪖' : activePersona === 'sarkas' ? '🌶️' : activePersona === 'stoik' ? '🏛️' : '🧐';
+            replyText = `✅ *Jadwal Dicatat!*\n\n📌 *Tugas:* "${parsedData.task}"\n⏰ *Waktu:* ${parsedData.trigger_time} WIB\n\n${icon} *Widom (${activePersona.toUpperCase()}):*\n_"${parsedData.reply_text}"_`;
           }
-
-          let replyText = "";
-
-          if (parsedData.is_reminder && parsedData.task && parsedData.trigger_time) {
-            const waktuWIB_Pasti = parsedData.trigger_time.replace(' ', 'T') + '+07:00';
-            const triggerTimeUTC = new Date(waktuWIB_Pasti).toISOString();
-
-            const { error: reminderErr } = await supabaseAdmin()
-              .from('reminders')
-              .insert([{
-                phone_number: senderPhone, 
-                task_content: parsedData.task, 
-                trigger_time: triggerTimeUTC, 
-                motivasi: parsedData.motivasi,
-                status: 'pending'
-              }]);
-
-            if (reminderErr) {
-              console.error("[Supabase] Gagal menyimpan pengingat:", reminderErr);
-              replyText = "❌ Mohon maaf, jadwal gagal dicatat karena gangguan sistem pangkalan data.";
-            } else {
-              let iconPersona = "💡";
-              if (activePersona === 'militer') iconPersona = "🪖";
-              else if (activePersona === 'sarkas') iconPersona = "🌶️";
-              else if (activePersona === 'stoik') iconPersona = "🏛️";
-              else if (activePersona === 'formal') iconPersona = "🧐";
-              
-              replyText = `✅ *Jadwal Dicatat!*\n\n` +
-                `📌 *Tugas:* "${parsedData.task}"\n` +
-                `⏰ *Waktu:* ${parsedData.trigger_time} WIB\n\n` +
-                `${iconPersona} *Widom (${activePersona.toUpperCase()}):*\n` +
-                `_"${parsedData.motivasi}"_`;
-            }
-          } else {
-            replyText = `Halo, ${namaUser}! 👋\n\n` +
-              `Maaf, saya didesain khusus untuk mencatat jadwal & pengingat, jadi saya tidak bisa merespons obrolan umum tersebut.\n\n` +
-              `💡 *Bingung cara pakainya?*\n` +
-              `Ketik **PANDUAN** atau **HELP** untuk melihat contoh perintah dan cara ganti gaya bicara bot.\n\n` +
-              `Atau langsung ketik jadwal Anda, contoh:\n` +
-              `*"Ingatkan saya beli obat besok jam 9 pagi"*`;
-          }
-
-          await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
-          isAiProcessed = true;
-
-        } catch (aiError: any) {
-          console.error("[AI] Fatal Error:", aiError.message);
-          await sendWhatsAppMessage(
-            senderPhone,
-            "⚠️ Mohon maaf, otak AI sedang mengalami kepadatan lalu lintas. Silakan coba kirim ulang dalam beberapa detik.",
-            phoneNumberId,
-            accessToken
-          );
-          isAiProcessed = true;
+        } 
+        // CABANG B: JIKA OBROLAN BEBAS
+        else {
+          replyText = parsedData.reply_text || `Halo ${namaUser}! Saya Widom. Ada jadwal yang ingin dicatat hari ini?`;
         }
+
+        await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
+        isAiProcessed = true;
+
+      } catch (aiError: any) {
+        console.error("[AI Fatal Error]:", aiError.message);
+        await sendWhatsAppMessage(senderPhone, "⚠️ Otak AI sedang padat lalu lintas. Coba kirim ulang beberapa detik lagi.", phoneNumberId, accessToken);
+        isAiProcessed = true;
       }
     }
   }
