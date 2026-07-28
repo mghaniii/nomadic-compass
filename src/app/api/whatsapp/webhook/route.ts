@@ -17,16 +17,21 @@ import {
 
 
 
-import { OpenAI } from "openai";
+import { OpenAI, AzureOpenAI } from "openai";
 
 const ai = new OpenAI({
  apiKey: process.env.OPENAI_API_KEY,
   baseURL: process.env.OPENAI_BASE_URL,
 });
 
-const embeddingAi = new OpenAI({ 
-  apiKey: process.env.AZURE_OPENAI_API_KEY, 
-  baseURL: process.env.AZURE_OPENAI_ENDPOINT, // 
+
+
+// 2. Klien Khusus: RAG Engine / Embedding (Wajib menggunakan kelas AzureOpenAI)
+const embeddingAi = new AzureOpenAI({
+  apiKey: process.env.AZURE_OPENAI_API_KEY,
+  endpoint: process.env.AZURE_OPENAI_ENDPOINT, // AzureOpenAI menggunakan parameter 'endpoint', bukan 'baseURL'
+  apiVersion: "2024-02-01", // Versi API standar Azure yang stabil
+  deployment: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME, // Nama deployment model vektor Anda
 });
 
 // kode dibawah ini adalah konfigurasi dan tipe data untuk pengaturan persona AI, batasan retry, rate limit, dan cache TTL. Ini membantu dalam mengelola interaksi dengan pengguna melalui WhatsApp dan memastikan bahwa sistem dapat menangani permintaan dengan cara yang terstruktur dan efisien.
@@ -348,7 +353,7 @@ async function sendWhatsAppSticker(toPhone: string, stickerMediaId: string, phon
 
 async function createEmbedding(text: string): Promise<number[] | null> { 
   try { 
-    // GANTI 'ai' MENJADI 'embeddingAi' AGAR TIDAK MENEMBAK GROQ
+    // Ganti 'ai' menjadi 'embeddingAi'. Model akan otomatis mengambil dari parameter deployment di atas!
     const res = await embeddingAi.embeddings.create({ 
       model: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || "text-embedding-3-small", 
       input: text, 
@@ -358,7 +363,7 @@ async function createEmbedding(text: string): Promise<number[] | null> {
     console.error("[RAG Engine] Gagal membuat embedding dari Azure:", error); 
     return null; 
   } 
-}
+} 
 
 
 // PIPELINE RAG 2: CARI MEMORI YANG MIRIP DI SUPABASE
