@@ -19,20 +19,54 @@ import {
 
 import { OpenAI, AzureOpenAI } from "openai";
 
-const ai = new OpenAI({
- apiKey: process.env.OPENAI_API_KEY,
-  baseURL: process.env.OPENAI_BASE_URL,
-});
 
 
 
-// 2. Klien Khusus: RAG Engine / Embedding (Wajib menggunakan kelas AzureOpenAI)
-const embeddingAi = new AzureOpenAI({
-  apiKey: process.env.AZURE_OPENAI_API_KEY,
-  endpoint: process.env.AZURE_OPENAI_ENDPOINT, // AzureOpenAI menggunakan parameter 'endpoint', bukan 'baseURL'
-  apiVersion: "2024-02-01", // Versi API standar Azure yang stabil
-  deployment: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME, // Nama deployment model vektor Anda
-});
+
+// remove top-level const embeddingAi = new AzureOpenAI(...)
+
+let _embeddingAi: AzureOpenAI | null = null
+
+function getEmbeddingClient(): AzureOpenAI | null {
+  if (_embeddingAi) return _embeddingAi
+
+  const apiKey = process.env.AZURE_OPENAI_API_KEY
+  const endpoint = process.env.AZURE_OPENAI_ENDPOINT
+  const deployment = process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME
+
+  if (!apiKey || !endpoint || !deployment) {
+    return null
+  }
+
+  _embeddingAi = new AzureOpenAI({
+    apiKey,
+    endpoint,
+    baseURL: null,
+    apiVersion: '2024-02-01',
+    deployment,
+  })
+
+  return _embeddingAi
+}
+
+async function createEmbedding(text: string): Promise<number[] | null> {
+  try {
+    const client = getEmbeddingClient()
+    if (!client) {
+      console.warn('[RAG Engine] Azure embedding config missing; skipping embedding')
+      return null
+    }
+
+    const res = await client.embeddings.create({
+      model: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME!,
+      input: text,
+    })
+    return res.data[0].embedding
+  } catch (error) {
+    console.error('[RAG Engine] Gagal membuat embedding dari Azure:', error)
+    return null
+  }
+}
 
 // kode dibawah ini adalah konfigurasi dan tipe data untuk pengaturan persona AI, batasan retry, rate limit, dan cache TTL. Ini membantu dalam mengelola interaksi dengan pengguna melalui WhatsApp dan memastikan bahwa sistem dapat menangani permintaan dengan cara yang terstruktur dan efisien.
 const CONFIG = {
@@ -56,7 +90,7 @@ type PersonaType = typeof CONFIG.VALID_PERSONAS[number];
 
 
 
-function logStructured(level: 'INFO' | 'WARN' | 'ERROR', event: string, metadata: Record<string, any> = {}) {
+function logStructured(level: 'INFO' | 'WARN' | 'ERROR', event: string, metadata: Record<string, unknown> = {}) {
   const logPayload = {
     timestamp: new Date().toISOString(),
     level,
@@ -135,7 +169,7 @@ function sanitizeInput(text: string): string {
 
 
 function isValidPersona(persona: string): persona is PersonaType {
-  return CONFIG.VALID_PERSONAS.includes(persona as any);
+  return (CONFIG.VALID_PERSONAS as readonly string[]).includes(persona);
 }
 
 
@@ -184,7 +218,7 @@ async function sendInteractiveButtons(
       body: JSON.stringify(payload),
     });
 
-    if (response.ok) {
+   if (response.ok) {
       console.log(`[UI Modern] Berhasil mengirim tombol interaktif ke ${toPhone}`);
       return true;
     } else {
@@ -192,8 +226,10 @@ async function sendInteractiveButtons(
       console.error(`[UI Error] Gagal mengirim tombol ke Meta API:`, errData);
       return false;
     }
-  } catch (error: any) {
-    console.error(`[UI Network Error] Gangguan jaringan saat kirim tombol:`, error.message);
+  } catch (error: unknown) {
+    // 🛡️ Cara aman mengambil pesan eror tanpa 'any'
+    const errorMsg = error instanceof Error ? error.message : String(error);
+    console.error(`[UI Network Error] Gangguan jaringan saat kirim tombol:`, errorMsg);
     return false;
   }
 }
@@ -226,19 +262,24 @@ async function sendWhatsAppMessage(toPhone: string, textMessage: string, phoneId
         logStructured('INFO', 'WA_MESSAGE_SENT', { toPhone, attempt, latencyMs });
         return true;
       }
-
+else {
       const errData = await response.json();
       logStructured('WARN', 'WA_API_RETRY_WARNING', { toPhone, attempt, errData, latencyMs });
-    } catch (error: any) {
-      const latencyMs = Math.round(performance.now() - startTime);
-      logStructured('ERROR', 'WA_API_NETWORK_ERROR', { toPhone, attempt, error: error.message, latencyMs });
     }
+  } catch (error: unknown) {
+    const latencyMs = Math.round(performance.now() - startTime);
+    
+    //  Ambil pesan eror dengan aman tanpa 'any'
+    const errorMsg = error instanceof Error ? error.message : String(error);
+    
+    logStructured('ERROR', 'WA_API_NETWORK_ERROR', { toPhone, attempt, error: errorMsg, latencyMs });
+  }
 
-    // Exponential Backoff: 1s, 2s, 4s...
-    if (attempt < CONFIG.MAX_RETRIES) {
-      const backoffDelay = CONFIG.RETRY_DELAY_MS * Math.pow(2, attempt - 1);
-      await new Promise(res => setTimeout(res, backoffDelay));
-    }
+  // Exponential Backoff: 1s, 2s, 4s...
+  if (attempt < CONFIG.MAX_RETRIES) {
+    const backoffDelay = CONFIG.RETRY_DELAY_MS * Math.pow(2, attempt - 1);
+    await new Promise(res => setTimeout(res, backoffDelay));
+  }
   }
 
   logStructured('ERROR', 'WA_MESSAGE_FAILED_ALL_RETRIES', { toPhone });
@@ -351,19 +392,7 @@ async function sendWhatsAppSticker(toPhone: string, stickerMediaId: string, phon
 
 //FUNGSI MEMBUAT EMBEDDING (ANGKA VEKTOR) VIA AZURE
 
-async function createEmbedding(text: string): Promise<number[] | null> { 
-  try { 
-    // Ganti 'ai' menjadi 'embeddingAi'. Model akan otomatis mengambil dari parameter deployment di atas!
-    const res = await embeddingAi.embeddings.create({ 
-      model: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || "text-embedding-3-small", 
-      input: text, 
-    }); 
-    return res.data[0].embedding; 
-  } catch (error) { 
-    console.error("[RAG Engine] Gagal membuat embedding dari Azure:", error); 
-    return null; 
-  } 
-} 
+
 
 
 // PIPELINE RAG 2: CARI MEMORI YANG MIRIP DI SUPABASE
@@ -1235,7 +1264,7 @@ else {
 
       const aiGroq = new OpenAI({
         apiKey: process.env.OPENAI_API_KEY,
-        baseURL: process.env.OPENAI_BASE_URL || 'https://api.groq.com/openai/v1',
+        baseURL: process.env.GROQ_BASE_URL || 'https://api.groq.com/openai/v1',
       });
 
      let gayaBicara = "santun, bijaksana, padat, langsung pada inti jawaban, dan sangat informatif.";
