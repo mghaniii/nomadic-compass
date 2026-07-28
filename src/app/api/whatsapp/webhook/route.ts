@@ -24,6 +24,10 @@ const ai = new OpenAI({
   baseURL: process.env.OPENAI_BASE_URL,
 });
 
+const embeddingAi = new OpenAI({ 
+  apiKey: process.env.AZURE_OPENAI_API_KEY, 
+  baseURL: process.env.AZURE_OPENAI_ENDPOINT, // 
+});
 
 // kode dibawah ini adalah konfigurasi dan tipe data untuk pengaturan persona AI, batasan retry, rate limit, dan cache TTL. Ini membantu dalam mengelola interaksi dengan pengguna melalui WhatsApp dan memastikan bahwa sistem dapat menangani permintaan dengan cara yang terstruktur dan efisien.
 const CONFIG = {
@@ -342,17 +346,18 @@ async function sendWhatsAppSticker(toPhone: string, stickerMediaId: string, phon
 
 //FUNGSI MEMBUAT EMBEDDING (ANGKA VEKTOR) VIA AZURE
 
-async function createEmbedding(text: string): Promise<number[] | null> {
-  try {
-    const res = await ai.embeddings.create({
-      model: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || "text-embedding-3-small",
-      input: text,
-    });
-    return res.data[0].embedding;
-  } catch (error) {
-    console.error("[RAG Engine] Gagal membuat embedding dari Azure:", error);
-    return null;
-  }
+async function createEmbedding(text: string): Promise<number[] | null> { 
+  try { 
+    // GANTI 'ai' MENJADI 'embeddingAi' AGAR TIDAK MENEMBAK GROQ
+    const res = await embeddingAi.embeddings.create({ 
+      model: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || "text-embedding-3-small", 
+      input: text, 
+    }); 
+    return res.data[0].embedding; 
+  } catch (error) { 
+    console.error("[RAG Engine] Gagal membuat embedding dari Azure:", error); 
+    return null; 
+  } 
 }
 
 
