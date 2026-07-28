@@ -405,7 +405,7 @@ async function searchUserMemories(phone: string, queryText: string): Promise<str
     const { data: memories, error } = await supabaseAdmin().rpc('match_user_memories', {
       query_phone: phone,
       query_embedding: queryVector,
-      match_threshold: 0.7, // Minimal 70% mirip baru ditarik
+      match_threshold: 0.4, // Minimal 70% mirip baru ditarik
       match_count: 3        // Maksimal ambil 3 ingatan terpenting
     });
 
@@ -1258,6 +1258,7 @@ else {
       
       // 🔍 1. RETRIEVAL: CARI KENANGAN MASA LALU YANG RELEWAN DARI PGVECTOR!
       const relevantMemories = await searchUserMemories(senderPhone, cleanText);
+      console.log(`[DEBUG RAG] Hasil memori yang ditemukan untuk "${cleanText}":`, relevantMemories);
       const memoryPromptSection = relevantMemories 
         ? `\n🧠 INGATAN JANGKA PANJANG TENTANG USER INI:\nBerdasarkan database memori, berikut adalah fakta tentang ${namaUser} yang relevan dengan obrolan saat ini:\n${relevantMemories}\n(Gunakan fakta di atas untuk memperkaya jawabanmu agar terasa sangat mengenal user!)\n` 
         : "";
@@ -1281,30 +1282,38 @@ else {
     }
 
       const systemPrompt = `
-      Anda adalah "Widom", asisten pribadi cerdas dan mesin pengingat jadwal untuk ${namaUser}.
-      Gaya bicara Anda saat ini WAJIB: ${gayaBicara}
-      Waktu server saat ini: ${new Date().toISOString()} (WIB).
-      ${memoryPromptSection}
-      ATURAN MUTLAK KELUARAN JSON:
-      Anda WAJIB membalas HANYA dengan JSON: {
-        "is_reminder": boolean, 
-        "task": "string", 
-        "trigger_time": "YYYY-MM-DD HH:mm:ss", 
-        "reply_text": "string",
-        "new_fact_to_remember": "string" 
-      }
-      
-      Skenario 1 (KONDISI JADWAL/PENGINGAT):
-      - Set "is_reminder": true, isi "task", dan "trigger_time" (WIB).
-      - Isi "reply_text" dengan konfirmasi & motivasi ala persona (${activePersona.toUpperCase()}).
-      
-      Skenario 2 (KONDISI OBROLAN BEBAS / TANYA JAWAB):
-      - Set "is_reminder": false, kosongkan "task" dan "trigger_time".
-      - Isi "reply_text" dengan jawaban akurat, informatif, dan padat (Substance First).
-      
-       FITUR MEMORI OTOMATIS (new_fact_to_remember):
-      Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN tentang dirinya (contoh: "Aku alergi seafood", "Aku punya maag", "Aku suka kopi pahit", "Rumahku di Bandung", "Aku anak teknik informatika"), ekstrak fakta singkat tersebut ke dalam kolom "new_fact_to_remember". Jika TIDAK ADA fakta baru yang perlu diingat, kosongkan ("").
-      `;
+    Anda adalah "Widom", asisten pribadi cerdas dan mesin pengingat jadwal untuk ${namaUser}.
+    Gaya bicara Anda saat ini WAJIB: ${gayaBicara}
+    Waktu server saat ini: ${new Date().toISOString()} (WIB).
+
+    --------------------------------------------------
+    🧠 DATA MEMORI JANGKA PANJANG TENTANG USER:
+    ${memoryPromptSection || "Tidak ada memori khusus yang tersimpan."}
+    --------------------------------------------------
+    
+    ⚠️ ATURAN UTAMA TERKAIT MEMORI:
+    Jika pada bagian "DATA MEMORI JANGKA PANJANG TENTANG USER" di atas terdapat informasi yang relevan dengan pertanyaan user saat ini (seperti riwayat penyakit, alergi, hobi, atau preferensi), Anda **WAJIB** menggunakan informasi tersebut dalam menyusun jawaban pada "reply_text". Jangan katakan tidak tahu jika informasi tersebut sudah ada di dalam data memori di atas!
+
+    ATURAN MUTLAK KELUARAN JSON:
+    Anda WAJIB membalas HANYA dengan JSON murni: {
+      "is_reminder": boolean, 
+      "task": "string", 
+      "trigger_time": "YYYY-MM-DD HH:mm:ss", 
+      "reply_text": "string",
+      "new_fact_to_remember": "string" 
+    }
+    
+    Skenario 1 (KONDISI JADWAL/PENGINGAT):
+    - Set "is_reminder": true, isi "task", dan "trigger_time" (WIB).
+    - Isi "reply_text" dengan konfirmasi & motivasi ala persona (${activePersona.toUpperCase()}).
+    
+    Skenario 2 (KONDISI OBROLAN BEBAS / TANYA JAWAB):
+    - Set "is_reminder": false, kosongkan "task" dan "trigger_time".
+    - Isi "reply_text" dengan jawaban akurat, informatif, dan padat (Substance First), serta manfaatkan ingatan memori di atas jika berkaitan.
+    
+    FITUR MEMORI OTOMATIS (new_fact_to_remember):
+    Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tentang dirinya (contoh: "Aku alergi seafood", "Aku punya maag", "Aku suka kopi pahit"), ekstrak fakta tersebut ke dalam kolom "new_fact_to_remember". Jika TIDAK ADA fakta baru, kosongkan ("").
+`;
 
       try {
         const completion = await aiGroq.chat.completions.create({
