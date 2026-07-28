@@ -406,7 +406,7 @@ async function searchUserMemories(phone: string, queryText: string): Promise<str
       query_phone: phone,
       query_embedding: queryVector,
       match_threshold: 0.4, // Minimal 70% mirip baru ditarik
-      match_count: 3        // Maksimal ambil 3 ingatan terpenting
+      match_count: 5       // Maksimal ambil 3 ingatan terpenting
     });
 
     if (error || !memories || !Array.isArray(memories) || memories.length === 0) {
