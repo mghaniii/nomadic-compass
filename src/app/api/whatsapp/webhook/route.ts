@@ -1207,7 +1207,7 @@ else {
 
     // 1. Tampilkan Katalog Persona dengan Tombol Interaktif
     if (pesanUpper === 'PERSONA' || pesanUpper === 'MENU PERSONA' || pesanUpper === 'PERSONA#') {
-      const emoji = activePersona === 'formal' ? '🧐' : activePersona === 'stoik' ? '🏛️' : activePersona === 'sarkas' ? '🌶️' : activePersona === 'militer' ? '🪖' : '🚲';
+      const emoji = activePersona === 'formal' ? '🧐' : activePersona === 'stoik' ? '🏛️' : activePersona === 'sarkas' ? '🌶️' : activePersona === 'militer' ? '🪖' : activePersona === 'bestie' ? '💖': '🚲';
       const katalog = `🎭 *KATALOG PERSONA WISDEM*\n*Persona Aktif:* ${activePersona.toUpperCase()} ${emoji}\n\nPilih gaya bicara AI yang Anda inginkan:\n\n` +
   `1️⃣ *PERSONA#FORMAL* 🧐 (Sopan & profesional)\n\n` +
   `2️⃣ *PERSONA#STOIK* 🏛️ (Bijaksana ala Marcus Aurelius)\n\n` +
@@ -1239,13 +1239,15 @@ else {
           phone_number: senderPhone, old_persona: activePersona, new_persona: reqPersona, changed_at: new Date().toISOString() 
         }]).then();
 
-        const emojiBaru = reqPersona === 'formal' ? '🧐' : reqPersona === 'stoik' ? '🏛️' : reqPersona === 'sarkas' ? '🌶️' : '🪖';
+        const emojiBaru = reqPersona === 'formal' ? '🧐' : reqPersona === 'stoik' ? '🏛️' : reqPersona === 'sarkas' ? '🌶️' : reqPersona === 'militer' ? '🪖' : reqPersona === 'bestie' ? '💖' : '🚲';
         await sendWhatsAppMessage(senderPhone, `🎭 *Persona Diubah!*\nGaya bicara AI kini beradaptasi menjadi: *${reqPersona.toUpperCase()}* ${emojiBaru}`, phoneNumberId, accessToken);
       } else {
         await sendWhatsAppMessage(senderPhone, `❌ Persona tidak dikenali. Pilihan sah: ${CONFIG.VALID_PERSONAS.join(', ')}`, phoneNumberId, accessToken);
       }
       isAiProcessed = true;
     }
+
+    
     // 3. Menu Panduan Eksplisit (Catatan: Kata "HALO" sengaja dilepas ke AI agar bisa ngobrol bebas!)
     else if (['HELP', 'BANTUAN', 'PANDUAN', 'CARA PAKAI', 'INFO', 'MENU'].includes(pesanUpper)) {
       const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN Wisdem AI*\nHalo, *${namaUser}*! 👋\n\n
@@ -1337,12 +1339,39 @@ else {
 `;
 
       try {
+        const { data: chatHistory } = await supabaseAdmin()
+          .from('messages') 
+          .select('sender_type, content_text') 
+          .eq('conversation_id', conversation.id) 
+          .order('created_at', { ascending: false }) 
+          .limit(5);
+
+       
+        //  FORMAT UNTUK GROQ
+       
+        const shortTermMemory = (chatHistory || []).reverse().map((msg: { sender_type: string, content_text: string }) => ({
+          role: msg.sender_type === 'bot' ? 'assistant' : 'user', 
+          content: msg.content_text 
+        }));
+
+       
+        //  GABUNGKAN LALU TEMBAK KE GROQ
+       
+        const formattedMessages = [
+          { role: "system", content: systemPrompt },
+          ...shortTermMemory, // 
+          { role: "user", content: cleanText }
+        ];
+
+        // BAGIAN LAMA ANDA YANG DIUBAH (Gunakan formattedMessages)
         const completion = await aiGroq.chat.completions.create({
           model: process.env.OPENAI_MODEL_NAME || 'llama-3.3-70b-versatile',
-          messages: [{ role: "system", content: systemPrompt }, { role: "user", content: cleanText }],
+          messages: formattedMessages, // <-- Ubah parameter ini!
           temperature: 0.4,
           response_format: { type: "json_object" },
         });
+
+
 
         const rawResponse = completion.choices?.[0]?.message?.content?.trim() || "{}";
         const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
@@ -1424,7 +1453,7 @@ else {
   
 
  
-  // SIMPAN PESAN KE CRM (TETAP BERJALAN UNTUK SEMUA PESAN)
+
  
  
  
