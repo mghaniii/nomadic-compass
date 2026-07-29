@@ -1264,9 +1264,14 @@ else {
       );
       isAiProcessed = true;
     }
+
+    
+  
    
     // 🤖 TAHAP 3: RUANG MESIN AI Wisdem (DUAL-MODE: OBROLAN BEBAS & JADWAL)
    
+
+
    else {
       console.log(`[AI Engine] Memproses pesan dari ${namaUser} (Persona: ${activePersona.toUpperCase()})...`);
       
