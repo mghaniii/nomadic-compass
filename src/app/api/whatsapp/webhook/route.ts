@@ -1546,12 +1546,13 @@ else {
 `;
 
       try {
+
         const { data: chatHistory } = await supabaseAdmin()
           .from('messages') 
           .select('sender_type, content_text') 
           .eq('conversation_id', conversation.id) 
           .order('created_at', { ascending: false }) 
-          .limit(5);
+          .limit(6);
 
        
         //  FORMAT UNTUK GROQ
@@ -1639,6 +1640,15 @@ else {
 
         await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
         isAiProcessed = true;
+
+
+        await supabaseAdmin().from('messages').insert({
+          conversation_id: conversation.id, 
+          sender_type: 'bot',
+          content_type: 'text',
+          content_text: replyText, // Teks balasan dari AI
+          status: 'sent'
+        });
 
       } catch (aiError) {
         // 🛡️ CLEAN TYPE-SAFE FIX: TypeScript otomatis menganggap aiError sebagai 'unknown'
