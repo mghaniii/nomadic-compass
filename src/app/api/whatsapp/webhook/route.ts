@@ -9,6 +9,13 @@ import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature'
 import { runAutomationsForTrigger } from '@/lib/automations/engine'
 import { dispatchInboundToFlows } from '@/lib/flows/engine'
 
+import { 
+  addDocumentToSession, 
+  prepareDocumentAction, 
+  executeDocumentAction, 
+  cancelDocumentAction 
+} from '@/lib/document-engine';
+
 import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
@@ -1084,21 +1091,79 @@ async function processMessage(
           `🎨 *Atau... Anda ingin mengubah foto ini menjadi Stiker?*\n` +
           `Jika ya, silakan kirim ulang foto ini dan ketik **#STIKER** pada kolom keterangan (caption) gambarnya!\n\n` +
           `🚀 *Nantikan pembaruan mata cerdas ini ya!*`;
-      await sendInteractiveButtons(senderPhone, pesanVisionTeaser, [{ id: "BTN_PANDUAN", title: "❓ Cara Pakai" }, { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }], phoneNumberId, accessToken);
+      await sendInteractiveButtons(senderPhone, pesanVisionTeaser, 
+        [{ id: "BTN_PANDUAN", title: "❓ Cara Pakai" },
+        { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }], phoneNumberId, accessToken);
       return; // Stop eksekusi!
     }
   }
  
+  // 🚧 GERBANG DOKUMEN: Menangani PDF dan menolak file lain dengan elegan
+if (message.type === 'document') {
+  const documentData = message.document;
+
+  // 1. Guard Clause (Penjaga Keamanan TypeScript)
+  if (!documentData) {
+      console.warn("[Gerbang Dokumen] Payload dokumen kosong dari Meta.");
+      return NextResponse.json({ status: 'success' });
+  }
+
+  const mimeType = documentData.mime_type;
+  const mediaId = documentData.id;
+  const fileName = documentData.filename || `dokumen_${Date.now()}`;
+
+  // ====================================================================
+  // CABANG A: JIKA FILE ADALAH PDF (Fitur Sudah Aktif)
+  // ====================================================================
+  if (mimeType === 'application/pdf') {
+      // (Opsional) Kirim pesan loading ala fitur stiker Anda
+      await sendWhatsAppMessage(
+          senderPhone, 
+          "⏳ *Menerima Dokumen...*\nSedang memasukkan PDF Anda ke dalam keranjang mesin jahit...", 
+          phoneNumberId, 
+          accessToken
+      );
+
+      try {
+          // Masukkan ke keranjang database
+          await addDocumentToSession(senderPhone, mediaId, fileName);
+
+          // Pesan sukses ala Asisten Virtual
+          const pesanSuksesDokumen = `📄 File *${fileName}* berhasil diamankan di keranjang!\n\nKirim PDF selanjutnya jika ada, atau ketik perintah Anda sekarang (contoh: *"Tolong gabung filenya, yang Cover ditaruh paling atas ya"*).`;
+          
+          await sendWhatsAppMessage(senderPhone, pesanSuksesDokumen, phoneNumberId, accessToken);
+      } catch (error) {
+          console.error("Gagal memasukkan dokumen ke sesi:", error);
+          await sendWhatsAppMessage(senderPhone, "⚠️ Waduh, terjadi anomali saat memasukkan dokumen Anda ke keranjang.", phoneNumberId, accessToken);
+      }
+      
+      // Hentikan eksekusi di sini agar tidak dilanjutkan ke AI (Groq/Azure)
+      return NextResponse.json({ status: 'success' });
+  } 
+  
+  // ====================================================================
+  // CABANG B: JIKA FILE BUKAN PDF (Word, PPTX, Excel - Graceful Degradation)
+  // ====================================================================
+  else {
+      // Ekstrak nama ekstensi file (misal: docx, pptx) untuk UX yang dinamis
+      const fileExt = fileName.split('.').pop()?.toUpperCase() || 'DOKUMEN';
+      
+      const pesanPenolakanElegan = `⚠️ Maaf Bos, saat ini mesin saya baru dilatih khusus untuk merakit dan menjahit file berformat *PDF*.\n\n💡 *Bocoran Update:* Fitur otomatisasi, ekstraksi, dan konversi untuk file *${fileExt}* sedang dirakit oleh tim ahli di ruang mesin dan akan segera hadir di pembaruan berikutnya!`;
+
+      await sendWhatsAppMessage(senderPhone, pesanPenolakanElegan, phoneNumberId, accessToken);
+      
+      // Hentikan eksekusi di sini
+      return NextResponse.json({ status: 'success' });
+  }
+}
+
 
   //  JIKA TIPE MEDIA LAIN (AUDIO, DOKUMEN, DLL) ---
   let emojiMedia = "📁";
   let namaMedia = "Berkas";
   let infoUpdate = "Tim insinyur sedang melatih AI agar segera bisa memproses berkas ini secara otomatis!";
 
-  if (message.type === 'document') {
-    emojiMedia = "📄"; namaMedia = "Dokumen";
-    infoUpdate = "💡 *Bocoran Update:* Fitur **Ekstraksi Jadwal Otomatis dari file PDF/Word/Excel** sedang dalam tahap pengujian aktif!";
-  } else if (message.type === 'audio') {
+   if (message.type === 'audio') {
     emojiMedia = "🎙️"; namaMedia = "Pesan Suara (Voice Note)";
     infoUpdate = "💡 *Bocoran Update:* Fitur **Voice-to-Schedule (Bicara langsung jadi jadwal)** akan hadir di pembaruan berikutnya!";
   } else if (message.type === 'sticker') {
@@ -1272,14 +1337,14 @@ else {
     
   
    
-    // 🤖 TAHAP 3: RUANG MESIN AI Wisdem (DUAL-MODE: OBROLAN BEBAS & JADWAL)
+   
    
 
 
    else {
       console.log(`[AI Engine] Memproses pesan dari ${namaUser} (Persona: ${activePersona.toUpperCase()})...`);
       
-      // 🔍 1. RETRIEVAL: CARI KENANGAN MASA LALU YANG RELEWAN DARI PGVECTOR!
+      //  1. RETRIEVAL: CARI KENANGAN MASA LALU YANG RELEWAN DARI PGVECTOR!
       const relevantMemories = await searchUserMemories(senderPhone, cleanText);
       console.log(`[DEBUG RAG] Hasil memori yang ditemukan untuk "${cleanText}":`, relevantMemories);
       const memoryPromptSection = relevantMemories 
@@ -1517,12 +1582,18 @@ else {
     Jika pada bagian "DATA MEMORI JANGKA PANJANG TENTANG USER" di atas terdapat informasi yang relevan dengan pertanyaan user saat ini (seperti riwayat penyakit, alergi, hobi, atau preferensi), Anda **WAJIB** menggunakan informasi tersebut dalam menyusun jawaban pada "reply_text". Jangan katakan tidak tahu jika informasi tersebut sudah ada di dalam data memori di atas!
 
     ATURAN MUTLAK KELUARAN JSON:
-    Anda WAJIB membalas HANYA dengan JSON murni: {
-      "is_reminder": boolean, 
-      "task": "string", 
-      "trigger_time": "YYYY-MM-DD HH:mm:ss", 
-      "reply_text": "string",
-      "new_fact_to_remember": "string" 
+    Anda WAJIB membalas HANYA dengan struktur JSON murni berikut (Semua kunci harus ada):
+    {
+    "is_reminder": boolean, 
+    "task": "string", 
+    "trigger_time": "YYYY-MM-DD HH:mm:ss", 
+    "reply_text": "string",
+    "new_fact_to_remember": "string",
+    "is_document_intent": boolean,
+    "konfirmasi_diperlukan": boolean,
+    "action": "string",
+    "urutan_file": ["string"],
+    "pesan_konfirmasi": "string"
     }
 
     ATURAN KENYAMANAN WHATSAPP (UX) - WAJIB PATUHI:
@@ -1533,12 +1604,14 @@ else {
     
     Skenario 1 (MEMBUAT PENGINGAT BARU):
     - HANYA gunakan skenario ini JIKA PESAN TERBARU user secara eksplisit memiliki NIAT untuk membuat jadwal/pengingat baru. Niat ini bisa diucapkan dalam berbagai bahasa/dialek/slang (contoh: "ingatkan", "jadwalkan", "remind me", "elingken", "besok", "ntar", dll).
-    - Set "is_reminder": true, isi "task", dan "trigger_time" (WIB).
+    - Set "is_reminder": true, "is_document_intent": false.
+    - Isi "task" dan "trigger_time" (WIB).
     - Isi "reply_text" dengan konfirmasi & motivasi ala persona (${activePersona.toUpperCase()}).
+    - Kosongkan "action", "pesan_konfirmasi", dan "urutan_file".
     
     Skenario 2 (OBROLAN BEBAS / TANYA JAWAB):
-    - JIKA PESAN TERBARU user TIDAK meminta pembuatan jadwal baru (contoh: bertanya "kita bahas apa", menyapa, atau sekadar komentar), Anda WAJIB set "is_reminder": false.
-    - WAJIB kosongkan "task" dan "trigger_time".
+    - JIKA PESAN TERBARU user TIDAK meminta pembuatan jadwal baru dan DAN TIDAK meminta penggabungan dokumen (contoh: bertanya "kita bahas apa", menyapa, atau sekadar komentar), Anda WAJIB set "is_reminder": false dan "is_document_intent": false.
+    - Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
     - Isi "reply_text" dengan jawaban akurat yang merespons pertanyaan user secara langsung, gunakan riwayat obrolan untuk menjawab agar nyambung.
     
     FITUR MEMORI OTOMATIS (new_fact_to_remember):
@@ -1554,22 +1627,44 @@ else {
           .order('created_at', { ascending: false }) 
           .limit(6);
 
-       
         //  FORMAT UNTUK GROQ
-       
         const shortTermMemory = (chatHistory || []).reverse().map((msg: { sender_type: string, content_text: string }) => ({
           role: msg.sender_type === 'bot' ? 'assistant' : 'user', 
           content: msg.content_text 
         }));
 
-       
+
         //  GABUNGKAN LALU TEMBAK KE GROQ
-       
+
         const formattedMessages = [
           { role: "system", content: systemPrompt },
           ...shortTermMemory, // 
           { role: "user", content: cleanText }
         ];
+        
+        //INJEKSI KONTEKS DOKUMEN (RAG Skala Kecil) 
+
+        try {
+          const { data: docSession } = await supabaseAdmin()
+            .from('document_sessions')
+            .select('files')
+            .eq('phone_number', senderPhone)
+            .single();
+
+          if (docSession && docSession.files && docSession.files.length > 0) {
+            // Kita petakan nama-nama file yang ada di database
+            const daftarNamaFile = docSession.files.map((f: { file_name: string }) => f.file_name).join(', ');
+            
+            const tambahanPromptPdf = `\n\n[INFO SISTEM KRUSIAL]: Pengguna saat ini memiliki file dokumen berikut di keranjang mereka: [${daftarNamaFile}]. Jika pengguna meminta penggabungan dokumen (action: 'MERGE_PDF'), SUSUNLAH nama-nama file tersebut ke dalam array 'urutan_file' di balasan JSON Anda sesuai instruksi pengguna.`;
+            
+            // Suntikkan ke elemen indeks ke-0 (yaitu role: "system")
+            if (formattedMessages[0].role === 'system') {
+              formattedMessages[0].content += tambahanPromptPdf;
+            }
+          }
+        } catch (err) {
+          console.warn("[Injeksi RAG Dokumen] Gagal mengecek keranjang PDF, lanjut tanpa konteks dokumen.", err);
+        }
 
         // BAGIAN LAMA ANDA YANG DIUBAH (Gunakan formattedMessages)
         const completion = await aiGroq.chat.completions.create({
@@ -1583,7 +1678,19 @@ else {
 
         const rawResponse = completion.choices?.[0]?.message?.content?.trim() || "{}";
         const jsonMatch = rawResponse.match(/\{[\s\S]*\}/);
-        let parsedData = { is_reminder: false, task: "", trigger_time: "", reply_text: "", new_fact_to_remember: "" };
+        let parsedData = { 
+          is_reminder: false, 
+          task: "", 
+          trigger_time: "", 
+          reply_text: "", 
+          new_fact_to_remember: "",
+
+          is_document_intent: false,
+          konfirmasi_diperlukan: false,
+          action: "",
+          urutan_file: [],
+          pesan_konfirmasi: ""
+        };
         try { parsedData = JSON.parse(jsonMatch ? jsonMatch[0] : "{}"); } catch (e) { console.error("[AI Parse Error]", e); }
 
         // OPTIMASI ARSITEKTUR: Taruh variabel icon di atas agar bisa dipakai di Cabang A DAN Cabang B!
@@ -1596,6 +1703,7 @@ else {
           activePersona === 'pawi' ? '🚲' : '🧐';
 
         let replyText = "";
+        let isInteractiveSent = false;
 
         // --- CABANG A: JIKA JADWAL / PENGINGAT ---
         if (parsedData.is_reminder && parsedData.task && parsedData.trigger_time) {
@@ -1615,6 +1723,31 @@ else {
             replyText = `✅ *Jadwal Dicatat!*\n\n📌 *Tugas:* "${parsedData.task}"\n⏰ *Waktu:* ${parsedData.trigger_time} WIB\n\n${icon} *Wisdem (${activePersona.toUpperCase()}):*\n_"${parsedData.reply_text}"_`;
           }
         } 
+         //--- CABANG B: JIKA PDF merger ---
+        else if (parsedData.is_document_intent && parsedData.konfirmasi_diperlukan) {
+  
+         // 1. Simpan niat dan urutan sementara ke Supabase
+        await prepareDocumentAction(senderPhone, {
+          action: parsedData.action, 
+          urutan_file: parsedData.urutan_file
+          });
+
+        // 2. Munculkan Tombol Konfirmasi Meta
+        await sendInteractiveButtons(
+        senderPhone, 
+        parsedData.pesan_konfirmasi, 
+        [
+          { id: "BTN_DOC_CONFIRM", title: "✅ Ya, Lanjutkan!" },
+          { id: "BTN_DOC_CANCEL", title: "❌ Batal" }
+          ], 
+        phoneNumberId, 
+        accessToken
+        );
+
+        // 3. Set teks untuk disimpan ke database riwayat (messages)
+        replyText = parsedData.pesan_konfirmasi; 
+        isInteractiveSent = true; // Nyalakan penanda
+        }
         // --- CABANG  JIKA OBROLAN BEBAS  ---
         else {
           const teksAI = parsedData.reply_text || `Halo ${namaUser}! Saya Wisdem. Ada yang bisa saya bantu?`;
@@ -1641,6 +1774,10 @@ else {
         await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
         isAiProcessed = true;
 
+        // Hanya kirim pesan teks biasa jika bot belum mengirimkan pesan tombol
+        if (!isInteractiveSent) {
+        await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
+          }
 
         await supabaseAdmin().from('messages').insert({
           conversation_id: conversation.id, 
