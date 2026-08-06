@@ -589,6 +589,7 @@ export async function GET(request: Request) {
 // POST - Receive messages
 // POST - Receive messages
 export async function POST(request: Request) {
+  console.log("🔥 MASUK KE ENTRY POINT WEBHOOK PING PERTAMA!");
   try {
 
     console.log("!!! META WEBHOOK DIPANGGIL !!!");
