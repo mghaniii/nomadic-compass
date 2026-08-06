@@ -5,11 +5,12 @@ import { createClient } from '@supabase/supabase-js';
 import { downloadMediaFromMeta } from './meta-storage'; 
 
 // INISIALISASI SUPABASE 
-// Menggunakan Non-Null Assertion (!) karena kita yakin Vercel sudah menyediakannya di .env
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL!;
-// Memprioritaskan Service Role Key untuk operasi backend agar bisa menembus RLS 
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY!;
-const supabase = createClient(supabaseUrl, supabaseKey);
+// ✅ BENAR (Dievaluasi hanya saat runtime / saat fungsi dipanggil)
+function getSupabaseClient() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL!;
+  const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY!;
+  return createClient(supabaseUrl, supabaseKey);
+}
 
 
 // 1. DEFINISI TIPE DATA KETAT (Strict Type Checking)
@@ -49,7 +50,7 @@ export async function processPdfMerge(
 
   try {
     // A. Menarik Data Keranjang dari Supabase (Tabel yang baru kita buat)
-    const { data: session, error } = await supabase
+    const { data: session, error } = await getSupabaseClient()
       .from('document_sessions') 
       .select('files')
       .eq('phone_number', phoneNumber)
