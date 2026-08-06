@@ -59,7 +59,13 @@ export async function uploadMediaToMeta(
     const formData = new FormData();
     formData.append('messaging_product', 'whatsapp');
     
-    const blob = new Blob([fileBuffer], { type: mimeType });
+  
+    // 1. Terjemahkan Node Buffer menjadi wujud yang diakui oleh Web API (ArrayBuffer)
+    const webSafeBuffer = new Uint8Array(fileBuffer).buffer;
+
+    // 2. Masukkan ke dalam Blob
+    const blob = new Blob([webSafeBuffer], { type: mimeType });
+
     formData.append('file', blob, fileName);
 
     const uploadResponse = await fetch(`https://graph.facebook.com/v25.0/${phoneNumberId}/media`, {
