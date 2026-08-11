@@ -1446,18 +1446,17 @@ if (userData && !isAiProcessed) {
     try {
         const result = await executeDocumentAction(senderPhone, accessToken, phoneNumberId);
         
-        // Cek jenis aksi apa yang baru saja diselesaikan oleh Sang Orkestrator
+        // 1. Cek aksi apa yang baru saja diselesaikan oleh Sang Orkestrator
         const isWordConversion = result.actionType === 'CONVERT_PDF_TO_WORD';
         
-        // Tentukan nama file dan mime type berdasarkan aksinya
+        // 2. Tentukan nama file, judul caption, dan teks sukses secara dinamis
         const hasilNamaFile = isWordConversion ? 'Dokumen_Hasil_Konversi.docx' : 'Hasil_Gabungan.pdf';
-        const hasilMimeType = isWordConversion ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf';
         const captionPesan = isWordConversion ? '📝 *Dokumen Hasil Konversi ke Word*' : '📄 *Dokumen Hasil Gabungan*';
         const pesanSukses = isWordConversion 
             ? '✅ *PDF Berhasil Diubah ke Word!*\n\n📝 File Word sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?'
             : '✅ *PDF Berhasil Digabungkan!*\n\n📄 File hasil gabungan sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?';
 
-        // Kirim dokumen hasil (bisa PDF atau Word)
+        // 3. Kirim dokumen ke WhatsApp (Otomatis menyesuaikan jenis file)
         await sendWhatsAppDocument(
             senderPhone, 
             result.mediaIdBaru, 
@@ -1467,7 +1466,7 @@ if (userData && !isAiProcessed) {
             accessToken
         );
         
-        // Kirim pesan teks sukses
+        // 4. Kirim pesan teks konfirmasi sukses
         await sendWhatsAppMessage(
             senderPhone, 
             pesanSukses, 
@@ -1483,7 +1482,8 @@ if (userData && !isAiProcessed) {
         );
     }
     isAiProcessed = true;
-}  else if (pesanUpper === '__DOC_CANCEL__') {
+}  
+else if (pesanUpper === '__DOC_CANCEL__') {
     await cancelDocumentAction(senderPhone);
     await sendWhatsAppMessage(
         senderPhone, 
