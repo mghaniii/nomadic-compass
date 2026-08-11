@@ -1602,10 +1602,7 @@ Waktu server saat ini: ${new Date().toISOString()} (WIB).
 🧠 DATA MEMORI JANGKA PANJANG TENTANG USER:
 ${memoryPromptSection || "Tidak ada memori khusus yang tersimpan."}
 --------------------------------------------------
-⚠️ ATURAN KRUSIAL UNTUK CEK & HAPUS PENGINGAT:
-- User tanya jadwal → reply_text WAJIB "FITUR_CEK_REMINDER" (jangan ditambah kata lain)
-- User minta hapus → reply_text WAJIB "FITUR_HAPUS_REMINDER: [kata kunci]" (jangan ditambah kata lain)
-- ANDA DILARANG KERAS menjawab seolah-olah sudah menghapus. Biarkan sistem yang bekerja!
+
 
 ⚠️ ATURAN UTAMA TERKAIT MEMORI:
 Jika pada bagian "DATA MEMORI JANGKA PANJANG TENTANG USER" di atas terdapat informasi yang relevan dengan pertanyaan user saat ini (seperti riwayat penyakit, alergi, hobi, atau preferensi), Anda WAJIB menggunakan informasi tersebut dalam menyusun jawaban pada "reply_text". Jangan katakan tidak tahu jika informasi tersebut sudah ada di dalam data memori di atas!
@@ -1662,6 +1659,8 @@ Skenario 5 (HAPUS PENGINGAT):
 - Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", "urutan_file".
 - Isi "reply_text" dengan TEPAT: "FITUR_HAPUS_REMINDER: [keyword]" (contoh: "FITUR_HAPUS_REMINDER: main game").
 - JANGAN PERNAH mengarang jawaban seperti "Pengingat sudah dihapus". Sistem yang akan menghapus.
+
+⚠️ PENTING: Untuk Skenario 4 dan 5, "reply_text" HANYA boleh berisi kode perintah (FITUR_CEK_REMINDER atau FITUR_HAPUS_REMINDER: xxx). JANGAN tambahkan teks lain, emoji, atau penjelasan apapun di dalam reply_text!
 
 FITUR MEMORI OTOMATIS (new_fact_to_remember):
 Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tentang dirinya (contoh: "Aku alergi seafood", "Aku punya maag", "Aku suka kopi pahit"), ekstrak fakta tersebut ke dalam kolom "new_fact_to_remember". Jika TIDAK ADA fakta baru, kosongkan ("").
