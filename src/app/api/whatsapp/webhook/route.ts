@@ -1414,10 +1414,9 @@ if (userData && !isAiProcessed) {
             await supabaseAdmin().from('users').update({ persona: reqPersona }).eq('phone_number', senderPhone);
             setCachedUser(senderPhone, { ...userData, persona: reqPersona });
             
-            supabaseAdmin().from('persona_audit_logs').insert([{ 
+            await supabaseAdmin().from('persona_audit_logs').insert([{ 
                 phone_number: senderPhone, old_persona: activePersona, new_persona: reqPersona, changed_at: new Date().toISOString() 
-            }]).then();
-
+              }]);
             const emojiBaru = reqPersona === 'formal' ? '🧐' : reqPersona === 'stoik' ? '🏛️' : reqPersona === 'sarkas' ? '🌶️' : reqPersona === 'militer' ? '🪖' : reqPersona === 'bestie' ? '💛' : reqPersona === 'humor' ? '😂' : '🚲';
             await sendWhatsAppMessage(senderPhone, `🎭 *Persona Diubah!*\nGaya bicara AI kini beradaptasi menjadi: ${reqPersona.toUpperCase()} ${emojiBaru}`, phoneNumberId, accessToken);
         } else {
@@ -1470,6 +1469,15 @@ if (userData && !isAiProcessed) {
             accessToken
         );
     }
+    isAiProcessed = true;
+}  else if (pesanUpper === '__DOC_CANCEL__') {
+    await cancelDocumentAction(senderPhone);
+    await sendWhatsAppMessage(
+        senderPhone, 
+        '❌ *Aksi dibatalkan.*\nDokumen tetap aman di keranjang. Kirim perintah baru jika perlu.', 
+        phoneNumberId, 
+        accessToken
+    );
     isAiProcessed = true;
 }
 
