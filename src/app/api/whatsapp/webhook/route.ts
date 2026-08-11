@@ -1442,29 +1442,42 @@ if (userData && !isAiProcessed) {
             phoneNumberId, accessToken
         );
         isAiProcessed = true;
-    }  else if (pesanUpper === '__DOC_CONFIRM__') {
+    } else if (pesanUpper === '__DOC_CONFIRM__') {
     try {
         const result = await executeDocumentAction(senderPhone, accessToken, phoneNumberId);
         
+        // Cek jenis aksi apa yang baru saja diselesaikan oleh Sang Orkestrator
+        const isWordConversion = result.actionType === 'CONVERT_PDF_TO_WORD';
+        
+        // Tentukan nama file dan mime type berdasarkan aksinya
+        const hasilNamaFile = isWordConversion ? 'Dokumen_Hasil_Konversi.docx' : 'Hasil_Gabungan.pdf';
+        const hasilMimeType = isWordConversion ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' : 'application/pdf';
+        const captionPesan = isWordConversion ? '📝 *Dokumen Hasil Konversi ke Word*' : '📄 *Dokumen Hasil Gabungan*';
+        const pesanSukses = isWordConversion 
+            ? '✅ *PDF Berhasil Diubah ke Word!*\n\n📝 File Word sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?'
+            : '✅ *PDF Berhasil Digabungkan!*\n\n📄 File hasil gabungan sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?';
+
+        // Kirim dokumen hasil (bisa PDF atau Word)
         await sendWhatsAppDocument(
             senderPhone, 
             result.mediaIdBaru, 
-            'Hasil_Gabungan.pdf',
-            '📄 *Dokumen Hasil Gabungan*',
+            hasilNamaFile,
+            captionPesan,
             phoneNumberId, 
             accessToken
         );
         
+        // Kirim pesan teks sukses
         await sendWhatsAppMessage(
             senderPhone, 
-            '✅ *PDF Berhasil Digabungkan!*\n\n📄 File hasil gabungan sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?', 
+            pesanSukses, 
             phoneNumberId, 
             accessToken
         );
     } catch (error) {
         await sendWhatsAppMessage(
             senderPhone, 
-            '❌ *Gagal menggabungkan dokumen.*\nPastikan file PDF tidak rusak dan coba lagi.', 
+            '❌ *Gagal memproses dokumen.*\nPastikan file tidak rusak dan coba lagi.', 
             phoneNumberId, 
             accessToken
         );
@@ -1620,7 +1633,15 @@ Skenario 1 (MEMBUAT PENGINGAT BARU):
 - Isi "reply_text" dengan konfirmasi & motivasi ala persona (${activePersona.toUpperCase()}).
 - Kosongkan "action", "pesan_konfirmasi", dan "urutan_file".
 
-Skenario 2 (OBROLAN BEBAS / TANYA JAWAB):
+Skenario 2 (MANIPULASI DOKUMEN: GABUNG PDF atau PDF KE WORD):
+- HANYA gunakan skenario ini JIKA pesan user secara eksplisit meminta manipulasi file yang ada di keranjang.
+- Set "is_document_intent": true, "is_reminder": false, "konfirmasi_diperlukan": true.
+- JIKA user minta gabung PDF: Isi "action" dengan "MERGE_PDF" dan "pesan_konfirmasi" dengan "Dokumen siap dijahit! Konfirmasi untuk melanjutkan?".
+- JIKA user minta ubah PDF ke Word: Isi "action" dengan "CONVERT_PDF_TO_WORD" dan "pesan_konfirmasi" dengan "Siap menyulap PDF ini menjadi Word. Eksekusi sekarang?".
+- Isi "urutan_file" dengan array nama file (harus sama persis dengan info sistem keranjang di bawah).
+- Kosongkan "task" dan "trigger_time".
+
+Skenario 3 (OBROLAN BEBAS / TANYA JAWAB):
 - JIKA PESAN TERBARU user TIDAK meminta pembuatan jadwal baru dan TIDAK meminta penggabungan dokumen (contoh: bertanya "kita bahas apa", menyapa, atau sekadar komentar), Anda WAJIB set "is_reminder": false dan "is_document_intent": false.
 - Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
 - Isi "reply_text" dengan jawaban akurat yang merespons pertanyaan user secara langsung, gunakan riwayat obrolan untuk menjawab agar nyambung.
@@ -1659,7 +1680,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 if (docSession && docSession.files && docSession.files.length > 0) {
                     const daftarNamaFile = docSession.files.map((f: { file_name: string }) => f.file_name).join(', ');
                     
-                    const tambahanPromptPdf = `\n\n[INFO SISTEM KRUSIAL]: Pengguna memiliki file PDF ini di keranjang: [${daftarNamaFile}]. Jika pengguna menyuruh menggabungkan PDF, ANDA DILARANG KERAS menjawab seolah-olah Anda sudah menggabungkannya! Anda WAJIB merespons dengan JSON: { "is_document_intent": true, "konfirmasi_diperlukan": true, "action": "MERGE_PDF", "urutan_file": ["namafile1.pdf", "namafile2.pdf"], "pesan_konfirmasi": "Siap menjahit dokumen ini, mau dieksekusi sekarang?" }.`;
+                    const tambahanPromptPdf = `\n\n[INFO SISTEM KRUSIAL]: Pengguna memiliki file PDF ini di keranjang: [${daftarNamaFile}]. Jika pengguna menyuruh menggabungkan PDF atau mengubah PDF ke Word, ANDA DILARANG KERAS menjawab seolah-olah Anda sudah melakukannya! Anda WAJIB merespons dengan JSON sesuai Skenario 2 (atur "action" menjadi "MERGE_PDF" atau "CONVERT_PDF_TO_WORD" sesuai perintah user, dan cantumkan nama file yang tepat di 'urutan_file').`;
                     
                     if (formattedMessages[0].role === 'system') {
                         formattedMessages[0].content += tambahanPromptPdf;
@@ -1721,31 +1742,38 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                     replyText = `✅ *Jadwal Dicatat!*\n\n📌 Tugas: "${parsedData.task}"\n⏰ Waktu: ${parsedData.trigger_time} WIB\n\n${icon} *Wisdem (${activePersona.toUpperCase()}):*\n_"${parsedData.reply_text}"_`;
                 }
             } 
-            // CABANG B: JIKA PDF MERGER
-            else if (parsedData.is_document_intent || parsedData.action === "MERGE_PDF") {
-                const urutanFileValid = parsedData.urutan_file && parsedData.urutan_file.length > 0 ? parsedData.urutan_file : [];
+            
+            // CABANG B: JIKA INTENSI DOKUMEN (MERGE atau CONVERT) 
+          else if (parsedData.is_document_intent || parsedData.action === "MERGE_PDF" || parsedData.action === "CONVERT_PDF_TO_WORD") {
+    
+          // 1. TYPE CASTING ARRAY: Beri tahu TypeScript bahwa ini pasti Array of Strings
+          const urutanFileValid = parsedData.urutan_file && parsedData.urutan_file.length > 0 ? (parsedData.urutan_file as string[]) : [];
+    
+              // 2. GANTI 'let' MENJADI 'const' UNTUK MENGHILANGKAN GARIS MERAH
+              const actionType = parsedData.action; 
+              const buttonTitle = actionType === "CONVERT_PDF_TO_WORD" ? "📝 Ubah ke Word" : "✅ Jahit PDF!";
 
-                await prepareDocumentAction(senderPhone, {
-                    action: "MERGE_PDF",
-                    urutan_file: urutanFileValid
-                });
-                
-                const pesanKonfirmasi = parsedData.pesan_konfirmasi || "Dokumen siap dijahit! Konfirmasi untuk melanjutkan?";
-                
-                await sendInteractiveButtons(
-                    senderPhone, 
-                    pesanKonfirmasi, 
-                    [
-                        { id: "BTN_DOC_CONFIRM", title: "✅ Ya, Lanjutkan!" },
-                        { id: "BTN_DOC_CANCEL", title: "❌ Batal" }
-                    ], 
-                    phoneNumberId, 
-                    accessToken
-                );
-
-                replyText = pesanKonfirmasi; 
-                isInteractiveSent = true;
-            }
+              await prepareDocumentAction(senderPhone, {
+                  action: actionType, 
+                  urutan_file: urutanFileValid
+              });
+            
+              const pesanKonfirmasi = parsedData.pesan_konfirmasi || "Dokumen siap diproses! Konfirmasi untuk melanjutkan?";
+            
+              await sendInteractiveButtons(
+                  senderPhone, 
+                  pesanKonfirmasi, 
+                  [
+                      { id: "BTN_DOC_CONFIRM", title: buttonTitle },
+                      { id: "BTN_DOC_CANCEL", title: "❌ Batal" }
+                  ], 
+                  phoneNumberId, 
+                  accessToken
+              );
+            
+              replyText = pesanKonfirmasi; 
+              isInteractiveSent = true;
+            }         
             // CABANG C: JIKA OBROLAN BEBAS
             else {
                 const teksAI = parsedData.reply_text || `Halo ${namaUser}! Saya Wisdem. Ada yang bisa saya bantu?`;
