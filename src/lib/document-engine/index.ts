@@ -155,8 +155,12 @@ export async function executeDocumentAction(
 
     // C. MENGUNGGAH HASIL KE META
     console.log(`[Orchestrator] Mengunggah hasil operasi ke server Meta...`);
-    const newMediaId = await uploadMediaToMeta(finalBuffer, hasilFileName, accessToken, phoneNumberId, 'application/pdf');
+    // Ganti baris upload dengan:
+    const mimeType = session.action_intent === 'CONVERT_PDF_TO_WORD' 
+    ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'  // .docx
+    : 'application/pdf';  // .pdf
 
+    const newMediaId = await uploadMediaToMeta(finalBuffer, hasilFileName, accessToken, phoneNumberId, mimeType);
     // D. MEMBERSIHKAN KERANJANG (Garbage Collection)
     await supabase
       .from('document_sessions')
