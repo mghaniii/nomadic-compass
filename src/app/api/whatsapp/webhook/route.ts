@@ -1482,7 +1482,7 @@ if (userData && !isAiProcessed) {
               );
           }
           isAiProcessed = true;
-      }  
+      }  // CABANG KHUSUS B: JIKA USER MEMILIH "BATALKAN AKSI"
       else if (pesanUpper === '__DOC_CANCEL__') {
           await cancelDocumentAction(senderPhone);
           await sendWhatsAppMessage(
@@ -1492,7 +1492,53 @@ if (userData && !isAiProcessed) {
               accessToken
           );
           isAiProcessed = true;
-      }
+      } // CABANG KHUSUS C: JIKA USER MEMINTA DAFTAR PENGINGAT
+else if (pesanUpper.startsWith('FITUR_CEK_REMINDER')) {
+    const { data: reminders } = await supabaseAdmin()
+        .from('reminders')
+        .select('task_content, trigger_time, status')
+        .eq('phone_number', senderPhone)
+        .eq('status', 'pending')
+        .order('trigger_time', { ascending: true })
+        .limit(10);
+      // Batasi hanya 10 pengingat terbaru untuk menghindari pesan terlalu panjang
+    if (!reminders || reminders.length === 0) {
+        await sendWhatsAppMessage(senderPhone, '📭 *Tidak ada pengingat aktif.*\nAnda belum punya jadwal tersimpan.', phoneNumberId, accessToken);
+    } else {
+        let daftar = '📋 *DAFTAR PENGINGAT ANDA:*\n\n';
+        reminders.forEach((r: { task_content: string; trigger_time: string }, i: number) => {
+            const waktu = new Date(r.trigger_time).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
+            daftar += `${i+1}. ${r.task_content}\n   ⏰ ${waktu} WIB\n\n`;
+        });
+        await sendWhatsAppMessage(senderPhone, daftar, phoneNumberId, accessToken);
+    }
+    isAiProcessed = true;
+} // CABANG KHUSUS D: JIKA USER MEMINTA MENGHAPUS PENGINGAT
+else if (pesanUpper.startsWith('FITUR_HAPUS_REMINDER')) {
+    const keyword = cleanText.replace('FITUR_HAPUS_REMINDER:', '').trim();
+    
+    const { data: matches } = await supabaseAdmin()
+        .from('reminders')
+        .select('id, task_content')
+        .eq('phone_number', senderPhone)
+        .eq('status', 'pending')
+        .ilike('task_content', `%${keyword}%`);
+
+    if (!matches || matches.length === 0) {
+        await sendWhatsAppMessage(senderPhone, `❌ Tidak menemukan pengingat dengan kata kunci "${keyword}".`, phoneNumberId, accessToken);
+    } else if (matches.length === 1) {
+        await supabaseAdmin().from('reminders').update({ status: 'cancelled' }).eq('id', matches[0].id);
+        await sendWhatsAppMessage(senderPhone, `✅ Pengingat "*${matches[0].task_content}*" berhasil dihapus.`, phoneNumberId, accessToken);
+    } else {
+        let list = `🔍 Ditemukan ${matches.length} pengingat dengan kata kunci "${keyword}":\n\n`;
+        matches.forEach((r: { task_content: string }, i: number) => {
+            list += `${i+1}. ${r.task_content}\n`;
+        });
+        list += '\n⚠️ Terlalu banyak hasil. Coba kata kunci yang lebih spesifik.';
+        await sendWhatsAppMessage(senderPhone, list, phoneNumberId, accessToken);
+    }
+    isAiProcessed = true;
+}
 
 
 
@@ -1645,6 +1691,18 @@ Skenario 3 (OBROLAN BEBAS / TANYA JAWAB):
 - JIKA PESAN TERBARU user TIDAK meminta pembuatan jadwal baru dan TIDAK meminta penggabungan dokumen (contoh: bertanya "kita bahas apa", menyapa, atau sekadar komentar), Anda WAJIB set "is_reminder": false dan "is_document_intent": false.
 - Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
 - Isi "reply_text" dengan jawaban akurat yang merespons pertanyaan user secara langsung, gunakan riwayat obrolan untuk menjawab agar nyambung.
+
+Skenario 4 (CEK DAFTAR PENGINGAT):
+- JIKA user bertanya tentang daftar jadwal/pengingat yang sudah ada (contoh: "jadwal saya besok apa aja?", "pengingat apa yang sudah dicatat?", "list jadwal saya").
+- Set "is_reminder": false, "is_document_intent": false.
+- Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
+- Isi "reply_text" dengan: "FITUR_CEK_REMINDER" (teks ini akan memicu sistem untuk mengambil data dari database).
+
+Skenario 5 (HAPUS PENGINGAT):
+- JIKA user meminta menghapus pengingat tertentu (contoh: "hapus jadwal rapat", "batalkan pengingat besok", "cancel reminder dokter").
+- Set "is_reminder": false, "is_document_intent": false.
+- Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
+- Isi "reply_text" dengan: "FITUR_HAPUS_REMINDER: [keyword pengingat yang ingin dihapus]" (contoh: "FITUR_HAPUS_REMINDER: rapat").
 
 FITUR MEMORI OTOMATIS (new_fact_to_remember):
 Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tentang dirinya (contoh: "Aku alergi seafood", "Aku punya maag", "Aku suka kopi pahit"), ekstrak fakta tersebut ke dalam kolom "new_fact_to_remember". Jika TIDAK ADA fakta baru, kosongkan ("").
