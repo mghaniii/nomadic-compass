@@ -127,23 +127,22 @@ export async function executeDocumentAction(
         break;
       case 'CONVERT_PDF_TO_WORD':
         console.log(`[Orchestrator] Menyalakan mesin PDF -> Word untuk: ${phoneNumber}`);
+        console.log(`[Orchestrator] Files di session:`, JSON.stringify(session.files));
         
-        // Ambil file PDF yang pertama ada di keranjang untuk dikonversi
         if (session.files && session.files.length > 0) {
-            const targetFile = session.files[0]; 
+            const targetFile = session.files[0];
+            console.log(`[Orchestrator] Target file:`, JSON.stringify(targetFile));
             
-            // 1. Sedot PDF mentahnya dari Meta
             const mentahBuffer = await downloadMediaFromMeta(targetFile.media_id, accessToken);
+            console.log(`[Orchestrator] Buffer didapat, size: ${mentahBuffer.length} bytes`);
             
-            // 2. Lempar ke mesin CloudConvert
             finalBuffer = await convertPdfToWord(mentahBuffer, targetFile.file_name);
+            console.log(`[Orchestrator] Konversi selesai, size: ${finalBuffer.length} bytes`);
             
-            // 3. Siapkan nama baru (Ubah ekstensi .pdf jadi .docx)
             hasilFileName = targetFile.file_name.replace('.pdf', '.docx');
         } else {
-            throw new OrchestratorError("Keranjang dokumen kosong, tidak ada yang bisa diubah.");
+            throw new OrchestratorError("Keranjang dokumen kosong");
         }
-        break;
 
       case 'CONVERT_PPTX':
         // Tempat untuk memanggil converter.ts di masa depan
