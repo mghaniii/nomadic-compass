@@ -2,11 +2,12 @@
 
 import { createClient } from '@supabase/supabase-js';
 import { processPdfMerge, DocumentFile } from './merge';
-import { uploadMediaToMeta } from './meta-storage';
+import { convertPdfToWord } from './pdfToWord';
+import { uploadMediaToMeta, downloadMediaFromMeta } from './meta-storage';
 
-// ---------------------------------------------------------------------------
+
 // 1. INISIALISASI DATABASE & TIPE DATA
-// ---------------------------------------------------------------------------
+
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL!;
 const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
 const supabase = createClient(supabaseUrl, supabaseKey);
@@ -23,9 +24,9 @@ export class OrchestratorError extends Error {
   }
 }
 
-// ---------------------------------------------------------------------------
+
 // 2. FUNGSI INGESTI: MEMASUKKAN FILE KE KERANJANG
-// ---------------------------------------------------------------------------
+
 /**
  * Dipanggil saat pengguna mengirim file dokumen (PDF/PPTX) ke WhatsApp.
  */
@@ -62,9 +63,9 @@ export async function addDocumentToSession(
   }
 }
 
-// ---------------------------------------------------------------------------
+
 // 3. FUNGSI PERSIAPAN: MENYIMPAN NIAT AI (Menunggu Tombol Ditekan)
-// ---------------------------------------------------------------------------
+
 /**
  * Dipanggil saat AI mendeteksi niat penggabungan/konversi, tapi butuh konfirmasi.
  */
@@ -88,11 +89,11 @@ export async function prepareDocumentAction(
   }
 }
 
-// ---------------------------------------------------------------------------
+
 // 4. FUNGSI EKSEKUTOR: SANG MANAJER UTAMA
-// ---------------------------------------------------------------------------
+
 /**
- * Dipanggil saat pengguna menekan tombol "✅ Ya, Lanjutkan!" di WhatsApp.
+ * Dipanggil saat pengguna menekan tombol " Ya, Lanjutkan!" di WhatsApp.
  * @returns { mediaIdBaru: string, actionType: string } untuk dikirim kembali oleh route.ts
  */
 export async function executeDocumentAction(
@@ -105,7 +106,7 @@ export async function executeDocumentAction(
     // A. Baca Niat dari Database
     const { data: session, error } = await supabase
       .from('document_sessions')
-      .select('action_intent, pending_order')
+      .select('action_intent, pending_order, files')
       .eq('phone_number', phoneNumber)
       .single();
 
@@ -120,11 +121,30 @@ export async function executeDocumentAction(
     switch (session.action_intent) {
       case 'MERGE_PDF':
         console.log(`[Orchestrator] Menyalakan mesin Merger untuk: ${phoneNumber}`);
-        // 🚀 MEMANGGIL MESIN JAHIT
+        //  MEMANGGIL MESIN JAHIT
         finalBuffer = await processPdfMerge(phoneNumber, session.pending_order, accessToken);
         hasilFileName = `Hasil_Gabungan_${Date.now()}.pdf`;
         break;
+      case 'CONVERT_PDF_TO_WORD':
+        console.log(`[Orchestrator] Menyalakan mesin PDF -> Word untuk: ${phoneNumber}`);
         
+        // Ambil file PDF yang pertama ada di keranjang untuk dikonversi
+        if (session.files && session.files.length > 0) {
+            const targetFile = session.files[0]; 
+            
+            // 1. Sedot PDF mentahnya dari Meta
+            const mentahBuffer = await downloadMediaFromMeta(targetFile.media_id, accessToken);
+            
+            // 2. Lempar ke mesin CloudConvert
+            finalBuffer = await convertPdfToWord(mentahBuffer, targetFile.file_name);
+            
+            // 3. Siapkan nama baru (Ubah ekstensi .pdf jadi .docx)
+            hasilFileName = targetFile.file_name.replace('.pdf', '.docx');
+        } else {
+            throw new OrchestratorError("Keranjang dokumen kosong, tidak ada yang bisa diubah.");
+        }
+        break;
+
       case 'CONVERT_PPTX':
         // Tempat untuk memanggil converter.ts di masa depan
         throw new OrchestratorError("Fitur konversi PPTX sedang dalam pengembangan.");
@@ -143,7 +163,7 @@ export async function executeDocumentAction(
       .update({ files: [], pending_order: [], action_intent: null })
       .eq('phone_number', phoneNumber);
 
-    console.log(`[Orchestrator] ✅ Operasi sukses. ID Media Baru: ${newMediaId}`);
+    console.log(`[Orchestrator] Operasi sukses. ID Media Baru: ${newMediaId}`);
     
     // E. Mengembalikan ID Media ke route.ts agar bisa dikirimkan
     return { mediaIdBaru: newMediaId, actionType: session.action_intent };
@@ -155,7 +175,7 @@ export async function executeDocumentAction(
 }
 
 /**
- * Dipanggil saat pengguna menekan tombol "❌ Batal"
+ * Dipanggil saat pengguna menekan tombol " Batal"
  */
 export async function cancelDocumentAction(phoneNumber: string): Promise<void> {
   await supabase
