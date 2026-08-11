@@ -1442,57 +1442,57 @@ if (userData && !isAiProcessed) {
             phoneNumberId, accessToken
         );
         isAiProcessed = true;
-    } else if (pesanUpper === '__DOC_CONFIRM__') {
-    try {
-        const result = await executeDocumentAction(senderPhone, accessToken, phoneNumberId);
-        
-        // 1. Cek aksi apa yang baru saja diselesaikan oleh Sang Orkestrator
-        const isWordConversion = result.actionType === 'CONVERT_PDF_TO_WORD';
-        
-        // 2. Tentukan nama file, judul caption, dan teks sukses secara dinamis
-        const hasilNamaFile = isWordConversion ? 'Dokumen_Hasil_Konversi.docx' : 'Hasil_Gabungan.pdf';
-        const captionPesan = isWordConversion ? '📝 *Dokumen Hasil Konversi ke Word*' : '📄 *Dokumen Hasil Gabungan*';
-        const pesanSukses = isWordConversion 
-            ? '✅ *PDF Berhasil Diubah ke Word!*\n\n📝 File Word sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?'
-            : '✅ *PDF Berhasil Digabungkan!*\n\n📄 File hasil gabungan sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?';
+          } else if (pesanUpper === '__DOC_CONFIRM__') {
+          try {
+              const result = await executeDocumentAction(senderPhone, accessToken, phoneNumberId);
+              
+              // 1. Cek aksi apa yang baru saja diselesaikan oleh Sang Orkestrator
+              const isWordConversion = result.actionType === 'CONVERT_PDF_TO_WORD';
+              
+              // 2. Tentukan nama file, judul caption, dan teks sukses secara dinamis
+              const hasilNamaFile = isWordConversion ? 'Dokumen_Hasil_Konversi.docx' : 'Hasil_Gabungan.pdf';
+              const captionPesan = isWordConversion ? '📝 *Dokumen Hasil Konversi ke Word*' : '📄 *Dokumen Hasil Gabungan*';
+              const pesanSukses = isWordConversion 
+                  ? '✅ *PDF Berhasil Diubah ke Word!*\n\n📝 File Word sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?'
+                  : '✅ *PDF Berhasil Digabungkan!*\n\n📄 File hasil gabungan sudah dikirim di atas.\n\n💡 Ada lagi yang bisa saya bantu?';
 
-        // 3. Kirim dokumen ke WhatsApp (Otomatis menyesuaikan jenis file)
-        await sendWhatsAppDocument(
-            senderPhone, 
-            result.mediaIdBaru, 
-            hasilNamaFile,
-            captionPesan,
-            phoneNumberId, 
-            accessToken
-        );
-        
-        // 4. Kirim pesan teks konfirmasi sukses
-        await sendWhatsAppMessage(
-            senderPhone, 
-            pesanSukses, 
-            phoneNumberId, 
-            accessToken
-        );
-    } catch (error) {
-        await sendWhatsAppMessage(
-            senderPhone, 
-            '❌ *Gagal memproses dokumen.*\nPastikan file tidak rusak dan coba lagi.', 
-            phoneNumberId, 
-            accessToken
-        );
-    }
-    isAiProcessed = true;
-}  
-else if (pesanUpper === '__DOC_CANCEL__') {
-    await cancelDocumentAction(senderPhone);
-    await sendWhatsAppMessage(
-        senderPhone, 
-        '❌ *Aksi dibatalkan.*\nDokumen tetap aman di keranjang. Kirim perintah baru jika perlu.', 
-        phoneNumberId, 
-        accessToken
-    );
-    isAiProcessed = true;
-}
+              // 3. Kirim dokumen ke WhatsApp (Otomatis menyesuaikan jenis file)
+              await sendWhatsAppDocument(
+                  senderPhone, 
+                  result.mediaIdBaru, 
+                  hasilNamaFile,
+                  captionPesan,
+                  phoneNumberId, 
+                  accessToken
+              );
+              
+              // 4. Kirim pesan teks konfirmasi sukses
+              await sendWhatsAppMessage(
+                  senderPhone, 
+                  pesanSukses, 
+                  phoneNumberId, 
+                  accessToken
+              );
+          } catch (error) {
+              await sendWhatsAppMessage(
+                  senderPhone, 
+                  '❌ *Gagal memproses dokumen.*\nPastikan file tidak rusak dan coba lagi.', 
+                  phoneNumberId, 
+                  accessToken
+              );
+          }
+          isAiProcessed = true;
+      }  
+      else if (pesanUpper === '__DOC_CANCEL__') {
+          await cancelDocumentAction(senderPhone);
+          await sendWhatsAppMessage(
+              senderPhone, 
+              '❌ *Aksi dibatalkan.*\nDokumen tetap aman di keranjang. Kirim perintah baru jika perlu.', 
+              phoneNumberId, 
+              accessToken
+          );
+          isAiProcessed = true;
+      }
 
 
 

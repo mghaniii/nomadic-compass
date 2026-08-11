@@ -89,7 +89,7 @@ export async function convertPdfToWord(pdfBuffer: Buffer, fileName: string): Pro
         let isFinished = false;
         let exportUrl = '';
         let attempts = 0;
-        const MAX_ATTEMPTS = 60; // Batas tunggu maksimal 5 menit (60 x 5 detik)
+        const MAX_ATTEMPTS = 12; // Batas tunggu maksimal 5 menit (60 x 5 detik)
         
         while (!isFinished && attempts < MAX_ATTEMPTS) {
             // Jeda pintar selama 5 detik untuk mencegah kebanjiran API (Rate Limit)
