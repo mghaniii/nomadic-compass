@@ -137,30 +137,36 @@ export async function POST(request: Request) {
 
         const currentConversationId = convData?.id || null;
 
-        // Langkah B: Simpan pesan ke tabel 'messages' agar dibaca oleh Wisdem kelak
-        const { error: insertError } = await supabaseAdmin()
-          .from('messages')
-          .insert({
-            conversation_id: currentConversationId,
-            sender_type: 'bot',
-            content_type: 'text',
-            content_text: pesanProaktif,
-            status: 'sent'
-          });
+       // Langkah B: Simpan pesan ke tabel 'messages' DENGAN ID YANG SUDAH VALID
+        if (currentConversationId) {
+          const { error: insertError } = await supabaseAdmin()
+            .from('messages')
+            .insert({
+              conversation_id: currentConversationId,
+              sender_type: 'bot',
+              content_type: 'text',
+              content_text: pesanProaktif,
+              status: 'sent'
+            });
 
-        if (insertError) {
-          console.error(`⚠️ [ID ${id}] Pesan proaktif ke Meta sukses, tapi gagal dicatat ke memori AI:`, insertError.message);
-        } else {
-          console.log(`✅ [ID ${id}] Pesan proaktif sukses ditembakkan & terekam dalam memori AI.`);
+          if (insertError) {
+            console.error(`⚠️ [ID ${id}] Pesan proaktif ke Meta sukses, tapi gagal dicatat ke memori AI:`, insertError.message);
+          } else {
+            console.log(`✅ [ID ${id}] Pesan proaktif sukses ditembakkan & terekam sempurna dalam memori AI.`);
+          }
         }
 
-        return id; // Mengembalikan ID untuk dievaluasi oleh Mesin Azure
-      })
-    );
+        // 🛡️ REKAYASA MUTLAK 1: Kembalikan ID sebagai bukti sukses siklus ini
+        return id; 
 
-   
+      }) // <-- REKAYASA MUTLAK 2: Penutup dari fungsi .map()
+    );   // <-- REKAYASA MUTLAK 3: Penutup dari Promise.allSettled()
+
+
+    // =========================================================================
     // FASE 4: AGREGASI HASIL UNTUK AZURE (Laporan Kausalitas)
-   
+    // =========================================================================
+    
     const successfulIds: (string | number)[] = [];
     
     results.forEach((result) => {
