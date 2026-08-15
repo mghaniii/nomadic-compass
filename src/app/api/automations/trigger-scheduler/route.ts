@@ -33,20 +33,20 @@ export async function POST(request: Request) {
           throw new Error(`[ID ${id}] Parameter senderPhone/task tidak lengkap.`);
         }
 
-        // =====================================================================
+       
         // FASE 1: RESOLUSI KREDENSIAL & KRIPTOGRAFI CERDAS (Multi-Tier Defense)
-        // =====================================================================
+       
         
         // 1. Ambil nilai dasar dari Payload Azure atau Environment Variables Vercel
+      
+        // FASE 1: RESOLUSI KREDENSIAL & KRIPTOGRAFI CERDAS
+       
         let activePhoneId = payloadPhoneId || process.env.PHONE_NUMBER_ID;
         let activeAccessToken = process.env.META_ACCESS_TOKEN;
 
-        console.log(`🔍 [DIAGNOSTIK - ID: ${id}] MENGUJI KEJUJURAN INFRASTRUKTUR:`);
-        console.log(`👉 1. Phone ID dari Azure : ${payloadPhoneId || 'KOSONG'}`);
-        console.log(`👉 2. Phone ID dari Vercel: ${process.env.PHONE_NUMBER_ID || 'KOSONG'}`);
-        console.log(`👉 3. Token dari Vercel   : ${process.env.META_ACCESS_TOKEN ? 'ADA ISINYA' : 'KOSONG TOTAL'}`);
+        // Pastikan token Vercel bukan string "undefined" (cegah anomali copy-paste)
+        if (activeAccessToken === 'undefined') activeAccessToken = undefined;
 
-        // 2. Jika ID Nomor tersedia, cari kredensial absolut di laci utama (Supabase)
         if (activePhoneId) {
           const { data: config } = await supabaseAdmin()
             .from('whatsapp_config')
@@ -54,35 +54,36 @@ export async function POST(request: Request) {
             .eq('phone_number_id', activePhoneId)
             .single();
 
-          // 3. Gerbang Logika: Jika data ditemukan di database
           if (config && config.access_token) {
-            
-            // 🛡️ Logika Pertahanan Kriptografi (Mencegah Hancurnya Fungsi Dekripsi)
             if (isLegacyFormat(config.access_token)) {
-              // Fakta: Token masih berupa teks asli (Plaintext), gunakan langsung.
+              // Jika token di DB tidak dienkripsi, aman untuk digunakan
               activeAccessToken = config.access_token;
             } else {
-              // Fakta: Token dienkripsi (Ciphertext), buka gemboknya.
               try {
-                activeAccessToken = decrypt(config.access_token);
+                // 🛡️ REKAYASA PERTAHANAN: Jangan langsung timpa! Uji dulu hasilnya.
+                const hasilDekripsi = decrypt(config.access_token);
+                
+                if (hasilDekripsi) {
+                  activeAccessToken = hasilDekripsi; // Timpa HANYA JIKA dekripsi sukses dan ada isinya
+                  console.log(`✅ [ID ${id}] Token berhasil diambil dari Supabase & didekripsi.`);
+                } else {
+                  console.error(`⚠️ [ID ${id}] Dekripsi mengembalikan nilai kosong! Mempertahankan token Vercel.`);
+                }
               } catch (decErr) {
-                console.error(`⚠️ [ID ${id}] Gagal mendekripsi token DB, fallback ke env.`);
-                // Jika dekripsi gagal total, activeAccessToken tetap memakai sabuk pengaman (process.env)
+                console.error(`⚠️ [ID ${id}] Gagal mendekripsi token DB, mempertahankan token Vercel.`);
               }
             }
-            // Pastikan ID nomor diselaraskan dengan database
-            activePhoneId = config.phone_number_id; 
+            activePhoneId = config.phone_number_id;
           }
         }
 
-        // Validasi Akhir: Jika laci utama dan laci cadangan sama-sama kosong, tolak eksekusi.
         if (!activePhoneId || !activeAccessToken) {
           throw new Error(`[ID ${id}] Kredensial Meta WhatsApp tidak ditemukan. Pastikan .env terisi atau tabel whatsapp_config memiliki data.`);
         }
 
-        // =====================================================================
+       
         // FASE 2: KONSTRUKSI PESAN & PENEMBAKAN KE META (Eksekusi Fisik)
-        // =====================================================================
+       
         const motivasiTeks = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
         const pesanProaktif = `Salam. Ini adalah pengingat otomatis dari sistem. Tenggat waktu Saudara untuk menyelesaikan ${task} adalah pada ${trigger_time}.\n\n"${motivasiTeks}"`;
 
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
             to: senderPhone,
             type: "template",
             template: {
-              name: "NAMA_TEMPLATE_ANDA", // ⚠️ PASTIKAN NAMA INI SESUAI DENGAN TEMPLATE META ANDA
+              name: "pengingat_tugas_kelompok_13", // ⚠️ PASTIKAN NAMA INI SESUAI DENGAN TEMPLATE META ANDA
               language: { code: "id" },
               components: [
                 {
@@ -121,9 +122,9 @@ export async function POST(request: Request) {
           throw new Error(`[ID ${id}] Gagal mengirim ke Meta: ${JSON.stringify(metaResult)}`);
         }
 
-        // =====================================================================
+       
         // FASE 3: PERSISTENSI MEMORI AI (Rekam Jejak Historis / Kognisi Mesin)
-        // =====================================================================
+       
         
         // Langkah A: Cari ID percakapan terakhir agar AI memiliki konteks sejarah
         const { data: convData } = await supabaseAdmin()
@@ -157,9 +158,9 @@ export async function POST(request: Request) {
       })
     );
 
-    // =====================================================================
+   
     // FASE 4: AGREGASI HASIL UNTUK AZURE (Laporan Kausalitas)
-    // =====================================================================
+   
     const successfulIds: (string | number)[] = [];
     
     results.forEach((result) => {
