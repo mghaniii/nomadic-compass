@@ -41,6 +41,11 @@ export async function POST(request: Request) {
         let activePhoneId = payloadPhoneId || process.env.PHONE_NUMBER_ID;
         let activeAccessToken = process.env.META_ACCESS_TOKEN;
 
+        console.log(`🔍 [DIAGNOSTIK - ID: ${id}] MENGUJI KEJUJURAN INFRASTRUKTUR:`);
+        console.log(`👉 1. Phone ID dari Azure : ${payloadPhoneId || 'KOSONG'}`);
+        console.log(`👉 2. Phone ID dari Vercel: ${process.env.PHONE_NUMBER_ID || 'KOSONG'}`);
+        console.log(`👉 3. Token dari Vercel   : ${process.env.META_ACCESS_TOKEN ? 'ADA ISINYA' : 'KOSONG TOTAL'}`);
+
         // 2. Jika ID Nomor tersedia, cari kredensial absolut di laci utama (Supabase)
         if (activePhoneId) {
           const { data: config } = await supabaseAdmin()
