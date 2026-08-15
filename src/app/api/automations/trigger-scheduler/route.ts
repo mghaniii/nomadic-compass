@@ -84,9 +84,9 @@ export async function POST(request: Request) {
        
         // FASE 2: KONSTRUKSI PESAN & PENEMBAKAN KE META (Eksekusi Fisik)
        
-        const motivasiTeks = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
-        const pesanProaktif = `Salam. Ini adalah pengingat otomatis dari sistem. Tenggat waktu Saudara untuk menyelesaikan ${task} adalah pada ${trigger_time}.\n\n"${motivasiTeks}"`;
-
+       const motivasiTeks = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
+        
+        // Teks untuk dibaca oleh Meta Graph API
         const META_API_URL = `https://graph.facebook.com/v25.0/${activePhoneId}/messages`;
         
         const metaResponse = await fetch(META_API_URL, {
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
             to: senderPhone,
             type: "template",
             template: {
-              name: "pengingat_tugas_kelompok_13", // ⚠️ PASTIKAN NAMA INI SESUAI DENGAN TEMPLATE META ANDA
+              name: "pengingat_tugas_kelompok_13", 
               language: { code: "id" },
               components: [
                 {
@@ -122,11 +122,16 @@ export async function POST(request: Request) {
           throw new Error(`[ID ${id}] Gagal mengirim ke Meta: ${JSON.stringify(metaResult)}`);
         }
 
-       
-        // FASE 3: PERSISTENSI MEMORI AI (Rekam Jejak Historis / Kognisi Mesin)
+        console.log(`✅ [ID ${id}] Pesan fisik sukses ditembakkan ke WhatsApp.`);
+
+      
+        // FASE 3: PERSISTENSI MEMORI AI (MENGGUNAKAN SKEMA 'messages')
        
         
-        // Langkah A: Cari ID percakapan terakhir agar AI memiliki konteks sejarah
+        // Merakit teks memori agar AI (Wisdem) paham konteks riwayatnya
+        const pesanProaktif = `[PENGINGAT OTOMATIS]\nSaudara, tenggat waktu untuk "${task}" adalah pada ${trigger_time}.\n\n"${motivasiTeks}"`;
+
+        // Langkah A: Cari ID percakapan terakhir berdasarkan nomor telepon
         const { data: convData } = await supabaseAdmin()
           .from('conversations')
           .select('id')
@@ -135,37 +140,54 @@ export async function POST(request: Request) {
           .limit(1)
           .single();
 
-        const currentConversationId = convData?.id || null;
+        let currentConversationId = convData?.id;
 
-       // Langkah B: Simpan pesan ke tabel 'messages' DENGAN ID YANG SUDAH VALID
+        // 🛡️ REKAYASA PERTAHANAN: Ciptakan ruang percakapan jika user ini benar-benar baru
+        if (!currentConversationId) {
+          console.log(`[Jembatan Saraf] Membangun ruang percakapan baru untuk ${senderPhone}`);
+          
+          const { data: newConv, error: newConvErr } = await supabaseAdmin()
+            .from('conversations')
+            .insert({ phone_number: senderPhone })
+            .select('id')
+            .single();
+            
+          if (!newConvErr && newConv) {
+            currentConversationId = newConv.id;
+          } else {
+            console.error(`⚠️ [ID ${id}] Gagal menciptakan percakapan baru:`, newConvErr?.message);
+          }
+        }
+
+        // Langkah B: Eksekusi Injeksi ke tabel 'messages' DENGAN SKEMA YANG BENAR
         if (currentConversationId) {
           const { error: insertError } = await supabaseAdmin()
-            .from('messages')
+            .from('messages') 
             .insert({
               conversation_id: currentConversationId,
               sender_type: 'bot',
               content_type: 'text',
-              content_text: pesanProaktif,
-              status: 'sent'
+              content_text: pesanProaktif, 
+              status: 'sent'               
             });
 
           if (insertError) {
-            console.error(`⚠️ [ID ${id}] Pesan proaktif ke Meta sukses, tapi gagal dicatat ke memori AI:`, insertError.message);
+            console.error(`⚠️ [ID ${id}] Meta SUKSES, tapi gagal dicatat ke memori AI:`, insertError.message);
           } else {
-            console.log(`✅ [ID ${id}] Pesan proaktif sukses ditembakkan & terekam sempurna dalam memori AI.`);
+            console.log(`✅ [ID ${id}] Memori Proaktif sukses ditanamkan ke otak AI (tabel messages).`);
           }
         }
 
-        // 🛡️ REKAYASA MUTLAK 1: Kembalikan ID sebagai bukti sukses siklus ini
-        return id; 
+        // 🛡️ REKAYASA MUTLAK: Kembalikan ID sebagai bukti sukses siklus ini
+        return id;
 
       }) // <-- REKAYASA MUTLAK 2: Penutup dari fungsi .map()
     );   // <-- REKAYASA MUTLAK 3: Penutup dari Promise.allSettled()
 
 
-    // =========================================================================
+
     // FASE 4: AGREGASI HASIL UNTUK AZURE (Laporan Kausalitas)
-    // =========================================================================
+
     
     const successfulIds: (string | number)[] = [];
     
