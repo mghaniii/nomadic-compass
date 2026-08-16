@@ -108,108 +108,49 @@ export async function POST(request: Request) {
           throw new Error(`[ID ${id}] Gagal mengirim ke Meta: ${JSON.stringify(metaResult)}`);
         }
 
-       // FASE 3: PERSISTENSI MEMORI AI
+      
 
-// Langkah A: Cari user_id
-const { data: userData, error: userError } = await supabaseAdmin()
-    .from('users')
+// FASE 3: SIMPAN KE MESSAGES (Hanya jika data sudah ada)
+
+const { data: contactData } = await supabaseAdmin()
+    .from('contacts')
     .select('id')
-    .eq('phone_number', senderPhone)
+    .eq('phone', senderPhone)
     .single();
 
-if (userError || !userData?.id) {
-    console.warn(`⚠️ [ID ${id}] User tidak ditemukan: ${senderPhone}`);
+if (!contactData?.id) {
+    console.warn(`⚠️ [ID ${id}] Contact tidak ada, skip simpan ke messages.`);
 } else {
-    const userId = userData.id;
+    const contactId = contactData.id;
     
-    // Langkah B: Cari atau buat contact_id
-    let contactId: string | null = null;
-    
-    const { data: contactData } = await supabaseAdmin()
-        .from('contacts')
+    const { data: convData } = await supabaseAdmin()
+        .from('conversations')
         .select('id')
-        .eq('phone', senderPhone)
-        .eq('user_id', userId)
+        .eq('contact_id', contactId)
+        .order('created_at', { ascending: false })
+        .limit(1)
         .single();
     
-    if (contactData?.id) {
-        contactId = contactData.id;
-        console.log(`✅ [ID ${id}] Contact ditemukan: ${contactId}`);
+    if (convData?.id) {
+    const { error: insertError } = await supabaseAdmin()
+        .from('messages')
+        .insert({
+            conversation_id: convData.id,
+            sender_type: 'bot',
+            content_type: 'text',
+            content_text: pesanProaktif,
+            status: 'sent'  
+        });
+    
+    if (insertError) {
+        console.error(`⚠️ [ID ${id}] Gagal simpan ke messages:`, insertError.message);
     } else {
-        const { data: newContact, error: createContactErr } = await supabaseAdmin()
-            .from('contacts')
-            .insert({ 
-                user_id: userId,
-                phone: senderPhone
-            })
-            .select('id')
-            .single();
-        
-        if (createContactErr) {
-            console.error(`❌ [ID ${id}] Gagal buat contact:`, createContactErr.message);
-        } else if (newContact?.id) {
-            contactId = newContact.id;
-            console.log(`✅ [ID ${id}] Contact baru dibuat: ${contactId}`);
-        }
+        console.log(`✅ [ID ${id}] Pesan tersimpan ke messages.`);
     }
-    
-    // Langkah C: Cari conversation
-    let currentConversationId: string | null = null;
-    
-    if (contactId) {
-        const { data: convData } = await supabaseAdmin()
-            .from('conversations')
-            .select('id')
-            .eq('user_id', userId)
-            .eq('contact_id', contactId)
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .single();
-        
-        currentConversationId = convData?.id || null;
-    }
-    
-    // Langkah D: Buat conversation baru jika belum ada
-    if (!currentConversationId && contactId) {
-        const { data: newConv, error: createErr } = await supabaseAdmin()
-            .from('conversations')
-            .insert({ 
-                user_id: userId,
-                contact_id: contactId,
-                status: 'open'
-            })
-            .select('id')
-            .single();
-        
-        if (createErr) {
-            console.error(`❌ [ID ${id}] Gagal buat conversation:`, createErr.message);
-        } else if (newConv?.id) {
-            currentConversationId = newConv.id;
-            console.log(`✅ [ID ${id}] Conversation baru dibuat: ${currentConversationId}`);
-        }
-    }
-    
-    // Langkah E: Simpan pesan ke messages
-    if (currentConversationId) {
-        const { error: insertError } = await supabaseAdmin()
-            .from('messages')
-            .insert({
-                conversation_id: currentConversationId,
-                sender_type: 'bot',
-                content_type: 'text',
-                content_text: pesanProaktif
-                // sender_id boleh kosong (nullable)
-                // status TIDAK ADA di tabel messages Anda, jadi jangan diisi!
-            });
-        
-        if (insertError) {
-            console.error(`⚠️ [ID ${id}] Gagal simpan ke messages:`, insertError.message);
-        } else {
-            console.log(`✅ [ID ${id}] Pesan tersimpan ke messages.`);
-        }
-    } else {
-        console.warn(`⚠️ [ID ${id}] Skip simpan ke messages (tidak ada conversation).`);
-    }
+} else {
+    console.warn(`⚠️ [ID ${id}] Conversation tidak ada, skip simpan ke messages.`);
+}
+
 
 }
 
