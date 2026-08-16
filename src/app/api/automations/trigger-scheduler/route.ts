@@ -112,10 +112,16 @@ export async function POST(request: Request) {
 
 // FASE 3: SIMPAN KE MESSAGES (Hanya jika data sudah ada)
 
+// Normalisasi senderPhone
+const phoneBersih = String(senderPhone).replace(/[^0-9]/g, '').replace(/^0/, '62');
+
+console.log(`🔍 [ID ${id}] senderPhone asli: ${senderPhone}`);
+console.log(`🔍 [ID ${id}] phoneBersih: ${phoneBersih}`);
+
 const { data: contactData } = await supabaseAdmin()
     .from('contacts')
     .select('id')
-    .eq('phone', senderPhone)
+    .eq('phone_normalized', phoneBersih)
     .single();
 
 if (!contactData?.id) {
