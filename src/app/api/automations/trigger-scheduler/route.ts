@@ -122,40 +122,43 @@ const { data: contactData } = await supabaseAdmin()
     .from('contacts')
     .select('id')
     .eq('phone_normalized', phoneBersih)
-    .single();
+    .limit(1);
 
-if (!contactData?.id) {
+const contactId = contactData?.[0]?.id || null;
+
+console.log(`🔍 [ID ${id}] contactId: ${contactId}`);
+
+if (!contactId) {
     console.warn(`⚠️ [ID ${id}] Contact tidak ada, skip simpan ke messages.`);
 } else {
-    const contactId = contactData.id;
-    
     const { data: convData } = await supabaseAdmin()
         .from('conversations')
         .select('id')
         .eq('contact_id', contactId)
         .order('created_at', { ascending: false })
-        .limit(1)
-        .single();
-    
-    if (convData?.id) {
-    const { error: insertError } = await supabaseAdmin()
-        .from('messages')
-        .insert({
-            conversation_id: convData.id,
-            sender_type: 'bot',
-            content_type: 'text',
-            content_text: pesanProaktif,
-            status: 'sent'  
-        });
-    
-    if (insertError) {
-        console.error(`⚠️ [ID ${id}] Gagal simpan ke messages:`, insertError.message);
+        .limit(1);
+
+    const conversationId = convData?.[0]?.id || null;
+
+    if (conversationId) {
+        const { error: insertError } = await supabaseAdmin()
+            .from('messages')
+            .insert({
+                conversation_id: conversationId,
+                sender_type: 'bot',
+                content_type: 'text',
+                content_text: pesanProaktif,
+                status: 'sent'
+            });
+        
+        if (insertError) {
+            console.error(`⚠️ [ID ${id}] Gagal simpan ke messages:`, insertError.message);
+        } else {
+            console.log(`✅ [ID ${id}] Pesan tersimpan ke messages.`);
+        }
     } else {
-        console.log(`✅ [ID ${id}] Pesan tersimpan ke messages.`);
+        console.warn(`⚠️ [ID ${id}] Conversation tidak ada, skip simpan ke messages.`);
     }
-} else {
-    console.warn(`⚠️ [ID ${id}] Conversation tidak ada, skip simpan ke messages.`);
-}
 
 
 }
