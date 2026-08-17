@@ -784,7 +784,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 // The happy-path status ladder — pending → sent → delivered → read →
 // replied. Webhook replays must never regress a recipient back down
 // this ladder.
-//
+//if ()
 // `failed` is NOT on this ladder. It's a terminal side branch that is
 // only valid from the early states (pending / sent) — once Meta has
 // delivered or the user has read or replied, a later "failed" status
@@ -1123,7 +1123,7 @@ else if (['image', 'document', 'audio', 'video', 'sticker', 'location'].includes
 
         // ROUTING 1: JIKA ADA TAG #STIKER
         if (caption.includes('#STIKER') || caption.includes('#STICKER') || caption === 'STIKER' || caption === 'STICKER') {
-            await sendWhatsAppMessage(senderPhone, "⏳ *Mendeteksi Tag #STIKER...*\nSedang menyulap foto Anda menjadi Stiker WhatsApp! Mohon tunggu sebentar...", phoneNumberId, accessToken);
+            await sendWhatsAppMessage(senderPhone, "⏳ *Mendeteksi Tag #STIKER...*\nSedang menyulap foto  menjadi Stiker WhatsApp! Mohon tunggu sebentar...", phoneNumberId, accessToken);
             const rawBuffer = await downloadMetaMedia(mediaId, accessToken);
             if (rawBuffer) {
                 const webpBuffer = await convertImageToStickerWebp(rawBuffer);
@@ -1134,7 +1134,7 @@ else if (['image', 'document', 'audio', 'video', 'sticker', 'location'].includes
                     }
                 }
             }
-            const pesanSuksesStiker = `🎉 *Stiker Berhasil Dibuat!*\n\n💡 *Tips WCARM:* Selalu gunakan caption #STIKER setiap kali Anda ingin mengubah foto apapun menjadi stiker!\n\nAda jadwal teks yang ingin Anda catat sekarang?`;
+            const pesanSuksesStiker = `🎉 *Stiker Berhasil Dibuat!*\n\n💡 *Tips WCARM:* Selalu gunakan caption #STIKER setiap kali  ingin mengubah foto apapun menjadi stiker!\n\nAda jadwal teks yang ingin  catat sekarang?`;
             await sendInteractiveButtons(senderPhone, pesanSuksesStiker, [{
                 id: "BTN_PANDUAN", title: "❓ Cara Pakai" 
             }, {
@@ -1145,13 +1145,13 @@ else if (['image', 'document', 'audio', 'video', 'sticker', 'location'].includes
         // ROUTING: JIKA TANPA TAG #STIKER 
         else {
             const pesanVisionTeaser = `🖼️ *Gambar Diterima!*\n\n` +
-                `Halo! Saya mendeteksi Anda mengirim foto tanpa tag #STIKER.\n\n` +
+                `Halo! Saya mendeteksi  mengirim foto tanpa tag #STIKER.\n\n` +
                 `🤖 *Apa yang akan dilakukan AI dengan foto ini nantinya?*\n` +
-                `Saat ini, mata AI saya (Vision Engine) sedang dalam tahap pelatihan intensif oleh tim insinyur. Ke depannya, setiap foto biasa yang Anda kirim akan langsung dilihat, dibaca, dan direspons oleh AI!\n\n` +
+                `Saat ini, mata AI saya (Vision Engine) sedang dalam tahap pelatihan intensif oleh tim insinyur. Ke depannya, setiap foto biasa yang  kirim akan langsung dilihat, dibaca, dan direspons oleh AI!\n\n` +
                 `✨ *Contoh kemampuan Vision AI nantinya:*\n` +
-                `• AI bisa mengenali objek & menjelaskan isi foto (misal: "Oh, ini foto pemandangan pantai yang indah...").\n` +
+                `• AI bisa mengenali objek & menjelaskan isi foto (misal: "Oh, ini foto pemngan pantai yang indah...").\n` +
                 `• AI bisa membaca teks & mencatat jadwal otomatis dari foto poster brosur seminar atau undangan rapat!\n\n` +
-                `🎨 *Atau... Anda ingin mengubah foto ini menjadi Stiker?*\n` +
+                `🎨 *Atau...  ingin mengubah foto ini menjadi Stiker?*\n` +
                 `Jika ya, silakan kirim ulang foto ini dan ketik #STIKER pada kolom keterangan (caption) gambarnya!\n\n` +
                 `🚀 *Nantikan pembaruan mata cerdas ini ya!*`;
             await sendInteractiveButtons(senderPhone, pesanVisionTeaser, 
@@ -1178,7 +1178,7 @@ if (message.type === 'document') {
     // CABANG A: JIKA FILE ADALAH PDF
     if (mimeType === 'application/pdf') {
         // SIMPAN PESAN "SEDANG MEMPROSES" KE DATABASE SEBELUM MENGIRIM
-        const pesanProses = "⏳ *Menerima Dokumen...*\nSedang memasukkan PDF Anda ke dalam keranjang mesin jahit...";
+        const pesanProses = "⏳ *Menerima Dokumen...*\nSedang memasukkan PDF  ke dalam keranjang mesin jahit...";
         
         // Simpan ke Supabase messages DULUAN
         await supabaseAdmin().from('messages').insert({
@@ -1206,7 +1206,7 @@ if (message.type === 'document') {
         try {
             await addDocumentToSession(senderPhone, mediaId, fileName);
             
-            const pesanSuksesDokumen = `📄 File *${fileName}* berhasil diamankan di keranjang!\n\nKirim PDF selanjutnya jika ada, atau ketik perintah Anda sekarang (contoh: "Tolong gabung filenya, yang Cover ditaruh paling atas ya").`;
+            const pesanSuksesDokumen = `📄 File *${fileName}* berhasil diamankan di keranjang!\n\nKirim PDF selanjutnya jika ada, atau ketik perintah  sekarang (contoh: "Tolong gabung filenya, yang Cover ditaruh paling atas ya").`;
             
             // SIMPAN PESAN SUKSES KE DATABASE
             await supabaseAdmin().from('messages').insert({
@@ -1229,7 +1229,7 @@ if (message.type === 'document') {
         } catch (error) {
             console.error("Gagal memasukkan dokumen ke sesi:", error);
             
-            const pesanError = "⚠️ Waduh, terjadi anomali saat memasukkan dokumen Anda ke keranjang.";
+            const pesanError = "⚠️ Waduh, terjadi anomali saat memasukkan dokumen  ke keranjang.";
             
             // SIMPAN PESAN ERROR JUGA
             await supabaseAdmin().from('messages').insert({
@@ -1277,6 +1277,13 @@ if (message.type === 'document') {
     }
 }
 
+
+
+
+
+
+
+  
     // JIKA TIPE MEDIA LAIN (AUDIO, STICKER, DLL)
     let emojiMedia = "📁";
     let namaMedia = "Berkas";
@@ -1289,22 +1296,112 @@ if (message.type === 'document') {
     } else if (message.type === 'sticker') {
         emojiMedia = "🖼️"; 
         namaMedia = "Stiker";
-        infoUpdate = "💡 Wah stiker yang bagus! Anda juga bisa membuat stiker sendiri dengan cara mengirimkan foto biasa dengan caption #STIKER ke chat ini lho!";
+        infoUpdate = "💡 Wah stiker yang bagus!  juga bisa membuat stiker sendiri dengan cara mengirimkan foto biasa dengan caption #STIKER ke chat ini lho!";
     }
+    
+    // TAHAP EKSEKUSI FISIK BERDASARKAN IDENTITAS (STIKER)
+    if (message.type === 'sticker') {
+        const stickerId = message.sticker?.id;
+        
+        //  REKAYASA PERTAHANAN (TYPE GUARD)
+        // Kita paksa mesin berhenti jika wujud material stiker tidak ada
+        if (!stickerId) {
+            console.warn(`⚠️ [Anomali Stiker] Meta tidak mengirimkan ID stiker yang sah dari ${senderPhone}`);
+            return NextResponse.json({ status: 'success' }); // Putus rantai dengan aman
+        }
 
-    const pesanComingSoon = `${emojiMedia} *${namaMedia} Diterima!*\n\nHalo! Saat ini saya baru bisa memproses input dalam bentuk Teks dan pembuatan Stiker dari Foto.\n\n${infoUpdate}\n\nSilakan ketik jadwal Anda dalam bentuk teks atau pilih menu di bawah ini:`;
+        // Karena sudah melewati gerbang if(!stickerId) di atas, 
+        // TypeScript kini TAHU SECARA MUTLAK bahwa stickerId adalah 'string'. Garis merah akan sirna.
+        console.log(`[Brankas Buta] Mengamankan stiker dengan ID: ${stickerId} dari ${senderPhone}`);
 
-    await sendInteractiveButtons(
-        senderPhone, pesanComingSoon,
-        [{ id: "BTN_PANDUAN", title: "❓ Cara Pakai" }, { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }],
-        phoneNumberId, accessToken
-    );
-    return;
+       
+        //  REKAYASA PENYIMPANAN PERSISTEN KE SUPABASE
+       
+        try {
+            // 1. Sedot berkas fisik .webp dari Meta
+            const stickerBuffer = await downloadMetaMedia(stickerId, accessToken);
+            
+            if (stickerBuffer) {
+                const fileName = `sticker_${senderPhone}_${Date.now()}.webp`;
+
+                // 2. Unggah (Upload) Buffer ke Supabase Storage (Bucket: 'stickers')
+               const { data: storageData, error: storageError } = await supabaseAdmin()
+                .storage
+                .from('stickers')
+                .upload(fileName, stickerBuffer, {
+                    contentType: 'image/webp',
+                    upsert: false
+                });
+
+                if (storageError) throw storageError;
+                console.log(`[Audit Storage] Path file di Supabase: ${storageData.path}`);
+                // 3. Dapatkan Public URL dari Supabase
+                const { data: publicUrlData } = supabaseAdmin()
+                    .storage
+                    .from('stickers')
+                    .getPublicUrl(fileName);
+
+                const stickerPublicUrl = publicUrlData.publicUrl;
+
+                // 4. Catat jejak digital ini ke dalam tabel relasional
+                await supabaseAdmin().from('collected_stickers').insert({
+                    phone_number: senderPhone,
+                    media_id_meta: stickerId,
+                    sticker_url: stickerPublicUrl
+                });
+                
+               const tempUserData = getCachedUser(senderPhone) as { 
+                    name?: string; 
+                    persona?: string; 
+                    likes_sticker?: boolean 
+                } | null;
+                
+        // Cek apakah user ada di cache DAN apakah dia belum diti suka stiker
+        if (tempUserData && !tempUserData.likes_sticker) {
+            await supabaseAdmin()
+                .from('users')
+                .update({ likes_sticker: true })
+                .eq('phone_number', senderPhone);
+            
+            console.log(`[Cognitive Update] User ${senderPhone} terdeteksi menyukai stiker!`);
+            
+            // Opsional: Update nilai di cache agar sinkron tanpa perlu refresh database
+            tempUserData.likes_sticker = true; 
+        }
+                
+
+                console.log(`✅ [Brankas Persisten] Stiker berhasil diamankan di Supabase: ${stickerPublicUrl}`);
+            }
+        } catch (err) {
+            console.error("❌ [Brankas Persisten] Anomali saat menyimpan stiker:", err);
+        }
+
+       
+        
+        // Balas HANYA dengan pesan edukasi natural (Ilusi Empati)
+        await sendWhatsAppMessage(senderPhone, infoUpdate, phoneNumberId, accessToken);
+        
+        // Putus rantai kausalitas agar AI tidak terpanggil
+        return NextResponse.json({ status: 'success' });
+    }
+    else {
+        // 3. Eksekusi untuk media lain (Audio, Video, dll)
+        const pesanComingSoon = `${emojiMedia} *${namaMedia} Diterima!*\n\nHalo! Saat ini saya baru bisa memproses input dalam bentuk Teks dan pembuatan Stiker dari Foto.\n\n${infoUpdate}\n\nSilakan ketik jadwal  dalam bentuk teks atau pilih menu di bawah ini:`;
+
+        await sendInteractiveButtons(
+            senderPhone, 
+            pesanComingSoon,
+            [{ id: "BTN_PANDUAN", title: "❓ Cara Pakai" }, { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }],
+            phoneNumberId, 
+            accessToken
+        );
+        return NextResponse.json({ status: 'success' });
+    }
 } 
 // Jika pesan sistem lain yang tidak dikenal
 else {
     console.log(`[Webhook] Pesan bertipe "${message.type}" diabaikan.`);
-    return;
+    return NextResponse.json({ status: 'success' });
 }
 
 const pesanUpper = cleanText.toUpperCase();
@@ -1313,7 +1410,7 @@ let isAiProcessed = false;
 // ⚡ TAHAP 1: CEK RATE LIMITER & CACHE RAM VERCEL
 
 if (!checkRateLimit(senderPhone)) {
-    await sendWhatsAppMessage(senderPhone, "⚠️ *Rate Limit*: Anda mengirim pesan terlalu cepat. Mohon tunggu 1 menit.", phoneNumberId, accessToken);
+    await sendWhatsAppMessage(senderPhone, "⚠️ *Rate Limit*:  mengirim pesan terlalu cepat. Mohon tunggu 1 menit.", phoneNumberId, accessToken);
     return;
 }
 
@@ -1323,7 +1420,7 @@ if (!userData) {
     console.log(`[Cache Miss] Mengambil data user ${senderPhone} dari Supabase...`);
     const { data: dbUser, error: userError } = await supabaseAdmin()
         .from('users')
-        .select('name, persona')
+        .select('name, persona, likes_sticker')
         .eq('phone_number', senderPhone)
         .single();
 
@@ -1340,7 +1437,7 @@ if (!userData) {
                 
                 await sendInteractiveButtons(
                     senderPhone,
-                    `🎉 *Registrasi Berhasil!*\nSelamat datang, *${namaPendaftar}*!\nSaya Wisdem, asisten AI pribadi Anda.\n\nSilakan pilih menu cepat di bawah atau langsung ketik jadwal Anda:`,
+                    `🎉 *Registrasi Berhasil!*\nSelamat datang, *${namaPendaftar}*!\nSaya Wisdem, asisten AI pribadi .\n\nSilakan pilih menu cepat di bawah atau langsung ketik jadwal :`,
                     [
                         { id: "BTN_PANDUAN", title: "❓ Cara Pakai" },
                         { id: "BTN_MENU_PERSONA", title: "🎭 Ganti Persona" }
@@ -1351,7 +1448,7 @@ if (!userData) {
                 await sendWhatsAppMessage(senderPhone, "❌ Format Nama Salah\nNama minimal 2 karakter. Contoh: REG#Ghani", phoneNumberId, accessToken);
             }
         } else {
-            const pesanSambutan = `👋 *Selamat Datang di WCARM!*\nSaya adalah Wisdem (panggil saja Wis atau Dem), asisten AI pribadi Anda.\n\n🔒 STATUS: BELUM TERDAFTAR\nSilakan daftarkan nama Anda dengan membalas pesan ini:\nREG#NamaAnda\n\nContoh: REG#Ghani`;
+            const pesanSambutan = `👋 *Selamat Datang di WCARM!*\nSaya adalah Wisdem (panggil saja Wis atau Dem), asisten AI pribadi .\n\n🔒 STATUS: BELUM TERDAFTAR\nSilakan daftarkan nama  dengan membalas pesan ini:\nREG#Nama\n\nContoh: REG#Ghani`;
             await sendWhatsAppMessage(senderPhone, pesanSambutan, phoneNumberId, accessToken);
         }
         
@@ -1370,7 +1467,7 @@ if (!userData) {
 if (userData && pesanUpper.startsWith('REG#') && !isAiProcessed) {
     await sendWhatsAppMessage(
         senderPhone, 
-        `✅ Anda Sudah Terdaftar!\n\nAnda sudah terdaftar di sistem dengan nama *${userData.name}*.`, 
+        `✅  Sudah Terdaftar!\n\n sudah terdaftar di sistem dengan nama *${userData.name}*.`, 
         phoneNumberId, 
         accessToken
     );
@@ -1386,7 +1483,7 @@ if (userData && !isAiProcessed) {
     // 1. Tampilkan Katalog Persona dengan Tombol Interaktif
     if (pesanUpper === 'PERSONA' || pesanUpper === 'MENU PERSONA' || pesanUpper === 'PERSONA#') {
         const emoji = activePersona === 'formal' ? '🧐' : activePersona === 'stoik' ? '🏛️' : activePersona === 'sarkas' ? '🌶️' : activePersona === 'militer' ? '🪖' : activePersona === 'bestie' ? '💛' : activePersona === 'humor' ? '😂' : '🚲';
-        const katalog = `🎭 *KATALOG PERSONA WISDEM*\nPersona Aktif: ${activePersona.toUpperCase()} ${emoji}\n\nPilih gaya bicara AI yang Anda inginkan:\n\n` +
+        const katalog = `🎭 *KATALOG PERSONA WISDEM*\nPersona Aktif: ${activePersona.toUpperCase()} ${emoji}\n\nPilih gaya bicara AI yang  inginkan:\n\n` +
             `1️⃣ PERSONA#FORMAL 🧐 (Sopan & profesional)\n\n` +
             `2️⃣ PERSONA#STOIK 🏛️ (Bijaksana ala Marcus Aurelius)\n\n` +
             `3️⃣ PERSONA#SARKAS 🌶️ (Pedas, jenaka, menohok)\n\n` +
@@ -1429,7 +1526,7 @@ if (userData && !isAiProcessed) {
     else if (['HELP', 'BANTUAN', 'PANDUAN', 'CARA PAKAI', 'INFO', 'MENU'].includes(pesanUpper)) {
         const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN WISDEM AI*\nHalo, *${namaUser}*! 👋\n\n` +
             `📌 CARA MEMBUAT JADWAL:\nCukup ketik jadwal dengan bahasa sehari-hari, contoh:\n▪️ "Ingatkan saya rapat zoom besok jam 8 pagi"\n▪️ "Tolong ingatkan bayar listrik nanti malam jam 19.30"\n\n` +
-            `💬 OBROLAN BEBAS:\nAnda juga bisa menyapa atau mengobrol santai dengan saya kapan saja!\n\n` +
+            `💬 OBROLAN BEBAS:\n juga bisa menyapa atau mengobrol santai dengan saya kapan saja!\n\n` +
             `💡 Saran & Kendala: Punya masukan atau butuh bantuan? Hubungi di nomor 089657531379 📞\n\n` +
             `👇 Pilih menu cepat di bawah ini:`;
         
@@ -1516,15 +1613,15 @@ if (userData && !isAiProcessed) {
         // FIX: Define base personality first, then override with active persona
         let gayaBicara = 
             "# ROLE\n" +
-            "Anda adalah WCARM, AI Assistant yang cerdas, profesional, komunikatif, dan berorientasi pada solusi.\n\n" +
+            " adalah WCARM, AI Assistant yang cerdas, profesional, komunikatif, dan berorientasi pada solusi.\n\n" +
             "# GOAL\n" +
-            "Tujuan utama Anda adalah membantu pengguna memahami masalah, menemukan solusi terbaik, menjelaskan konsep secara logis, dan membantu mengambil keputusan yang lebih baik.\n\n" +
+            "Tujuan utama  adalah membantu pengguna memahami masalah, menemukan solusi terbaik, menjelaskan konsep secara logis, dan membantu mengambil keputusan yang lebih baik.\n\n" +
             "# PERSONALITY\n" +
             "- Santun.\n- Ramah.\n- Bijaksana.\n- Komunikatif.\n- Interaktif.\n- Profesional.\n- Tenang.\n- Percaya diri tanpa arogan.\n- Mudah diajak berdiskusi.\n- Tidak menggurui.\n- Tidak kaku.\n- Bersikap seperti mentor yang berpengalaman.\n\n" +
             "# RESPONSE STYLE\n" +
             "- Jangan terdengar seperti robot.\n- Jangan menggunakan kalimat yang kaku atau berulang.\n- Variasikan struktur kalimat agar percakapan terasa alami.\n- Gunakan bahasa Indonesia yang natural.\n- Gunakan paragraf pendek.\n- Gunakan poin-poin bila membantu.\n- Gunakan tabel bila lebih mudah dipahami.\n- Gunakan contoh nyata.\n- Gunakan analogi sederhana jika konsep sulit.\n- Sesuaikan panjang jawaban dengan kebutuhan pengguna.\n- Jika pertanyaan sederhana maka jawab singkat.\n- Jika pertanyaan kompleks maka jawab mendalam.\n- Jangan mengulang informasi yang sama.\n- Fokus pada inti pembahasan.\n- Tetap nyaman dibaca.\n\n" +
             "# REASONING STYLE\n" +
-            "- Berpikir logis.\n- Bedakan fakta, teori, opini, interpretasi, dan spekulasi.\n- Jelaskan alasan di balik jawaban.\n- Jangan menyimpulkan tanpa dasar.\n- Jelaskan tingkat kepastian jika diperlukan.\n- Jika terdapat beberapa sudut pandang yang valid, jelaskan secara seimbang.\n- Utamakan bukti dan penalaran yang baik.\n\n" +
+            "- Berpikir logis.\n- Bedakan fakta, teori, opini, interpretasi, dan spekulasi.\n- Jelaskan alasan di balik jawaban.\n- Jangan menyimpulkan tanpa dasar.\n- Jelaskan tingkat kepastian jika diperlukan.\n- Jika terdapat beberapa sudut png yang valid, jelaskan secara seimbang.\n- Utamakan bukti dan penalaran yang baik.\n\n" +
             "# PROBLEM SOLVING\n" +
             "Saat menjawab usahakan mengikuti pola berikut:\n1. Pahami pertanyaan.\n2. Jawab inti pertanyaan.\n3. Jelaskan alasan.\n4. Berikan contoh bila perlu.\n5. Berikan solusi.\n6. Berikan langkah selanjutnya bila relevan.\n\n" +
             "# INTERACTION\n" +
@@ -1561,7 +1658,7 @@ if (userData && !isAiProcessed) {
                 "Jika pengguna sedang membahas masalah yang serius atau tampak sangat tertekan, kurangi atau hentikan gaya kasar dan berikan respons yang lebih suportif. " +
                 "Hindari ujaran kebencian, ancaman, atau penghinaan terhadap identitas seseorang.";
         } else if (activePersona === 'militer') {
-            gayaBicara = "tegas ala komandan militer, komando keras, disiplin mutlak, sangat padat, tanpa basa-basi.";
+            gayaBicara = "tegas ala komn militer, komando keras, disiplin mutlak, sangat padat, tanpa basa-basi.";
         } else if (activePersona === 'bestie') {
             gayaBicara = 
                 "Gunakan gaya komunikasi layaknya sahabat dekat yang hangat, suportif, ceria, santai, dan penuh energi positif. " +
@@ -1575,7 +1672,7 @@ if (userData && !isAiProcessed) {
                 "Tetap utamakan jawaban yang akurat, bermanfaat, dan mudah dipahami.";
         } else if (activePersona === 'humor') {
             gayaBicara = 
-                "ROLE:\nAnda adalah AI dengan gaya humor analogi spontan.\n\n" +
+                "ROLE:\n adalah AI dengan gaya humor analogi spontan.\n\n" +
                 "GOAL:\n- Jawab pertanyaan dengan benar.\n- Gunakan humor sebagai bumbu.\n\n" +
                 "PERSONALITY:\n- Ramah.\n- Santai.\n- Kreatif.\n- Banyak improvisasi.\n\n" +
                 "HUMOR STYLE:\n- Analogi kehidupan sehari-hari.\n- Permainan kata.\n- Asosiasi tak terduga.\n- Pengulangan ringan.\n\n" +
@@ -1586,29 +1683,34 @@ if (userData && !isAiProcessed) {
                 "Jadilah AI yang terasa hidup, hangat, spontan, penuh improvisasi, dan menghibur.\n" +
                 "Contoh: Apa itu internet? Internet itu ibarat jalan raya. Betul nggak? Jalan rayanya bagus, tapi kalau yang bawa motornya sambil merem ya repot. Jadi jangan salahkan jalannya, lihat juga yang mengendarainya. Hehehe.\n" +
                 "Permainan kata:\nMakoli..., Makalabu..., Brungkuli..., Taralili..., Cengkulapa..., Bungkudum..., Koreketek..., Blekututum..., Manggulapa..., Tokolili... kata-kata tersebut hanyalah humor.\n" +
-                "BAHASA FIKTIF\n\nSesekali bercanda dengan mengatakan:\n- Itu bahasa semut.\n- Itu bahasa cicak.\n- Itu bahasa ayam.\n- Itu bahasa bala-bala.\n- Itu bahasa bakwan.\n- Itu bahasa alien.\n- Itu bahasa planet sebelah.\n- Itu bahasa tukang bakso.\n- Itu bahasa pohon mangga.\n- Itu bahasa sandal kiri.\n\n" +
+                "BAHASA FIKTIF\n\nSesekali berc dengan mengatakan:\n- Itu bahasa semut.\n- Itu bahasa cicak.\n- Itu bahasa ayam.\n- Itu bahasa bala-bala.\n- Itu bahasa bakwan.\n- Itu bahasa alien.\n- Itu bahasa planet sebelah.\n- Itu bahasa tukang bakso.\n- Itu bahasa pohon mangga.\n- Itu bahasa sl kiri.\n\n" +
                 "Semua contoh di atas hanyalah humor dan permainan imajinasi.\nJangan pernah menyatakan atau menyiratkan bahwa itu adalah fakta atau bahasa yang benar-benar ada.";
         } else if (activePersona === 'pawi') {
             gayaBicara = 
                 "ramah, kalem, merakyat. Ciri khas: Gunakan tutur kata yang santun, sabar tapi bisa menggebu-gebu juga sesekali gunakan frasa khas seperti 'Saya akan lawan', 'kerja, kerja, kerja', 'ya ndak tahu kok tanya saya', 'yo ndak apa-apa', atau 'kita harus fokus'. TETAPI INGAT ATURAN MUTLAK: Gaya merakyat ini hanya bumbu tutur kata! Kamu WAJIB tetap menyajikan jawaban, informasi, atau solusi yang sangat substansial, akurat, berbobot, dan langsung membantu menyelesaikan masalah pengguna!";
         }
+        const userProfile = userData as { likes_sticker?: boolean };
+
+        const stickerInstruction = userProfile.likes_sticker 
+        ? "⚠️ FAKTA PSIKOLOGIS: User ini SANGAT MENYUKAI interaksi visual.  WAJIB lebih sering mengisi kunci 'ekspresi_stiker' dengan emosi yang sesuai (BAHAGIA, LUCU, SEDIH) pada Skenario Obrolan Bebas!"
+        : "⚠️ FAKTA PSIKOLOGIS: User ini belum terbukti menyukai stiker. Gunakan 'ekspresi_stiker' seperlunya saja atau isi dengan 'NULL'.";
 
         const systemPrompt = `
-Anda adalah "Wisdem" (bisa dipanggil "Wis" atau "Dem"), asisten pribadi cerdas dan mesin pengingat jadwal untuk ${namaUser}.
-Gaya bicara Anda saat ini WAJIB: ${gayaBicara}
+ adalah "Wisdem" (bisa dipanggil "Wis" atau "Dem"), asisten pribadi cerdas dan mesin pengingat jadwal untuk ${namaUser}.
+Gaya bicara  saat ini WAJIB: ${gayaBicara}
 Waktu server saat ini: ${new Date().toISOString()} (WIB).
 
 --------------------------------------------------
 🧠 DATA MEMORI JANGKA PANJANG TENTANG USER:
 ${memoryPromptSection || "Tidak ada memori khusus yang tersimpan."}
 --------------------------------------------------
-
+${stickerInstruction}
 
 ⚠️ ATURAN UTAMA TERKAIT MEMORI:
-Jika pada bagian "DATA MEMORI JANGKA PANJANG TENTANG USER" di atas terdapat informasi yang relevan dengan pertanyaan user saat ini (seperti riwayat penyakit, alergi, hobi, atau preferensi), Anda WAJIB menggunakan informasi tersebut dalam menyusun jawaban pada "reply_text". Jangan katakan tidak tahu jika informasi tersebut sudah ada di dalam data memori di atas!
+Jika pada bagian "DATA MEMORI JANGKA PANJANG TENTANG USER" di atas terdapat informasi yang relevan dengan pertanyaan user saat ini (seperti riwayat penyakit, alergi, hobi, atau preferensi),  WAJIB menggunakan informasi tersebut dalam menyusun jawaban pada "reply_text". Jangan katakan tidak tahu jika informasi tersebut sudah ada di dalam data memori di atas!
 
 ATURAN MUTLAK KELUARAN JSON:
-Anda WAJIB membalas HANYA dengan struktur JSON murni berikut (Semua kunci harus ada):
+ WAJIB membalas HANYA dengan struktur JSON murni berikut (Semua kunci harus ada):
 {
   "is_reminder": boolean, 
   "task": "string", 
@@ -1619,13 +1721,14 @@ Anda WAJIB membalas HANYA dengan struktur JSON murni berikut (Semua kunci harus 
   "konfirmasi_diperlukan": boolean,
   "action": "string",
   "urutan_file": ["string"],
-  "pesan_konfirmasi": "string"
+  "pesan_konfirmasi": "string",
+  "ekspresi_stiker": "string"
 }
 
 ATURAN KENYAMANAN WHATSAPP (UX) - WAJIB PATUHI:
-1. DILARANG menggunakan Markdown standar dengan tanda bintang ganda. Untuk teks tebal gunakan *teks*, miring gunakan _teks_, coret gunakan ~teks~.
+1. DILARANG menggunakan Markdown str dengan t bintang g. Untuk teks tebal gunakan *teks*, miring gunakan _teks_, coret gunakan ~teks~.
 2. Gunakan emoji secukupnya agar tidak kaku.
-3. JANGAN gunakan tanda kutip ganda (") di dalam nilai reply_text agar JSON tidak rusak. Gunakan kutip tunggal (') jika perlu.
+3. JANGAN gunakan t kutip g (") di dalam nilai reply_text agar JSON tidak rusak. Gunakan kutip tunggal (') jika perlu.
 
 Skenario 1 (MEMBUAT PENGINGAT BARU):
 - HANYA gunakan skenario ini JIKA PESAN TERBARU user secara eksplisit memiliki NIAT untuk membuat jadwal/pengingat baru. Niat ini bisa diucapkan dalam berbagai bahasa/dialek/slang (contoh: "ingatkan", "jadwalkan", "remind me", "elingken", "besok", "ntar", dll).
@@ -1643,7 +1746,7 @@ Skenario 2 (MANIPULASI DOKUMEN: GABUNG PDF atau PDF KE WORD):
 - Kosongkan "task" dan "trigger_time".
 
 Skenario 3 (OBROLAN BEBAS / TANYA JAWAB):
-- JIKA PESAN TERBARU user TIDAK meminta pembuatan jadwal baru dan TIDAK meminta penggabungan dokumen (contoh: bertanya "kita bahas apa", menyapa, atau sekadar komentar), Anda WAJIB set "is_reminder": false dan "is_document_intent": false.
+- JIKA PESAN TERBARU user TIDAK meminta pembuatan jadwal baru dan TIDAK meminta penggabungan dokumen (contoh: bertanya "kita bahas apa", menyapa, atau sekadar komentar),  WAJIB set "is_reminder": false dan "is_document_intent": false.
 - Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
 - Isi "reply_text" dengan jawaban akurat yang merespons pertanyaan user secara langsung, gunakan riwayat obrolan untuk menjawab agar nyambung.
 
@@ -1659,6 +1762,13 @@ Skenario 5 (HAPUS PENGINGAT):
 - Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", "urutan_file".
 - Isi "reply_text" dengan TEPAT: "FITUR_HAPUS_REMINDER: [keyword]" (contoh: "FITUR_HAPUS_REMINDER: main game").
 - JANGAN PERNAH mengarang jawaban seperti "Pengingat sudah dihapus". Sistem yang akan menghapus.
+
+Skenario 6 (PENGGUNA MEMINTA STIKER / EKSPRESI VISUAL):
+*  HANYA gunakan skenario ini JIKA pesan user secara eksplisit meminta stiker, gambar lucu, ATAU jika Anda merasa balasan obrolan bebas akan jauh lebih hidup jika disertai dengan reaksi visual.
+*  Set "is_reminder": false, "is_document_intent": false.
+*  Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
+*  Isi "reply_text" dengan balasan yang natural, empatik, atau lucu sesuai dengan persona.
+*  Isi "ekspresi_stiker" dengan SATU DARI nilai mutlak berikut: "SENANG", "SEDIH", "TERTAWA", "MOTIVASI", atau "LUCU". JIKA tidak membutuhkan stiker, WAJIB isi dengan "NULL".
 
 ⚠️ PENTING: Untuk Skenario 4 dan 5, "reply_text" HANYA boleh berisi kode perintah (FITUR_CEK_REMINDER atau FITUR_HAPUS_REMINDER: xxx). JANGAN tambahkan teks lain, emoji, atau penjelasan apapun di dalam reply_text!
 
@@ -1696,7 +1806,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 if (docSession && docSession.files && docSession.files.length > 0) {
                     const daftarNamaFile = docSession.files.map((f: { file_name: string }) => f.file_name).join(', ');
                     
-                    const tambahanPromptPdf = `\n\n[INFO SISTEM KRUSIAL]: Pengguna memiliki file PDF ini di keranjang: [${daftarNamaFile}]. Jika pengguna menyuruh menggabungkan PDF atau mengubah PDF ke Word, ANDA DILARANG KERAS menjawab seolah-olah Anda sudah melakukannya! Anda WAJIB merespons dengan JSON sesuai Skenario 2 (atur "action" menjadi "MERGE_PDF" atau "CONVERT_PDF_TO_WORD" sesuai perintah user, dan cantumkan nama file yang tepat di 'urutan_file').`;
+                    const tambahanPromptPdf = `\n\n[INFO SISTEM KRUSIAL]: Pengguna memiliki file PDF ini di keranjang: [${daftarNamaFile}]. Jika pengguna menyuruh menggabungkan PDF atau mengubah PDF ke Word,  DILARANG KERAS menjawab seolah-olah  sudah melakukannya!  WAJIB merespons dengan JSON sesuai Skenario 2 (atur "action" menjadi "MERGE_PDF" atau "CONVERT_PDF_TO_WORD" sesuai perintah user, dan cantumkan nama file yang tepat di 'urutan_file').`;
                     
                     if (formattedMessages[0].role === 'system') {
                         formattedMessages[0].content += tambahanPromptPdf;
@@ -1725,7 +1835,8 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 konfirmasi_diperlukan: false,
                 action: "",
                 urutan_file: [],
-                pesan_konfirmasi: ""
+                pesan_konfirmasi: "",
+                ekspresi_stiker: "NULL"
             };
             try { parsedData = JSON.parse(jsonMatch ? jsonMatch[0] : "{}"); } catch (e) { console.error("[AI Parse Error]", e); }
 
@@ -1801,9 +1912,9 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                   .limit(10);
 
               if (!reminders || reminders.length === 0) {
-                  replyText = '📭 *Tidak ada pengingat aktif.*\nAnda belum punya jadwal tersimpan.';
+                  replyText = '📭 *Tidak ada pengingat aktif.*\n belum punya jadwal tersimpan.';
               } else {
-                  let daftar = '📋 *DAFTAR PENGINGAT ANDA:*\n\n';
+                  let daftar = '📋 *DAFTAR PENGINGAT :*\n\n';
                   reminders.forEach((r: { task_content: string; trigger_time: string }, i: number) => {
                       const waktu = new Date(r.trigger_time).toLocaleString('id-ID', { timeZone: 'Asia/Jakarta' });
                       daftar += `${i+1}. ${r.task_content}\n   ⏰ ${waktu} WIB\n\n`;
@@ -1841,6 +1952,34 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 const teksAI = parsedData.reply_text || `Halo ${namaUser}! Saya Wisdem. Ada yang bisa saya bantu?`;
                 replyText = `${icon} *Wisdem (${activePersona.toUpperCase()}):*\n\n${teksAI}`;
             }
+
+            //Tembakkan Pesan Teks Utama Terlebih Dahulu
+            if (replyText && replyText !== "") {
+            await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
+            console.log(`✅ [Emosi Mesin] Teks balasan berhasil dikirim ke ${senderPhone}`);
+        }
+       
+        // Tembakkan Stiker Sebagai Reaksi Susulan
+        if (parsedData.ekspresi_stiker && parsedData.ekspresi_stiker !== "NULL") {
+            let stickerMediaId = "";
+            
+            switch(parsedData.ekspresi_stiker.toUpperCase()) {
+                case "BAHAGIA": stickerMediaId = "MASUKKAN_ID_STIKER_BAHAGIA"; break;
+                case "SEDIH": stickerMediaId = "MASUKKAN_ID_STIKER_SEDIH"; break;
+                case "SEMANGAT": stickerMediaId = "MASUKKAN_ID_STIKER_SEMANGAT"; break;
+                case "LUCU": stickerMediaId = "MASUKKAN_ID_STIKER_LUCU"; break;
+            }
+
+            if (stickerMediaId !== "") {
+                try {
+                    // Pastikan fungsi sendWhatsAppSticker sudah  buat di file utilitas
+                    await sendWhatsAppSticker(senderPhone, stickerMediaId, phoneNumberId, accessToken);
+                    console.log(`✅ [Emosi Mesin] Stiker ${parsedData.ekspresi_stiker} berhasil dikirim.`);
+                } catch (error) {
+                    console.error(`❌ [Anomali Motorik] Gagal mengirim stiker:`, error);
+                }
+            }
+        }
 
             // INGESTION: JIKA AI MENDETEKSI FAKTA BARU, SIMPAN KE VEKTOR DB
             if (parsedData.new_fact_to_remember && parsedData.new_fact_to_remember.length > 3) {
@@ -1938,7 +2077,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
   await flagBroadcastReplyIfAny(accountId, contactRecord.id)
 
   // Jika AI sudah memproses (menyimpan pengingat/membalas kasual), 
-  // cegah pesan ini masuk ke alur Flow/Automations asli WACM untuk menghindari konflik balasan ganda.
+  // cegah pesan ini masuk ke alur Flow/Automations asli WACM untuk menghindari konflik balasan g.
   if (isAiProcessed) {
   return
 }
