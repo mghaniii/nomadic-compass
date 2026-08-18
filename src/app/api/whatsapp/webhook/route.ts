@@ -1990,11 +1990,11 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 replyText = `${icon} *Wisdem (${activePersona.toUpperCase()}):*\n\n${teksAI}`;
             }
 
-            //Tembakkan Pesan Teks Utama Terlebih Dahulu
-            if (replyText && replyText !== "") {
+            //Tembakkan Pesan Teks Utama Terlebih Dahulu Tembakkan Teks (kecuali kalau interaktif)
+            if (!isInteractiveSent && replyText && replyText !== "") {
             await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
             console.log(`✅ [Emosi Mesin] Teks balasan berhasil dikirim ke ${senderPhone}`);
-        }
+            }
        
         // Tembakkan Stiker Sebagai Reaksi Susulan
         if (parsedData.ekspresi_stiker && parsedData.ekspresi_stiker !== "NULL") {
