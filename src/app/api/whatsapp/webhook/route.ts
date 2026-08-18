@@ -1703,9 +1703,10 @@ if (userData && !isAiProcessed) {
         }
         const userProfile = userData as { likes_sticker?: boolean };
 
+        
         const stickerInstruction = userProfile.likes_sticker 
-    ? "⚠️ FAKTA PSIKOLOGIS: User ini SANGAT MENYUKAI stiker! WAJIB isi 'ekspresi_stiker' dengan SENANG/TERTAWA/LUCU/MOTIVASI di Skenario 3 (Obrolan Bebas). JANGAN isi 'NULL' kecuali topiknya serius."
-    : "⚠️ FAKTA PSIKOLOGIS: User ini belum terbukti menyukai stiker. Isi 'ekspresi_stiker' dengan NULL untuk topik serius, tapi sesekali beri stiker untuk obrolan santai.";
+    ? "⚠️ FAKTA PSIKOLOGIS: User ini TERBUKTI menyukai stiker (pernah mengirim stiker). Dalam Skenario 3 (Obrolan Bebas), sesekali isi 'ekspresi_stiker' dengan SENANG, TERTAWA, LUCU, atau MOTIVASI saat momennya pas."
+    : "⚠️ FAKTA PSIKOLOGIS: User ini BELUM terbukti menyukai stiker. Isi 'ekspresi_stiker' dengan 'NULL' hampir di semua situasi. HANYA beri stiker jika user secara eksplisit memintanya.";
 
         const systemPrompt = `
  adalah "Wisdem" (bisa dipanggil "Wis" atau "Dem"), asisten pribadi cerdas dan mesin pengingat jadwal untuk ${namaUser}.
@@ -1743,9 +1744,9 @@ ATURAN KENYAMANAN WHATSAPP (UX) - WAJIB PATUHI:
 3. JANGAN gunakan t kutip g (") di dalam nilai reply_text agar JSON tidak rusak. Gunakan kutip tunggal (') jika perlu.
 
 ATURAN EKSPRESI STIKER:
-- Jika user menyapa, bercanda, curhat, atau ngobrol santai, JANGAN isi "ekspresi_stiker" dengan "NULL".
-- Pilih salah satu: "SENANG", "TERTAWA", "LUCU", atau "MOTIVASI" sesuai konteks.
-- Hanya isi "NULL" jika user sedang membahas hal serius seperti dokumen, jadwal, atau pertanyaan teknis.
+- Jika user secara eksplisit meminta stiker ("kirim stiker dong", "kasih stiker lucu"), WAJIB isi "ekspresi_stiker" dengan "SENANG", "TERTAWA", "LUCU", atau "MOTIVASI".
+- Jika user TIDAK meminta stiker dan TIDAK terbukti menyukai stiker, isi "ekspresi_stiker" dengan "NULL".
+- JANGAN kirim stiker berlebihan di obrolan serius (jadwal, dokumen, tanya jawab teknis).
 
 
 Skenario 1 (MEMBUAT PENGINGAT BARU):
