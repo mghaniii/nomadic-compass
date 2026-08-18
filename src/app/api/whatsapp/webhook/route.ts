@@ -1293,11 +1293,7 @@ if (message.type === 'document') {
         emojiMedia = "🎙️"; 
         namaMedia = "Pesan Suara (Voice Note)";
         infoUpdate = "💡 *Bocoran Update:* Fitur Voice-to-Schedule (Bicara langsung jadi jadwal) akan hadir di pembaruan berikutnya!";
-    } else if (message.type === 'sticker') {
-        emojiMedia = "🖼️"; 
-        namaMedia = "Stiker";
-        infoUpdate = "💡 Wah stiker yang bagus!  juga bisa membuat stiker sendiri dengan cara mengirimkan foto biasa dengan caption #STIKER ke chat ini lho!";
-    }
+    } 
     
     // TAHAP EKSEKUSI FISIK BERDASARKAN IDENTITAS (STIKER)
     if (message.type === 'sticker') {
@@ -1376,7 +1372,7 @@ if (message.type === 'document') {
             console.error("❌ [Brankas Persisten] Anomali saat menyimpan stiker:", err);
         }
 
-       
+       const infoUpdate = "💡 Wah stiker yang bagus! kamu  juga bisa membuat stiker sendiri dengan cara mengirimkan foto biasa dengan caption #STIKER ke chat ini lho!";
         
         // Balas HANYA dengan pesan edukasi natural (Ilusi Empati)
         await sendWhatsAppMessage(senderPhone, infoUpdate, phoneNumberId, accessToken);
@@ -1386,7 +1382,7 @@ if (message.type === 'document') {
     }
     else {
         // 3. Eksekusi untuk media lain (Audio, Video, dll)
-        const pesanComingSoon = `${emojiMedia} *${namaMedia} Diterima!*\n\nHalo! Saat ini saya baru bisa memproses input dalam bentuk Teks dan pembuatan Stiker dari Foto.\n\n${infoUpdate}\n\nSilakan ketik jadwal  dalam bentuk teks atau pilih menu di bawah ini:`;
+        const pesanComingSoon = `${emojiMedia} *${namaMedia} Diterima!*\n\nHalo! Saat ini saya baru bisa memproses input dalam bentuk Teks dan pembuatan Stiker dari Foto.\n\n${infoUpdate}\n\nSilakan ketik jadwal kamu dalam bentuk teks atau pilih menu di bawah ini:`;
 
         await sendInteractiveButtons(
             senderPhone, 
@@ -1524,11 +1520,27 @@ if (userData && !isAiProcessed) {
 
     // 3. Menu Panduan Eksplisit
     else if (['HELP', 'BANTUAN', 'PANDUAN', 'CARA PAKAI', 'INFO', 'MENU'].includes(pesanUpper)) {
-        const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN WISDEM AI*\nHalo, *${namaUser}*! 👋\n\n` +
-            `📌 CARA MEMBUAT JADWAL:\nCukup ketik jadwal dengan bahasa sehari-hari, contoh:\n▪️ "Ingatkan saya rapat zoom besok jam 8 pagi"\n▪️ "Tolong ingatkan bayar listrik nanti malam jam 19.30"\n\n` +
-            `💬 OBROLAN BEBAS:\n juga bisa menyapa atau mengobrol santai dengan saya kapan saja!\n\n` +
-            `💡 Saran & Kendala: Punya masukan atau butuh bantuan? Hubungi di nomor 089657531379 📞\n\n` +
-            `👇 Pilih menu cepat di bawah ini:`;
+        const bukuPanduan = `🤖 *PANDUAN PENGGUNAAN WISDEM AI*\nHalo, *${namaUser}*! 👋 Saya adalah asisten pribadi dan pengingat cerdas Anda.\n\n` +
+    
+    `📌 *1. MANAJEMEN JADWAL & PENGINGAT*\n` +
+    `Ketik jadwal dengan bahasa sehari-hari. Saya akan mencatatnya!\n` +
+    `▪️ _"Ingatkan saya rapat zoom besok jam 8 pagi"_\n` +
+    `▪️ _"Jadwal saya apa aja ?, atau gunakan bahasa sendiri"_ (Melihat daftar jadwal)\n` +
+    `▪️ _"Hapus jadwal rapat zoom"_ (Membatalkan jadwal)\n\n` +
+    
+    `📄 *2. ASISTEN DOKUMEN (PDF)*\n` +
+    `Kirimkan file dokumen ke chat ini, lalu perintahkan saya:\n` +
+    `▪️ _"Tolong gabungkan file PDF ini"_\n` +
+
+    `🎨 *3. EKSPRESI VISUAL (STIKER)*\n` +
+    `Saya bisa membalas dengan stiker!\n` +
+    `*(Ketik "Stop kirim stiker" jika Anda ingin obrolan teks yang lebih serius).* \n\n` +
+    
+    `🧠 *4. MEMORI & OBROLAN BEBAS*\n` +
+    `Ngobrol santai dengan saya kapan saja! Saya juga akan otomatis mengingat fakta penting tentang Anda (alergi, hobi, preferensi) agar obrolan kita makin personal.\n\n` +
+    
+    `💡 *Saran & Kendala:* Punya masukan? Hubungi admin di nomor ..📞\n\n` +
+    `👇 Pilih menu cepat di bawah ini:`;
         
         await sendInteractiveButtons(
             senderPhone, bukuPanduan,
@@ -1764,11 +1776,18 @@ Skenario 5 (HAPUS PENGINGAT):
 - JANGAN PERNAH mengarang jawaban seperti "Pengingat sudah dihapus". Sistem yang akan menghapus.
 
 Skenario 6 (PENGGUNA MEMINTA STIKER / EKSPRESI VISUAL):
-*  HANYA gunakan skenario ini JIKA pesan user secara eksplisit meminta stiker, gambar lucu, ATAU jika Anda merasa balasan obrolan bebas akan jauh lebih hidup jika disertai dengan reaksi visual.
-*  Set "is_reminder": false, "is_document_intent": false.
-*  Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
-*  Isi "reply_text" dengan balasan yang natural, empatik, atau lucu sesuai dengan persona.
-*  Isi "ekspresi_stiker" dengan SATU DARI nilai mutlak berikut: "SENANG", "SEDIH", "TERTAWA", "MOTIVASI", atau "LUCU". JIKA tidak membutuhkan stiker, WAJIB isi dengan "NULL".
+- HANYA gunakan skenario ini JIKA pesan user secara eksplisit meminta stiker, gambar lucu, ATAU jika Anda merasa balasan obrolan bebas akan jauh lebih hidup jika disertai dengan reaksi visual.
+- Set "is_reminder": false, "is_document_intent": false.
+- Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
+- Isi "reply_text" dengan balasan yang natural, empatik, atau lucu sesuai dengan persona.
+- Isi "ekspresi_stiker" dengan SATU DARI nilai mutlak berikut: "SENANG", "SEDIH", "TERTAWA", "MOTIVASI", atau "LUCU". JIKA tidak membutuhkan stiker, WAJIB isi dengan "NULL".
+
+Skenario 7 (PENGGUNA MEMINTA BERHENTI KIRIM STIKER / PROTES):
+- JIKA user meminta Anda berhenti mengirim stiker, merasa terganggu dengan gambar, atau meminta interaksi teks yang lebih serius.
+- Set "is_reminder": false, "is_document_intent": false.
+- Kosongkan "task", "trigger_time", "action", "pesan_konfirmasi", dan "urutan_file".
+- Isi "reply_text" dengan TEPAT: "FITUR_MATIKAN_STIKER". JANGAN tambahkan teks atau penjelasan lain!
+- Isi "ekspresi_stiker" dengan "NULL".
 
 ⚠️ PENTING: Untuk Skenario 4 dan 5, "reply_text" HANYA boleh berisi kode perintah (FITUR_CEK_REMINDER atau FITUR_HAPUS_REMINDER: xxx). JANGAN tambahkan teks lain, emoji, atau penjelasan apapun di dalam reply_text!
 
@@ -1870,7 +1889,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 }
             } 
             
-            // CABANG B: JIKA INTENSI DOKUMEN (MERGE atau CONVERT) 
+            // CABANG  JIKA INTENSI DOKUMEN (MERGE atau CONVERT) 
           else if (parsedData.is_document_intent || parsedData.action === "MERGE_PDF" || parsedData.action === "CONVERT_PDF_TO_WORD") {
     
           // 1. TYPE CASTING ARRAY: Beri tahu TypeScript bahwa ini pasti Array of Strings
@@ -1901,7 +1920,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
               replyText = pesanKonfirmasi; 
               isInteractiveSent = true;
             }  
-            // CABANG C: CEK PERINTAH KHUSUS (FITUR_CEK_REMINDER / FITUR_HAPUS_REMINDER)
+            // CABANG CEK PERINTAH KHUSUS (FITUR_CEK_REMINDER / FITUR_HAPUS_REMINDER)
           else if (parsedData.reply_text?.startsWith('FITUR_CEK_REMINDER')) {
               const { data: reminders } = await supabaseAdmin()
                   .from('reminders')
@@ -1946,6 +1965,24 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                   replyText = list;
               }
           }
+          // CABANG JIKA USER MEMINTA MATIKAN STIKER
+          else if (parsedData.reply_text === 'FITUR_MATIKAN_STIKER') {
+            // 1. Eksekusi Material: Balikkan data di Supabase menjadi false
+            await supabaseAdmin()
+                .from('users')
+                .update({ likes_sticker: false })
+                .eq('phone_number', senderPhone);
+            
+            // 2. Manipulasi Cache Instan: Agar memori sementara langsung terhapus
+            const cachedUser = getCachedUser(senderPhone) as { likes_sticker?: boolean } | null;
+            if (cachedUser) {
+                cachedUser.likes_sticker = false;
+            }
+
+            // 3. Konfirmasi kepada Pengguna
+            replyText = `✅ *Preferensi Diperbarui*\n\nBaiklah, saya mengerti. Mulai sekarang saya hanya akan membalas menggunakan teks saja agar obrolan lebih nyaman. (Jika Anda berubah pikiran, cukup kirimkan satu stiker kepada saya kapan saja!)`;
+        }
+        
      
             // CABANG B: JIKA OBROLAN BEBAS
             else {
@@ -1963,13 +2000,52 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
         if (parsedData.ekspresi_stiker && parsedData.ekspresi_stiker !== "NULL") {
             let stickerMediaId = "";
             
+           // BRANKAS KOLEKSI (Isi dengan puluhan ID stiker Anda dari Supabase)
+          const koleksiSenang = [
+                "1365955352372415", 
+                "1402875105106157"
+            ];
+            const koleksiSedih = [
+                "2376437336437476", 
+                "4385336751796558"
+            ];
+            const koleksiSemangat = [
+                "1368505002121817", 
+                "944522975338031"
+              
+            ];
+            const koleksiLucu = [
+                "1561144755476754", 
+                "984625551292879"
+            ];
+            //  ALGORITMA PENGOCOK DADU (Random Number Generator)
+            // Fungsi ini akan mengambil satu ID secara acak dari keranjang array
+            const pilihAcak = (koleksi: string[]) => {
+                if (koleksi.length === 0) return "";
+                const indeksAcak = Math.floor(Math.random() * koleksi.length);
+                return koleksi[indeksAcak];
+            };
+            //  EVALUASI KOGNITIF & PENARIKAN UNDIAN
             switch(parsedData.ekspresi_stiker.toUpperCase()) {
-                case "BAHAGIA": stickerMediaId = "MASUKKAN_ID_STIKER_BAHAGIA"; break;
-                case "SEDIH": stickerMediaId = "MASUKKAN_ID_STIKER_SEDIH"; break;
-                case "SEMANGAT": stickerMediaId = "MASUKKAN_ID_STIKER_SEMANGAT"; break;
-                case "LUCU": stickerMediaId = "MASUKKAN_ID_STIKER_LUCU"; break;
+                case "SENANG": 
+                case "BAHAGIA": 
+                    stickerMediaId = pilihAcak(koleksiSenang); 
+                    break;
+                case "SEDIH": 
+                    stickerMediaId = pilihAcak(koleksiSedih); 
+                    break;
+                case "MOTIVASI":
+                case "SEMANGAT": 
+                    stickerMediaId = pilihAcak(koleksiSemangat); 
+                    break;
+                case "TERTAWA":
+                case "LUCU": 
+                    stickerMediaId = pilihAcak(koleksiLucu); 
+                    break;
             }
 
+          
+            //  UJUNG SARAF MOTORIK (Eksekusi Meta)
             if (stickerMediaId !== "") {
                 try {
                     // Pastikan fungsi sendWhatsAppSticker sudah  buat di file utilitas
