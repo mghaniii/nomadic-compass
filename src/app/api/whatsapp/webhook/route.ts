@@ -1539,7 +1539,7 @@ if (userData && !isAiProcessed) {
     `🧠 *4. MEMORI & OBROLAN BEBAS*\n` +
     `Ngobrol santai dengan saya kapan saja! Saya juga akan otomatis mengingat fakta penting tentang Anda (alergi, hobi, preferensi) agar obrolan kita makin personal.\n\n` +
     
-    `💡 *Saran & Kendala:* Punya masukan? Hubungi admin di nomor ..📞\n\n` +
+    `💡 *Saran & Kendala:* Punya masukan? Hubungi email: 24552011329@utb-univ.ac.id \n\n` +
     `👇 Pilih menu cepat di bawah ini:`;
         
         await sendInteractiveButtons(
@@ -1836,7 +1836,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
             }
 
             const completion = await aiGroq.chat.completions.create({
-                model: process.env.OPENAI_MODEL_NAME || 'llama-3.3-70b-versatile',
+                model: process.env.OPENAI_MODEL_NAME || 'openai/gpt-oss-120b',
                 messages: formattedMessages,
                 temperature: 0.4,
                 response_format: { type: "json_object" },
@@ -1990,11 +1990,11 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 replyText = `${icon} *Wisdem (${activePersona.toUpperCase()}):*\n\n${teksAI}`;
             }
 
-            //Tembakkan Pesan Teks Utama Terlebih Dahulu
-            if (replyText && replyText !== "") {
+            //Tembakkan Pesan Teks Utama Terlebih Dahulu Tembakkan Teks (kecuali kalau interaktif)
+            if (!isInteractiveSent && replyText && replyText !== "") {
             await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
             console.log(`✅ [Emosi Mesin] Teks balasan berhasil dikirim ke ${senderPhone}`);
-        }
+            }
        
         // Tembakkan Stiker Sebagai Reaksi Susulan
         if (parsedData.ekspresi_stiker && parsedData.ekspresi_stiker !== "NULL") {
@@ -2082,10 +2082,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 status: 'sending'
             });
 
-            // Only send text if not interactive buttons
-            if (!isInteractiveSent) {
-                await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
-            }
+          
 
             // Update status after successful send
             await supabaseAdmin().from('messages')
