@@ -69,10 +69,24 @@ export async function POST(request: Request) {
           throw new Error(`[ID ${id}] Kredensial Meta WhatsApp tidak ditemukan.`);
         }
 
+
+
         // FASE 2: KONSTRUKSI PESAN & PENEMBAKAN KE META
         const motivasiTeks = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
-        const pesanProaktif = `Salam. Ini adalah pengingat otomatis dari sistem. Tenggat waktu Saudara untuk menyelesaikan ${task} adalah pada ${trigger_time}.\n\n"${motivasiTeks}"`;
 
+
+        const safeUtcString = trigger_time.endsWith('Z') ? trigger_time : `${trigger_time}Z`;
+        const dateObj = new Date(safeUtcString);
+        const waktuLokal = dateObj.toLocaleString("id-ID", {
+            timeZone: "Asia/Jakarta",
+            dateStyle: "long",
+            timeStyle: "short"
+        }) + " WIB";
+
+
+        const pesanProaktif = `Hai! Jangan lupa ya..., ada jadwal *${task}* di jam *${waktuLokal}*. Yuk diselesaikan! 🚀\n\n_${motivasiTeks}_`;
+
+        console.log(`[Jembatan Saraf] Memulai eksekusi pengingat ke ${senderPhone} via Bot ${activePhoneId}`);
         const META_API_URL = `https://graph.facebook.com/v25.0/${activePhoneId}/messages`;
         
         const metaResponse = await fetch(META_API_URL, {
@@ -93,7 +107,7 @@ export async function POST(request: Request) {
                   type: "body",
                   parameters: [
                     { type: "text", text: task },
-                    { type: "text", text: trigger_time },
+                    { type: "text", text: waktuLokal },
                     { type: "text", text: motivasiTeks }
                   ]
                 }
