@@ -69,10 +69,12 @@ export async function POST(request: Request) {
           throw new Error(`[ID ${id}] Kredensial Meta WhatsApp tidak ditemukan.`);
         }
 
+         // FASE 2: KONSTRUKSI PESAN & PENEMBAKAN KE META
+        const teksSarkasAtauMotivasi = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
 
-
-        // FASE 2: KONSTRUKSI PESAN & PENEMBAKAN KE META
-        const motivasiTeks = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
+        const motivasiTeks = `Yuk segera diselesaikan! 🚀🔥\n\n_${teksSarkasAtauMotivasi}_`;
+       
+       
 
 
         const safeUtcString = trigger_time.endsWith('Z') ? trigger_time : `${trigger_time}Z`;
@@ -84,7 +86,7 @@ export async function POST(request: Request) {
         }) + " WIB";
 
 
-        const pesanProaktif = `Hai! Jangan lupa ya..., ada jadwal *${task}* di jam *${waktuLokal}*. Yuk diselesaikan! 🚀\n\n_${motivasiTeks}_`;
+       const pesanProaktif = `Pemberitahuan Jadwal kamu yang perlu diselesaikan:\n\nAgenda: *${task}*\nWaktu: *${waktuLokal}*\n\n${motivasiTeks}`;
 
         console.log(`[Jembatan Saraf] Memulai eksekusi pengingat ke ${senderPhone} via Bot ${activePhoneId}`);
         const META_API_URL = `https://graph.facebook.com/v25.0/${activePhoneId}/messages`;
@@ -100,7 +102,7 @@ export async function POST(request: Request) {
             to: senderPhone,
             type: "template",
             template: {
-              name: "pengingat_tugas_kelompok_13",
+              name: "notification",
               language: { code: "id" },
               components: [
                 {

@@ -1729,6 +1729,7 @@ ATURAN MUTLAK KELUARAN JSON:
   "task": "string", 
   "trigger_time": "YYYY-MM-DD HH:mm:ss", 
   "reply_text": "string",
+  "motivasi_nanti": "string",
   "new_fact_to_remember": "string",
   "is_document_intent": boolean,
   "konfirmasi_diperlukan": boolean,
@@ -1753,7 +1754,9 @@ Skenario 1 (MEMBUAT PENGINGAT BARU):
 - HANYA gunakan skenario ini JIKA PESAN TERBARU user secara eksplisit memiliki NIAT untuk membuat jadwal/pengingat baru. Niat ini bisa diucapkan dalam berbagai bahasa/dialek/slang (contoh: "ingatkan", "jadwalkan", "remind me", "elingken", "besok", "ntar", dll).
 - Set "is_reminder": true, "is_document_intent": false.
 - Isi "task" dan "trigger_time" (WIB).
-- Isi "reply_text" dengan konfirmasi & motivasi ala persona (${activePersona.toUpperCase()}).
+- Isi "reply_text" HANYA dengan konfirmasi singkat ala persona (${activePersona.toUpperCase()}) bahwa jadwal siap dicatat. JANGAN masukkan motivasi utama di sini!
+- Isi "motivasi_nanti" dengan kalimat motivasi/sarkasme/tanggapan panjang yang relevan dengan tugas. Kalimat ini akan dikirim sistem ke user di masa depan saat jadwal tiba.
+- ⚠️ ATURAN MUTLAK TEKS: Pada "motivasi_nanti", LANGSUNG tuliskan gaya bahasa persona Anda! JANGAN PERNAH menambahkan kata pengantar kaku seperti "Pesan untuk Saudara:", "Berikut motivasinya:", atau kalimat pembuka formal lainnya.
 - Kosongkan "action", "pesan_konfirmasi", dan "urutan_file".
 
 Skenario 2 (MANIPULASI DOKUMEN: GABUNG PDF atau PDF KE WORD):
@@ -1857,6 +1860,7 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                 task: "", 
                 trigger_time: "", 
                 reply_text: "", 
+                motivasi_nanti: "",
                 new_fact_to_remember: "",
                 is_document_intent: false,
                 konfirmasi_diperlukan: false,
@@ -1886,14 +1890,14 @@ Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tent
                     phone_number: senderPhone, 
                     task_content: parsedData.task, 
                     trigger_time: triggerTimeUTC, 
-                    motivasi: parsedData.reply_text || "", 
+                    motivasi: parsedData.motivasi_nanti || "Ayo selesaikan tugas ini!",
                     status: 'pending'
                 }]);
 
                 if (reminderErr) {
                     replyText = "❌ Maaf, jadwal gagal dicatat karena gangguan database.";
                 } else {
-                    replyText = `✅ *Jadwal Dicatat!*\n\n📌 Tugas: "${parsedData.task}"\n⏰ Waktu: ${parsedData.trigger_time} WIB\n\n${icon} *Wisdem (${activePersona.toUpperCase()}):*\n_"${parsedData.reply_text}"_`;
+                    replyText = `✅ *Jadwal Dicatat!*\n\n📌 Tugas: *${parsedData.task}*\n⏰ Waktu: *${parsedData.trigger_time} WIB*\n\n${icon} *Wisdem (${activePersona.toUpperCase()}):*\n_${parsedData.reply_text}_`;
                 }
             } 
             
