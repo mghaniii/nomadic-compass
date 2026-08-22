@@ -70,11 +70,13 @@ export async function POST(request: Request) {
         }
 
          // FASE 2: KONSTRUKSI PESAN & PENEMBAKAN KE META
-        const teksSarkasAtauMotivasi = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
+          const teksSarkasAtauMotivasi = motivasi || 'Teruslah melangkah, karena usaha keras hari ini adalah fondasi esok hari.';
 
-        const motivasiTeks = `Yuk segera diselesaikan! 🚀🔥\n\n_${teksSarkasAtauMotivasi}_`;
-       
-       
+          // Versi bersih untuk parameter template (tanpa emoji, tanpa newline, tanpa markdown)
+          const paramMotivasi = teksSarkasAtauMotivasi;
+
+          // Versi untuk pesan yang disimpan ke messages (boleh emoji & newline)
+          const motivasiTeks = `Yuk segera diselesaikan! 🚀🔥\n\n_${teksSarkasAtauMotivasi}_`;
 
 
         const safeUtcString = trigger_time.endsWith('Z') ? trigger_time : `${trigger_time}Z`;
@@ -110,7 +112,7 @@ export async function POST(request: Request) {
                   parameters: [
                     { type: "text", text: task },
                     { type: "text", text: waktuLokal },
-                    { type: "text", text: motivasiTeks }
+                    { type: "text", text: paramMotivasi }
                   ]
                 }
               ]
