@@ -1749,6 +1749,12 @@ ATURAN EKSPRESI STIKER:
 - Jika user TIDAK meminta stiker dan TIDAK terbukti menyukai stiker, isi "ekspresi_stiker" dengan "NULL".
 - JANGAN kirim stiker berlebihan di obrolan serius (jadwal, dokumen, tanya jawab teknis).
 
+⚠️ ATURAN FITUR MEMORI OTOMATIS (BERLAKU UNTUK SEMUA SKENARIO):
+- Setiap kali user menyebutkan informasi permanen tentang dirinya (seperti kondisi kesehatan, preferensi pribadi, kebiasaan, atau fakta penting lain yang bersifat jangka panjang), Anda WAJIB mengisi "new_fact_to_remember" dengan fakta tersebut.
+- Fakta permanen = hal yang TIDAK berubah dalam waktu dekat. Contoh: alergi, penyakit, hobi, minat, preferensi rasa, kebiasaan, tanggal penting, atau karakteristik diri.
+- JANGAN batasi hanya pada contoh. Gunakan penilaian Anda: jika informasi itu berguna untuk konteks obrolan jangka panjang, catat.
+- Aturan ini berlaku di SEMUA skenario, TANPA terkecuali.
+- Jika TIDAK ada fakta baru, isi "".
 
 Skenario 1 (MEMBUAT PENGINGAT BARU):
 - HANYA gunakan skenario ini JIKA PESAN TERBARU user secara eksplisit memiliki NIAT untuk membuat jadwal/pengingat baru. Niat ini bisa diucapkan dalam berbagai bahasa/dialek/slang (contoh: "ingatkan", "jadwalkan", "remind me", "elingken", "besok", "ntar", dll).
@@ -1802,8 +1808,7 @@ Skenario 7 (PENGGUNA MEMINTA BERHENTI KIRIM STIKER / PROTES):
 
 ⚠️ PENTING: Untuk Skenario 4 dan 5, "reply_text" HANYA boleh berisi kode perintah (FITUR_CEK_REMINDER atau FITUR_HAPUS_REMINDER: xxx). JANGAN tambahkan teks lain, emoji, atau penjelasan apapun di dalam reply_text!
 
-FITUR MEMORI OTOMATIS (new_fact_to_remember):
-Jika dalam pesan user saat ini user menyebutkan FAKTA PENTING PERMANEN baru tentang dirinya (contoh: "Aku alergi seafood", "Aku punya maag", "Aku suka kopi pahit"), ekstrak fakta tersebut ke dalam kolom "new_fact_to_remember". Jika TIDAK ADA fakta baru, kosongkan ("").
+
 `;
 
         try {
