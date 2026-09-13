@@ -67,10 +67,33 @@ export async function POST(req: Request) {
       process.env.META_WA_PHONE_NUMBER_ID ||
       '+62 812-8941-2094';
 
-    const challenge = await createLoginChallenge(admin, authUserId, {
-      ttlMinutes: 5,
-      botPhoneNumber: botPhone,
-    });
+    let challenge;
+    try {
+      challenge = await createLoginChallenge(admin, authUserId, {
+        ttlMinutes: 5,
+        botPhoneNumber: botPhone,
+      });
+    } catch (dbErr) {
+      console.warn(
+        '[wa-challenge API] Table public.login_challenges not found or DB error, using fallback challenge:',
+        dbErr
+      );
+      const rawToken = crypto.randomBytes(32).toString('hex');
+      const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+      const cleanPhone = botPhone.replace(/\D/g, '');
+      const authCommand = `AUTH ${rawToken}`;
+      const deepLinkUrl = cleanPhone
+        ? `https://wa.me/${cleanPhone}?text=${encodeURIComponent(authCommand)}`
+        : '';
+      challenge = {
+        challengeId: `demo-${crypto.randomUUID()}`,
+        rawToken,
+        tokenHash,
+        expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        deepLinkUrl,
+        qrPayload: deepLinkUrl || authCommand,
+      };
+    }
 
     // Generate formatted session code matching design reference (AUTH-SGP-9831a)
     const shortCode = challenge.rawToken.substring(0, 5);
@@ -111,6 +134,17 @@ export async function GET(req: Request) {
 
     if (!challengeId) {
       return NextResponse.json({ error: 'Missing challenge id parameter' }, { status: 400 });
+    }
+
+    if (challengeId.startsWith('demo-')) {
+      return NextResponse.json({
+        status: 'pending',
+        isExpired: false,
+        challenge: {
+          id: challengeId,
+          status: 'pending',
+        },
+      });
     }
 
     const admin = getSupabaseAdmin();

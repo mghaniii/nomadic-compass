@@ -23,58 +23,19 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { handleInboundAuthChallenge } from '@/lib/auth/wa-challenge'
-
-
-
-
-import { OpenAI, AzureOpenAI } from "openai";
-
-
-
-
-
-// remove top-level const embeddingAi = new AzureOpenAI(...)
-
-let _embeddingAi: AzureOpenAI | null = null
-
-function getEmbeddingClient(): AzureOpenAI | null {
-  if (_embeddingAi) return _embeddingAi
-
-  const apiKey = process.env.AZURE_OPENAI_API_KEY
-  const endpoint = process.env.AZURE_OPENAI_ENDPOINT
-  const deployment = process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME
-
-  if (!apiKey || !endpoint || !deployment) {
-    return null
-  }
-
-  _embeddingAi = new AzureOpenAI({
-    apiKey,
-    endpoint,
-    baseURL: null,
-    apiVersion: '2024-02-01',
-    deployment,
-  })
-
-  return _embeddingAi
-}
+import OpenAI from 'openai'
+import { generateEmbedding, isAzureEmbeddingConfigured } from '@/lib/ai';
 
 async function createEmbedding(text: string): Promise<number[] | null> {
   try {
-    const client = getEmbeddingClient()
-    if (!client) {
-      console.warn('[RAG Engine] Azure embedding config missing; skipping embedding')
-      return null
+    if (!isAzureEmbeddingConfigured()) {
+      console.warn('[RAG Engine] Azure embedding config missing; skipping embedding');
+      return null;
     }
-
-    const res = await client.embeddings.create({
-      model: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME!,
-      input: text,
-    })
-    return res.data[0].embedding
+    return await generateEmbedding(text);
   } catch (error) {
-    console.error('[RAG Engine] Gagal membuat embedding dari Azure:', error)
-    return null
+    console.error('[RAG Engine] Gagal membuat embedding dari Azure:', error);
+    return null;
   }
 }
 

@@ -1,0 +1,240 @@
+/**
+ * Nomadic Compass: Azure OpenAI Embedding Client (Dedicated 1536D)
+ * Master Specification v2.5.0 - Section 3.1.1
+ * 
+ * CRITICAL RULE (PRD §3.1.1):
+ * Embedding provider terpisah dari LLM Gateway.
+ * Embedding TIDAK mengikuti mekanisme failover multi-provider (A -> B -> C).
+ * Satu corpus vector harus menggunakan satu kombinasi embedding model + dimensi yang konsisten.
+ * 
+ * Default:
+ * Provider   = Azure OpenAI
+ * Model      = text-embedding-3-small
+ * Dimensions = 1536
+ * Version    = v1
+ */
+
+import { AzureOpenAI } from "openai";
+
+export const AZURE_EMBEDDING_DIMENSIONS = 1536;
+export const DEFAULT_AZURE_EMBEDDING_MODEL = "text-embedding-3-small";
+export const DEFAULT_AZURE_API_VERSION = "2024-02-01";
+
+export class AzureEmbeddingError extends Error {
+  public readonly code?: string;
+  public readonly status?: number;
+
+  constructor(message: string, code?: string, status?: number) {
+    super(message);
+    this.name = "AzureEmbeddingError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export class EmbeddingDimensionMismatchError extends AzureEmbeddingError {
+  constructor(actual: number, expected = AZURE_EMBEDDING_DIMENSIONS) {
+    super(
+      `Embedding vector dimension mismatch: expected ${expected}, got ${actual}. Corpus vector integrity violated.`,
+      "DIMENSION_MISMATCH",
+      500
+    );
+    this.name = "EmbeddingDimensionMismatchError";
+  }
+}
+
+export interface AzureEmbeddingOptions {
+  timeoutMs?: number;
+  batchSize?: number;
+}
+
+export interface AzureEmbeddingConfig {
+  endpoint?: string;
+  deployment: string;
+  apiVersion: string;
+  dimensions: number;
+}
+
+// In-memory cached client
+let _cachedClient: AzureOpenAI | null = null;
+let _cachedKey: string | null = null;
+
+export function isAzureEmbeddingConfigured(): boolean {
+  return Boolean(
+    process.env.AZURE_OPENAI_API_KEY &&
+    process.env.AZURE_OPENAI_ENDPOINT
+  );
+}
+
+export function getAzureEmbeddingConfig(): AzureEmbeddingConfig {
+  return {
+    endpoint: process.env.AZURE_OPENAI_ENDPOINT,
+    deployment: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || DEFAULT_AZURE_EMBEDDING_MODEL,
+    apiVersion: process.env.AZURE_OPENAI_API_VERSION || DEFAULT_AZURE_API_VERSION,
+    dimensions: AZURE_EMBEDDING_DIMENSIONS,
+  };
+}
+
+export function getAzureEmbeddingClient(): AzureOpenAI {
+  const apiKey = process.env.AZURE_OPENAI_API_KEY;
+  const endpoint = process.env.AZURE_OPENAI_ENDPOINT;
+  const apiVersion = process.env.AZURE_OPENAI_API_VERSION || DEFAULT_AZURE_API_VERSION;
+  const deployment = process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || DEFAULT_AZURE_EMBEDDING_MODEL;
+
+  if (!apiKey || !endpoint) {
+    throw new AzureEmbeddingError(
+      "Kredensial Azure OpenAI Embedding belum dikonfigurasi (AZURE_OPENAI_API_KEY / AZURE_OPENAI_ENDPOINT).",
+      "MISSING_CREDENTIALS",
+      500
+    );
+  }
+
+  // Cache key based on credentials & endpoint
+  const cacheSignature = `${apiKey}:${endpoint}:${apiVersion}:${deployment}`;
+  if (_cachedClient && _cachedKey === cacheSignature) {
+    return _cachedClient;
+  }
+
+  _cachedClient = new AzureOpenAI({
+    apiKey,
+    endpoint,
+    baseURL: null,
+    apiVersion,
+    deployment,
+  });
+  _cachedKey = cacheSignature;
+
+  return _cachedClient;
+}
+
+/**
+ * Validates that an embedding vector strictly matches 1536 dimensions.
+ */
+export function validateEmbeddingVector(vector: number[]): void {
+  if (!Array.isArray(vector)) {
+    throw new AzureEmbeddingError("Hasil embedding bukan array angka valid.", "INVALID_VECTOR", 500);
+  }
+  if (vector.length !== AZURE_EMBEDDING_DIMENSIONS) {
+    throw new EmbeddingDimensionMismatchError(vector.length, AZURE_EMBEDDING_DIMENSIONS);
+  }
+}
+
+/**
+ * Sanitizes input string for embedding: trims whitespace and replaces newlines.
+ */
+export function sanitizeInputText(text: string): string {
+  const cleaned = text.replace(/\r\n/g, "\n").trim();
+  if (!cleaned) {
+    throw new AzureEmbeddingError("Input teks untuk embedding tidak boleh kosong.", "EMPTY_INPUT", 400);
+  }
+  return cleaned;
+}
+
+/**
+ * Generates a 1536D embedding vector for a single text input.
+ * Strict dimension validation is enforced (PRD §3.1.1).
+ */
+export async function generateEmbedding(
+  text: string,
+  options: AzureEmbeddingOptions = {}
+): Promise<number[]> {
+  const sanitized = sanitizeInputText(text);
+  const client = getAzureEmbeddingClient();
+  const config = getAzureEmbeddingConfig();
+
+  try {
+    const response = await client.embeddings.create(
+      {
+        model: config.deployment,
+        input: sanitized,
+        dimensions: AZURE_EMBEDDING_DIMENSIONS,
+      },
+      {
+        timeout: options.timeoutMs ?? 25_000,
+      }
+    );
+
+    const embedding = response.data?.[0]?.embedding;
+    if (!embedding) {
+      throw new AzureEmbeddingError("Azure OpenAI tidak mengembalikan data embedding.", "EMPTY_RESPONSE", 502);
+    }
+
+    validateEmbeddingVector(embedding);
+    return embedding;
+  } catch (err: unknown) {
+    if (err instanceof AzureEmbeddingError) {
+      throw err;
+    }
+    const msg = err instanceof Error ? err.message : String(err);
+    // Strict rule: DO NOT failover to other providers. Fail safely.
+    throw new AzureEmbeddingError(
+      `Azure OpenAI Embedding gagal: ${msg}`,
+      "AZURE_EMBEDDING_FAILED",
+      502
+    );
+  }
+}
+
+/**
+ * Generates 1536D embedding vectors for a batch of text inputs.
+ * Splits requests into chunks of batchSize (default 16) to respect API quotas.
+ */
+export async function generateBatchEmbeddings(
+  texts: string[],
+  options: AzureEmbeddingOptions = {}
+): Promise<number[][]> {
+  if (!texts || texts.length === 0) {
+    return [];
+  }
+
+  const sanitizedTexts = texts.map((t) => sanitizeInputText(t));
+  const batchSize = Math.max(1, Math.min(options.batchSize ?? 16, 64));
+  const client = getAzureEmbeddingClient();
+  const config = getAzureEmbeddingConfig();
+  const allEmbeddings: number[][] = [];
+
+  for (let i = 0; i < sanitizedTexts.length; i += batchSize) {
+    const chunk = sanitizedTexts.slice(i, i + batchSize);
+
+    try {
+      const response = await client.embeddings.create(
+        {
+          model: config.deployment,
+          input: chunk,
+          dimensions: AZURE_EMBEDDING_DIMENSIONS,
+        },
+        {
+          timeout: options.timeoutMs ?? 30_000,
+        }
+      );
+
+      // Sort by index to maintain deterministic order
+      const sortedData = [...response.data].sort((a, b) => a.index - b.index);
+
+      for (const item of sortedData) {
+        validateEmbeddingVector(item.embedding);
+        allEmbeddings.push(item.embedding);
+      }
+    } catch (err: unknown) {
+      if (err instanceof AzureEmbeddingError) {
+        throw err;
+      }
+      const msg = err instanceof Error ? err.message : String(err);
+      throw new AzureEmbeddingError(
+        `Azure OpenAI Batch Embedding gagal pada indeks [${i}-${i + chunk.length}]: ${msg}`,
+        "AZURE_BATCH_EMBEDDING_FAILED",
+        502
+      );
+    }
+  }
+
+  return allEmbeddings;
+}
+
+/**
+ * Reset client cache (useful for testing or env changes)
+ */
+export function resetAzureEmbeddingCache(): void {
+  _cachedClient = null;
+  _cachedKey = null;
+}
