@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
 import sharp from 'sharp';
+import crypto from 'node:crypto';
 import { createClient } from '@supabase/supabase-js'
 import { decrypt, encrypt, isLegacyFormat } from '@/lib/whatsapp/encryption'
+import { enqueueJob } from '@/lib/durable-jobs/queue'
 import { getMediaUrl } from '@/lib/whatsapp/meta-api'
 import { normalizePhone } from '@/lib/whatsapp/phone-utils'
 import { findExistingContact, isUniqueViolation } from '@/lib/contacts/dedupe'
@@ -20,6 +22,7 @@ import {
   handleTemplateWebhookChange,
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
+import { handleInboundAuthChallenge } from '@/lib/auth/wa-challenge'
 
 
 
@@ -578,58 +581,60 @@ export async function GET(request: Request) {
       )
     }
 
-    // Fetch all whatsapp configs to check verify tokens
+    // 1. Direct .env Verification First (O(1) instant timing-safe handshake)
+    const envVerifyToken = process.env.META_WA_VERIFY_TOKEN
+    if (envVerifyToken) {
+      const a = Buffer.from(verifyToken)
+      const b = Buffer.from(envVerifyToken)
+      if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+        console.log('[webhook GET] Successfully verified using process.env.META_WA_VERIFY_TOKEN')
+        return new Response(challenge, {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain' },
+        })
+      }
+    }
+
+    // 2. Database Fallback (whatsapp_config table)
     const { data: configs, error: configError } = await supabaseAdmin()
       .from('whatsapp_config')
       .select('id, verify_token')
 
-    if (configError || !configs) {
-      console.error('Error fetching configs for verification:', configError)
-      return NextResponse.json(
-        { error: 'Verification failed' },
-        { status: 403 }
-      )
-    }
-
-    // Check if any config's verify_token matches. Also collect the
-    // matching row so we can opportunistically upgrade its token to
-    // GCM if it was still in the legacy CBC format.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    let matchedConfig: any = null
-    for (const config of configs) {
-      if (!config.verify_token) continue
-      try {
-        if (decrypt(config.verify_token) === verifyToken) {
-          matchedConfig = config
-          break
+    if (!configError && configs && configs.length > 0) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      let matchedConfig: any = null
+      for (const config of configs) {
+        if (!config.verify_token) continue
+        try {
+          if (decrypt(config.verify_token) === verifyToken) {
+            matchedConfig = config
+            break
+          }
+        } catch {
+          // Skip invalid tokens
         }
-      } catch {
-        // Malformed / wrong-key token row — skip it and keep checking.
       }
-    }
 
-    if (matchedConfig) {
-      // Fire-and-forget GCM upgrade. Safe to run on every subscribe
-      // since it's a no-op once the column is already GCM.
-      if (isLegacyFormat(matchedConfig.verify_token)) {
-        void supabaseAdmin()
-          .from('whatsapp_config')
-          .update({ verify_token: encrypt(verifyToken) })
-          .eq('id', matchedConfig.id)
-          .then(({ error }: { error: unknown }) => {
-            if (error) {
-              console.warn(
-                '[webhook] verify_token GCM upgrade failed:',
-                (error as { message?: string })?.message ?? error,
-              )
-            }
-          })
+      if (matchedConfig) {
+        if (isLegacyFormat(matchedConfig.verify_token)) {
+          void supabaseAdmin()
+            .from('whatsapp_config')
+            .update({ verify_token: encrypt(verifyToken) })
+            .eq('id', matchedConfig.id)
+            .then(({ error }: { error: unknown }) => {
+              if (error) {
+                console.warn(
+                  '[webhook] verify_token GCM upgrade failed:',
+                  (error as { message?: string })?.message ?? error,
+                )
+              }
+            })
+        }
+        return new Response(challenge, {
+          status: 200,
+          headers: { 'Content-Type': 'text/plain' },
+        })
       }
-      // Return challenge as plain text
-      return new Response(challenge, {
-        status: 200,
-        headers: { 'Content-Type': 'text/plain' },
-      })
     }
 
     return NextResponse.json(
@@ -645,46 +650,78 @@ export async function GET(request: Request) {
   }
 }
 
-// POST - Receive messages
-// POST - Receive messages
+// POST - Receive messages with Fast ACK (< 300 ms) & Durable Queue
 export async function POST(request: Request) {
-  console.log("🔥 MASUK KE ENTRY POINT WEBHOOK PING PERTAMA!");
+  const startTime = performance.now()
   try {
+    const rawBody = await request.text()
+    const signature = request.headers.get('x-hub-signature-256')
 
-    console.log("!!! META WEBHOOK DIPANGGIL !!!");
-
-    const rawBody = await request.text();
-    const signature = request.headers.get('x-hub-signature-256');
-
+    // 1. Verifikasi Tanda Tangan Meta (HMAC-SHA256)
     if (!verifyMetaWebhookSignature(rawBody, signature)) {
-      console.warn('[webhook] rejected request with invalid signature');
-      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 });
+      console.warn('[webhook POST] rejected request with invalid signature')
+      return NextResponse.json({ error: 'Invalid signature' }, { status: 401 })
     }
 
-    let body;
+    // 2. Parse Payload JSON
+    let body: { entry?: WhatsAppWebhookEntry[] }
     try {
-      body = JSON.parse(rawBody);
+      body = JSON.parse(rawBody)
     } catch {
-      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
+      return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 })
     }
 
-    console.log("Isi Pesan dari Meta:", JSON.stringify(body));
+    // 3. Hitung Deduplication Key untuk Menjamin Idempotensi (PRD §3.4)
+    const firstMessage = body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0]
+    const messageId = firstMessage?.id
+    const dedupeKey = messageId 
+      ? `meta:msg:${messageId}` 
+      : `meta:digest:${crypto.createHash('sha256').update(rawBody).digest('hex')}`
 
-    // ==========================================
-    // PERUBAHAN UTAMA: GUNAKAN AWAIT DI SINI
-    // ==========================================
-    try {
-      await processWebhook(body);
-    } catch (error) {
-      console.error('Error saat memproses webhook:', error);
+    // 4. Catat event ke buffer tabel webhook_events (Durable Fast Ingestion)
+    const { error: dbError } = await supabaseAdmin()
+      .from('webhook_events')
+      .insert({
+        provider: 'meta',
+        dedupe_key: dedupeKey,
+        provider_message_id: messageId ?? null,
+        event_type: firstMessage?.type ? `whatsapp_${firstMessage.type}` : 'whatsapp_webhook',
+        payload: body,
+        status: 'queued',
+      })
+
+    // Jika pesan duplikat (Postgres code 23505), segera ACK 200 OK tanpa double execution
+    if (dbError && (dbError.code === '23505' || dbError.message?.includes('duplicate key'))) {
+      console.log(`[webhook POST] Duplicate event detected [${dedupeKey}], acknowledging immediately.`)
+      return NextResponse.json({ status: 'already_received' }, { status: 200 })
     }
 
-    // 5. KIRIM RESPON 200 OK
-    return NextResponse.json({ status: 'received' }, { status: 200 });
+    // 5. Masukkan ke Durable Job Queue
+    await enqueueJob(supabaseAdmin(), {
+      queueName: 'whatsapp_inbound',
+      taskType: 'process_inbound_webhook',
+      payload: {
+        dedupeKey,
+        body,
+      },
+    }).catch((err) => {
+      console.error('[webhook POST] Failed to enqueue durable job:', err)
+    })
+
+    // 6. Jalankan pemrosesan bisnis secara asinkron tanpa memblokir respon HTTP ACK Meta
+    void processWebhook(body).catch((error) => {
+      console.error('[webhook POST] Async worker processing error:', error)
+    })
+
+    const latencyMs = Math.round(performance.now() - startTime)
+    console.log(`[webhook POST] Ingested and ACKed in ${latencyMs} ms [${dedupeKey}]`)
+
+    // 7. Respon Fast ACK ke Meta (< 300 ms target SLO)
+    return NextResponse.json({ status: 'received' }, { status: 200 })
 
   } catch (error) {
-    console.error("!!! TERJADI ERROR DI DALAM POST !!!", error);
-    return new NextResponse("Error", { status: 500 });
+    console.error('!!! TERJADI ERROR DI DALAM POST !!!', error)
+    return new NextResponse('Error', { status: 500 })
   }
 }
 
@@ -720,44 +757,59 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       const phoneNumberId = value.metadata.phone_number_id
 
-      // Find user's config by phone_number_id. `.single()` returns
-      // PGRST116 for both 0 rows AND ≥2 rows — distinguish them so
-      // operators see the real cause in logs. ≥2 rows shouldn't happen
-      // post-migration 013 (UNIQUE constraint), but a row created
-      // before the constraint, or a race, would still surface here.
+      // 1. Cek kredensial direct .env (Prioritas Utama)
+      const envAccessToken = process.env.META_WA_ACCESS_TOKEN
+
+      // 2. Query whatsapp_config sebagai fallback opsional
       const { data: configRows, error: configError } = await supabaseAdmin()
         .from('whatsapp_config')
         .select('*')
         .eq('phone_number_id', phoneNumberId)
 
       if (configError) {
-        console.error(
-          'Error fetching whatsapp_config for phone_number_id:',
+        console.warn(
+          '[webhook] Warning fetching whatsapp_config for phone_number_id:',
           phoneNumberId,
           configError
         )
+      }
+
+      const config = configRows && configRows.length > 0 ? configRows[0] : null
+      let decryptedAccessToken = ''
+
+      if (envAccessToken) {
+        decryptedAccessToken = envAccessToken
+      } else if (config?.access_token) {
+        try {
+          decryptedAccessToken = decrypt(config.access_token)
+        } catch (decErr) {
+          console.error('[webhook] Failed to decrypt access_token from database:', decErr)
+        }
+      }
+
+      if (!decryptedAccessToken) {
+        console.error('No valid Meta WhatsApp access token found in .env or database for phone_number_id:', phoneNumberId)
         continue
       }
 
-      if (!configRows || configRows.length === 0) {
-        console.error('No config found for phone_number_id:', phoneNumberId)
-        continue
+      let accountId = config?.account_id
+      let userId = config?.user_id
+
+      // Resolusi account & user fallback untuk mode direct .env
+      if (!accountId || !userId) {
+        const { data: fallbackProfiles } = await supabaseAdmin()
+          .from('profiles')
+          .select('id, user_id')
+          .limit(1)
+
+        if (fallbackProfiles && fallbackProfiles.length > 0) {
+          accountId = fallbackProfiles[0].user_id
+          userId = fallbackProfiles[0].user_id
+        } else {
+          accountId = '00000000-0000-0000-0000-000000000000'
+          userId = '00000000-0000-0000-0000-000000000000'
+        }
       }
-
-      if (configRows.length > 1) {
-        console.error(
-          `Multiple configs (${configRows.length}) found for phone_number_id:`,
-          phoneNumberId,
-          '— inbound message dropped. Resolve duplicates so each number maps to a single account.',
-          'Account owners:',
-          configRows.map((r: { account_id: string; user_id: string }) => `${r.account_id} (admin ${r.user_id})`)
-        )
-        continue
-      }
-
-      const config = configRows[0]
-
-      const decryptedAccessToken = decrypt(config.access_token)
 
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
@@ -1111,6 +1163,26 @@ else if (
     else cleanText = sanitizeInput(buttonTitle);
     
 } 
+
+// ============================================================
+// INTERCEPT: PEMERIKSAAN LOGIN CHALLENGE (WA-TO-WEB IDENTITY BRIDGE)
+// ============================================================
+if (message.type === 'text' || cleanText) {
+  const incomingAuthText = message.type === 'text' && message.text?.body ? message.text.body : cleanText;
+  const authResult = await handleInboundAuthChallenge(
+    supabaseAdmin(),
+    senderPhone,
+    incomingAuthText,
+    contactName
+  );
+
+  if (authResult.handled && authResult.replyText) {
+    console.log(`[webhook] Inbound auth challenge processed for ${senderPhone}. Success: ${!!authResult.authUserId}`);
+    await sendWhatsAppMessage(senderPhone, authResult.replyText, phoneNumberId, accessToken);
+    return;
+  }
+}
+
 // Jika bukan teks dan bukan tombol (misal stiker/foto)
 else if (['image', 'document', 'audio', 'video', 'sticker', 'location'].includes(message.type)) {
     console.log(`[Media Interceiver] Menerima berkas bertipe: "${message.type}" dari ${senderPhone}`);
@@ -1582,7 +1654,7 @@ if (userData && !isAiProcessed) {
                   phoneNumberId, 
                   accessToken
               );
-          } catch (error) {
+          } catch {
               await sendWhatsAppMessage(
                   senderPhone, 
                   '❌ *Gagal memproses dokumen.*\nPastikan file tidak rusak dan coba lagi.', 
