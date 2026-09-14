@@ -35,13 +35,12 @@ import { GatedButton } from "@/components/ui/gated-button";
 // agent+. The two CTAs gate on different `useCan` capabilities,
 // not on different copy.
 
-// Spec-defined seed — name and color per the product spec.
+// Spec-defined seed — 4 Siklus Manifestasi Belajar Heutagogy (PRD §1.3 & §7.2)
 const SPEC_DEFAULT_STAGES = [
-  { name: "New Lead", color: "#3b82f6", position: 0 }, // blue
-  { name: "Qualified", color: "#eab308", position: 1 }, // yellow
-  { name: "Proposal Sent", color: "#f97316", position: 2 }, // orange
-  { name: "Negotiation", color: "#8b5cf6", position: 3 }, // purple
-  { name: "Won", color: "#22c55e", position: 4 }, // green
+  { name: "01 Paham (Ngerti)", color: "#496457", position: 0 }, // sage green
+  { name: "02 Renung (Ngroso)", color: "#2c3e43", position: 1 }, // teal slate
+  { name: "03 Aksi Nyata (Nglakoni)", color: "#69250f", position: 2 }, // terracotta
+  { name: "04 Karya Terverifikasi", color: "#16282d", position: 3 }, // deep slate
 ];
 
 export default function PipelinesPage() {
@@ -375,39 +374,39 @@ export default function PipelinesPage() {
             className="border-border bg-card text-foreground hover:bg-muted"
           >
             <Plus className="mr-1 h-4 w-4" />
-            Add Pipeline
+            Tambah Alur Belajar
           </GatedButton>
           <GatedButton
             canAct={canCreateDeals}
             gateReason="create deals"
             disabled={!selectedPipelineId || stages.length === 0}
             onClick={() => handleAddDeal()}
-            className="bg-primary text-primary-foreground hover:bg-primary/90"
+            className="bg-[#16282d] text-white hover:bg-[#2c3e43]"
           >
             <Plus className="mr-1 h-4 w-4" />
-            Add Deal
+            Tambah Misi
           </GatedButton>
         </div>
       </div>
 
       {/* Board */}
       {pipelines.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-20">
+        <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border py-20 bg-white/50">
           <GitBranch className="h-12 w-12 text-muted-foreground" />
           <h3 className="mt-4 text-lg font-medium text-foreground">
-            No pipelines yet
+            Belum ada alur belajar
           </h3>
           <p className="mt-2 text-sm text-muted-foreground">
-            Create a pipeline to start tracking deals
+            Buat alur belajar untuk melacak progres 4-siklus manifestasi dan misi fisik
           </p>
           <GatedButton
             canAct={canEditSettings}
             gateReason="create pipelines"
             onClick={() => setNewPipelineOpen(true)}
-            className="mt-4 bg-primary text-primary-foreground hover:bg-primary/90"
+            className="mt-4 bg-[#16282d] text-white hover:bg-[#2c3e43]"
           >
             <Plus className="mr-1 h-4 w-4" />
-            Create Pipeline
+            Buat Alur Belajar
           </GatedButton>
         </div>
       ) : (
@@ -425,23 +424,23 @@ export default function PipelinesPage() {
 
       {/* New Pipeline Dialog */}
       <Dialog open={newPipelineOpen} onOpenChange={setNewPipelineOpen}>
-        <DialogContent className="sm:max-w-sm bg-popover border-border">
+        <DialogContent className="sm:max-w-sm bg-white border border-[#16282d]/10">
           <DialogHeader>
-            <DialogTitle className="text-popover-foreground">New Pipeline</DialogTitle>
+            <DialogTitle className="text-[#16282d]">Alur Belajar Baru</DialogTitle>
           </DialogHeader>
           <div className="py-2">
-            <Label className="text-muted-foreground">Pipeline Name</Label>
+            <Label className="text-muted-foreground">Nama Alur Belajar / Kurikulum</Label>
             <Input
               value={newPipelineName}
               onChange={(e) => setNewPipelineName(e.target.value)}
-              placeholder="e.g., Enterprise Sales"
+              placeholder="Contoh: Kurikulum Backend VPS & Vector RAG"
               className="mt-2 bg-muted border-border text-foreground"
               onKeyDown={(e) => {
                 if (e.key === "Enter") handleCreatePipeline();
               }}
             />
             <p className="mt-2 text-xs text-muted-foreground">
-              Default stages (New Lead → Won) will be created automatically.
+              4 Siklus Manifestasi Belajar (Paham → Renung → Aksi Nyata → Karya Terverifikasi) akan dibuat otomatis.
             </p>
           </div>
           <DialogFooter className="bg-popover/50 border-border">

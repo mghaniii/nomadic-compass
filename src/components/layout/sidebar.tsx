@@ -7,12 +7,14 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/use-auth";
 import { useTotalUnread } from "@/hooks/use-total-unread";
 import {
+  Compass,
   Crown,
   GitBranch,
   LayoutDashboard,
   LogOut,
   MessageSquare,
   Radio,
+  Route,
   Settings,
   Shield,
   User,
@@ -87,26 +89,29 @@ interface NavItem {
 }
 
 const navItems: NavItem[] = [
-  { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/inbox", label: "Inbox", icon: MessageSquare },
-  { href: "/contacts", label: "Contacts", icon: Users },
-  { href: "/pipelines", label: "Pipelines", icon: GitBranch },
-  { href: "/broadcasts", label: "Broadcasts", icon: Radio },
-  { href: "/automations", label: "Automations", icon: Zap },
-  { href: "/flows", label: "Flows", icon: Workflow, beta: true },
+  { href: "/dashboard", label: "The Horizon", icon: LayoutDashboard },
+  { href: "/learning-paths", label: "Peta Langkah Belajar", icon: Route },
+  { href: "/inbox", label: "Dialog Sokratis", icon: MessageSquare },
+  { href: "/pipelines", label: "Alur Misi & Praktik", icon: GitBranch },
+  { href: "/contacts", label: "Jejaring Belajar", icon: Users },
+  { href: "/broadcasts", label: "Spaced Broadcast", icon: Radio },
+  { href: "/automations", label: "Otomasi Belajar", icon: Zap },
+  { href: "/flows", label: "Alur Materi", icon: Workflow, beta: true },
 ];
 
 const bottomNavItems = [
-  { href: "/settings", label: "Settings", icon: Settings },
+  { href: "/settings", label: "Ritme & Preferensi", icon: Settings },
 ];
 
 interface SidebarProps {
   /** Controlled on mobile by the Header's hamburger button. Ignored on lg+. */
   open?: boolean;
   onClose?: () => void;
+  /** When true, renders a sleek 80px (w-20) icon rail on desktop (The Horizon Bento Grid design) */
+  compact?: boolean;
 }
 
-export function Sidebar({ open = false, onClose }: SidebarProps) {
+export function Sidebar({ open = false, onClose, compact = false }: SidebarProps) {
   const pathname = usePathname();
   const { profile, profileLoading, account, accountRole, signOut } = useAuth();
   const totalUnread = useTotalUnread();
@@ -167,24 +172,39 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
       <aside
         className={cn(
           // Mobile: fixed drawer that slides in from the left.
-          "fixed inset-y-0 left-0 z-40 flex h-full w-64 flex-col border-r border-border bg-card",
+          "fixed inset-y-0 left-0 z-40 flex h-full flex-col border-r border-[#16282d]/08 bg-[#fcf9f2]",
           "transition-transform duration-200 ease-out will-change-transform",
           open ? "translate-x-0" : "-translate-x-full",
-          // Desktop: static, always visible — reset all the mobile framing.
-          "lg:static lg:z-0 lg:w-60 lg:translate-x-0 lg:transition-none",
+          // Desktop: static, always visible — 80px (w-20) when compact, or 240px (w-60) when full
+          compact
+            ? "w-64 lg:static lg:z-0 lg:w-20 lg:translate-x-0 lg:transition-none"
+            : "w-64 lg:static lg:z-0 lg:w-60 lg:translate-x-0 lg:transition-none",
         )}
         aria-label="Primary"
       >
-        {/* Logo row. On mobile we put a close button here; on desktop the
-            close button is hidden since the sidebar is always-visible. */}
-        <div className="flex h-14 shrink-0 items-center justify-between gap-2 border-b border-border px-4">
-          <Link href="/dashboard" className="flex items-center gap-2">
-            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-              <MessageSquare className="h-4 w-4" />
+        {/* Logo row */}
+        <div
+          className={cn(
+            "flex h-16 shrink-0 items-center border-b border-[#16282d]/08 px-4",
+            compact ? "lg:justify-center lg:px-0" : "justify-between",
+          )}
+        >
+          <Link
+            href="/dashboard"
+            className="flex items-center gap-3"
+            title="Nomadic Compass: The Horizon"
+          >
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#16282d] text-white shadow-xs hover:bg-[#203a42] transition-colors">
+              <Compass className="h-5 w-5 text-[#cbead9]" />
             </div>
-            <span className="text-sm font-semibold text-foreground">
-              CRM Template for WhatsApp
-            </span>
+            <div className={cn("flex flex-col", compact && "lg:hidden")}>
+              <span className="text-sm font-bold text-[#16282d] tracking-tight leading-none">
+                Nomadic Compass
+              </span>
+              <span className="text-[10px] text-[#2d6a4f] font-medium mt-1 uppercase tracking-wider">
+                Heutagogy Center
+              </span>
+            </div>
           </Link>
           <button
             type="button"
@@ -197,8 +217,13 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </div>
 
         {/* Main navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
-          <ul className="flex flex-col gap-1">
+        <nav
+          className={cn(
+            "flex-1 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden",
+            compact ? "py-4 px-2 lg:px-0 flex flex-col items-center" : "py-4 px-3"
+          )}
+        >
+          <ul className={cn("flex flex-col gap-1.5", compact && "lg:w-full lg:items-center")}>
             {navItems.map((item) => {
               const isActive =
                 pathname === item.href ||
@@ -208,23 +233,31 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                 item.href === "/inbox" && totalUnread > 0 && !isActive;
 
               return (
-                <li key={item.href}>
+                <li key={item.href} className={cn(compact && "lg:flex lg:justify-center")}>
                   <Link
                     href={item.href}
+                    title={item.label}
                     className={cn(
-                      // Taller on mobile so fingers can hit the row reliably (≥44px).
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                      "flex items-center rounded-xl transition-all duration-150 relative group",
+                      compact
+                        ? "gap-3 px-3 py-2.5 lg:h-11 lg:w-11 lg:justify-center lg:p-0"
+                        : "gap-3 px-3 py-2.5 lg:py-2",
                       isActive
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        ? "bg-[#cbead9] text-[#2d6a4f] font-semibold shadow-xs"
+                        : "text-[#424849] hover:bg-[#ebe8e1] hover:text-[#16282d]",
                     )}
                   >
-                    <item.icon className="h-4 w-4" />
-                    <span className="flex-1">{item.label}</span>
+                    <item.icon className="h-5 w-5 shrink-0" />
+                    <span className={cn("text-xs font-medium flex-1", compact && "lg:hidden")}>
+                      {item.label}
+                    </span>
                     {item.beta && (
                       <span
                         aria-label="Beta feature"
-                        className="rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-300"
+                        className={cn(
+                          "rounded-full border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider text-amber-700",
+                          compact && "lg:hidden",
+                        )}
                       >
                         Beta
                       </span>
@@ -232,10 +265,10 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     {showUnreadDot && (
                       <span
                         aria-label={`${totalUnread} unread conversation${totalUnread === 1 ? "" : "s"}`}
-                        className="relative flex h-2 w-2"
+                        className="relative flex h-2 w-2 shrink-0"
                       >
-                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
-                        <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
+                        <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-500 opacity-75" />
+                        <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-600" />
                       </span>
                     )}
                   </Link>
@@ -244,24 +277,35 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             })}
           </ul>
 
-          <div className="my-4 border-t border-border" />
+          <div
+            className={cn(
+              "my-3 border-t border-[#16282d]/08",
+              compact ? "lg:w-8 lg:mx-auto" : "w-full"
+            )}
+          />
 
-          <ul className="flex flex-col gap-1">
+          <ul className={cn("flex flex-col gap-1.5", compact && "lg:w-full lg:items-center")}>
             {bottomNavItems.map((item) => {
               const isActive = pathname.startsWith(item.href);
               return (
-                <li key={item.href}>
+                <li key={item.href} className={cn(compact && "lg:flex lg:justify-center")}>
                   <Link
                     href={item.href}
+                    title={item.label}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors lg:py-2",
+                      "flex items-center rounded-xl transition-all duration-150",
+                      compact
+                        ? "gap-3 px-3 py-2.5 lg:h-11 lg:w-11 lg:justify-center lg:p-0"
+                        : "gap-3 px-3 py-2.5 lg:py-2",
                       isActive
-                        ? "bg-primary/10 text-primary"
-                        : "text-muted-foreground hover:bg-muted hover:text-foreground",
+                        ? "bg-[#cbead9] text-[#2d6a4f] font-semibold shadow-xs"
+                        : "text-[#424849] hover:bg-[#ebe8e1] hover:text-[#16282d]",
                     )}
                   >
-                    <item.icon className="h-4 w-4" />
-                    {item.label}
+                    <item.icon className="h-5 w-5 shrink-0" />
+                    <span className={cn("text-xs font-medium", compact && "lg:hidden")}>
+                      {item.label}
+                    </span>
                   </Link>
                 </li>
               );
@@ -270,27 +314,14 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
         </nav>
 
         {/* User section */}
-        <div className="shrink-0 border-t border-border p-3">
-          {/* Account name display — surfaced only when the account
-              name differs from the user's own name (see
-              `showAccountStrip`). For a default solo account the two
-              match, so we hide it to avoid duplicating the user name
-              below; for renamed or shared accounts it tells the user
-              which account they're acting in. */}
-          {showAccountStrip && account?.name ? (
+        <div className={cn("shrink-0 border-t border-[#16282d]/08 p-3", compact && "lg:p-3 lg:flex lg:flex-col lg:items-center")}>
+          {!compact && showAccountStrip && account?.name ? (
             <div className="mb-2 flex items-center gap-2 px-3 text-xs text-muted-foreground">
               <UsersRound className="size-3.5 shrink-0" />
-              {/* `title=` exposes the full name on hover when it
-                  gets truncated (long account names + narrow
-                  sidebars). Cheap a11y win. */}
               <span className="truncate" title={account.name}>
                 {account.name}
               </span>
               {accountRole ? (
-                // Always render the chip — owners used to be
-                // invisible here, which made them indistinguishable
-                // from admins at a glance. Now everyone sees their
-                // role (with a colour cue) regardless of tier.
                 (() => {
                   const meta = ROLE_CHIP[accountRole];
                   const Icon = meta.icon;
@@ -307,7 +338,7 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
             </div>
           ) : null}
           <DropdownMenu>
-            <DropdownMenuTrigger className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left transition-colors hover:bg-muted/60 focus:bg-muted/60 focus:outline-none data-popup-open:bg-muted/60">
+            <DropdownMenuTrigger className={cn("flex w-full items-center rounded-xl text-left transition-colors hover:bg-[#ebe8e1]/60 focus:outline-none", compact ? "gap-3 px-3 py-2 lg:h-11 lg:w-11 lg:justify-center lg:p-0" : "gap-3 px-3 py-2")}>
               <Avatar className="size-8 shrink-0">
                 {profile?.avatar_url ? (
                   <AvatarImage
@@ -315,17 +346,17 @@ export function Sidebar({ open = false, onClose }: SidebarProps) {
                     alt={profile.full_name ?? "Avatar"}
                   />
                 ) : null}
-                <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
+                <AvatarFallback className="bg-[#16282d] text-xs font-semibold text-white">
                   {profile?.full_name?.charAt(0)?.toUpperCase() ??
                     profile?.email?.charAt(0)?.toUpperCase() ??
-                    "U"}
+                    "A"}
                 </AvatarFallback>
               </Avatar>
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-foreground">
-                  {profile?.full_name ?? "User"}
+              <div className={cn("min-w-0 flex-1", compact && "lg:hidden")}>
+                <p className="truncate text-xs font-semibold text-[#16282d]">
+                  {profile?.full_name ?? "Alif Ramadhan"}
                 </p>
-                <p className="truncate text-xs text-muted-foreground">
+                <p className="truncate text-[11px] text-stone-500">
                   {profile?.email ?? ""}
                 </p>
               </div>

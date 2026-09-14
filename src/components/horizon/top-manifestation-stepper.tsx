@@ -1,0 +1,132 @@
+"use client";
+
+import { CheckCircle2, Clock, Gem } from "lucide-react";
+import type { ManifestationCycle } from "@/lib/horizon/types";
+
+interface StepperProps {
+  cycleNumber?: number;
+  manifestation?: ManifestationCycle;
+}
+
+export function TopManifestationStepper({ cycleNumber = 14, manifestation }: StepperProps) {
+  const activeCycle = manifestation?.cycleNumber ?? cycleNumber;
+  const title = manifestation?.title ?? "Alur Manifestasi Belajar";
+  const subtitle =
+    manifestation?.subtitle ?? `Siklus Aktif #${activeCycle} • Dari sintesis pemahaman ke artefak nyata`;
+  const stages = manifestation?.stages;
+
+  const stage1 = stages?.[0] ?? {
+    stepNumber: "01 PAHAM",
+    statusLabel: "100%",
+    subtext: "Sintesis Literatur",
+  };
+  const stage2 = stages?.[1] ?? {
+    stepNumber: "02 REFLEKSI",
+    statusLabel: "Aktif",
+    subtext: "Jurnal Socratic (3 entri)",
+  };
+  const stage3 = stages?.[2] ?? {
+    stepNumber: "03 AKSI FISIK",
+    statusLabel: "Besok",
+    subtext: "Uji Coba 48-jam",
+  };
+  const stage4 = stages?.[3] ?? {
+    stepNumber: "04 KARYA",
+    statusLabel: "0/1",
+    subtext: "Publikasi Esai Arsip",
+  };
+
+  return (
+    <section className="bg-white rounded-xl p-2.5 sm:p-3 shadow-xs border border-[#f0eee6] flex flex-col md:flex-row md:items-center justify-between gap-2.5 sm:gap-3 transition-all">
+      {/* Left: Cycle Number Squircle & Title */}
+      <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
+        <div className="flex items-center justify-center w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#cbead9] text-[#4f6a5d] font-bold font-mono text-[12px] sm:text-[13px] shadow-xs shrink-0">
+          {activeCycle}
+        </div>
+        <div className="min-w-0">
+          <div className="text-[13px] sm:text-[14px] font-semibold text-[#1c1c17] leading-tight truncate">
+            {title}
+          </div>
+          <div className="text-[10.5px] sm:text-[11px] text-[#424849] truncate">
+            {subtitle}
+          </div>
+        </div>
+      </div>
+
+      {/* Right: 4 Stages Grid (Fluid 2 cols on mobile, 4 cols on sm+, compact single row on md+) */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5 sm:gap-2 flex-1 w-full md:max-w-[68%] lg:max-w-[72%] xl:max-w-[74%]">
+        {/* Stage 01: Paham */}
+        <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-lg bg-[#cbead9]/40 border border-[#afcdbd] min-w-0 transition-all hover:bg-[#cbead9]/55">
+          <CheckCircle2 className="text-[#496457] h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[9.5px] sm:text-[10px] uppercase font-bold text-[#496457] truncate">
+                {stage1.stepNumber}
+              </span>
+              <span className="text-[9.5px] sm:text-[10px] font-mono text-[#73787a] shrink-0 font-semibold">
+                {stage1.statusLabel}
+              </span>
+            </div>
+            <div className="text-[10.5px] sm:text-[11px] text-[#1c1c17] truncate font-medium">
+              {stage1.subtext}
+            </div>
+          </div>
+        </div>
+
+        {/* Stage 02: Refleksi */}
+        <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-lg bg-[#d2e6ec]/50 border border-[#496457]/30 ring-1 ring-[#496457]/20 min-w-0 transition-all hover:bg-[#d2e6ec]/65">
+          <span className="h-1.5 w-1.5 sm:h-2 sm:w-2 rounded-full bg-[#496457] animate-pulse shrink-0 ml-0.5" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[9.5px] sm:text-[10px] uppercase font-bold text-[#384a4f] truncate">
+                {stage2.stepNumber}
+              </span>
+              <span className="text-[9px] font-semibold text-[#496457] shrink-0 bg-[#cbead9] px-1 py-0.2 rounded">
+                {stage2.statusLabel}
+              </span>
+            </div>
+            <div className="text-[10.5px] sm:text-[11px] text-[#1c1c17] truncate font-medium">
+              {stage2.subtext}
+            </div>
+          </div>
+        </div>
+
+        {/* Stage 03: Aksi Fisik */}
+        <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-lg bg-[#f6f3ec] border border-[#f0eee6] opacity-85 hover:opacity-100 min-w-0 transition-all">
+          <Clock className="text-[#73787a] h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[9.5px] sm:text-[10px] uppercase font-semibold text-[#73787a] truncate">
+                {stage3.stepNumber}
+              </span>
+              <span className="text-[9.5px] sm:text-[10px] text-[#73787a] shrink-0 font-medium">
+                {stage3.statusLabel}
+              </span>
+            </div>
+            <div className="text-[10.5px] sm:text-[11px] text-[#424849] truncate">
+              {stage3.subtext}
+            </div>
+          </div>
+        </div>
+
+        {/* Stage 04: Karya */}
+        <div className="flex items-center gap-1.5 sm:gap-2 p-1.5 sm:p-2 rounded-lg bg-[#f6f3ec] border border-[#f0eee6] opacity-75 hover:opacity-100 min-w-0 transition-all">
+          <Gem className="text-[#73787a] h-3.5 w-3.5 sm:h-4 sm:w-4 shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center justify-between gap-1">
+              <span className="text-[9.5px] sm:text-[10px] uppercase font-semibold text-[#73787a] truncate">
+                {stage4.stepNumber}
+              </span>
+              <span className="text-[9.5px] sm:text-[10px] text-[#73787a] shrink-0 font-medium font-mono">
+                {stage4.statusLabel}
+              </span>
+            </div>
+            <div className="text-[10.5px] sm:text-[11px] text-[#424849] truncate">
+              {stage4.subtext}
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

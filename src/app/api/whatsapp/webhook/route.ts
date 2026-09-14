@@ -23,19 +23,90 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { handleInboundAuthChallenge } from '@/lib/auth/wa-challenge'
-import OpenAI from 'openai'
-import { generateEmbedding, isAzureEmbeddingConfigured } from '@/lib/ai';
+import { OpenAI, AzureOpenAI } from 'openai'
+
+const _embeddingClients: Record<string, AzureOpenAI> = {}
+
+function cleanEnv(val: string | undefined): string {
+  if (!val) return ''
+  return val.trim().replace(/^["']|["']$/g, '').trim()
+}
+
+function getEmbeddingClient(customApiVersion?: string): AzureOpenAI | null {
+  const apiKey = cleanEnv(process.env.AZURE_OPENAI_API_KEY)
+  const rawEndpoint = cleanEnv(process.env.AZURE_OPENAI_ENDPOINT)
+  const deployment = cleanEnv(process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME)
+  const apiVersion = customApiVersion || cleanEnv(process.env.AZURE_OPENAI_API_VERSION) || '2024-02-01'
+
+  if (!apiKey || !rawEndpoint || !deployment) {
+    return null
+  }
+
+  const endpoint = rawEndpoint.replace(/\/+$/, '')
+  const cacheKey = `${apiKey}:${endpoint}:${apiVersion}:${deployment}`
+  if (_embeddingClients[cacheKey]) {
+    return _embeddingClients[cacheKey]
+  }
+
+  const client = new AzureOpenAI({
+    apiKey,
+    endpoint,
+    baseURL: null,
+    apiVersion,
+    deployment,
+  })
+
+  _embeddingClients[cacheKey] = client
+  return client
+}
 
 async function createEmbedding(text: string): Promise<number[] | null> {
+  const deployment = cleanEnv(process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME)
+  if (!deployment) {
+    console.warn('[RAG Engine] Azure embedding config missing; skipping embedding')
+    return null
+  }
+
+  const preferredVersion = cleanEnv(process.env.AZURE_OPENAI_API_VERSION) || '2024-02-01'
+  const fallbackVersion = preferredVersion === '2024-02-01' ? '2024-12-01-preview' : '2024-02-01'
+
+  const client = getEmbeddingClient(preferredVersion)
+  if (!client) {
+    console.warn('[RAG Engine] Azure embedding config missing; skipping embedding')
+    return null
+  }
+
   try {
-    if (!isAzureEmbeddingConfigured()) {
-      console.warn('[RAG Engine] Azure embedding config missing; skipping embedding');
-      return null;
+    const res = await client.embeddings.create({
+      model: deployment,
+      input: text,
+    })
+    return res.data[0].embedding
+  } catch (error: unknown) {
+    const errObj = error as { status?: number; code?: string; message?: string }
+    const isNotFound =
+      errObj?.status === 404 ||
+      errObj?.code === 'DeploymentNotFound' ||
+      (typeof errObj?.message === 'string' && errObj.message.includes('404'))
+
+    if (isNotFound) {
+      console.warn(`[RAG Engine] DeploymentNotFound pada apiVersion ${preferredVersion}. Mencoba fallback ke ${fallbackVersion}...`)
+      const fallbackClient = getEmbeddingClient(fallbackVersion)
+      if (fallbackClient) {
+        try {
+          const fallbackRes = await fallbackClient.embeddings.create({
+            model: deployment,
+            input: text,
+          })
+          return fallbackRes.data[0].embedding
+        } catch (fallbackError) {
+          console.error(`[RAG Engine] Gagal membuat embedding setelah fallback ke ${fallbackVersion}:`, fallbackError)
+        }
+      }
+    } else {
+      console.error('[RAG Engine] Gagal membuat embedding dari Azure:', error)
     }
-    return await generateEmbedding(text);
-  } catch (error) {
-    console.error('[RAG Engine] Gagal membuat embedding dari Azure:', error);
-    return null;
+    return null
   }
 }
 
@@ -781,11 +852,11 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
           contact,
           // Tenancy — drives every contact / conversation lookup
           // and the engines' active-row dispatch.
-          config.account_id,
+          accountId,
           // Audit / sender-of-record — used as the user_id on row
           // inserts that need it for NOT NULL FK compliance. Always
           // the admin who saved the WhatsApp config.
-          config.user_id,
+          userId,
           decryptedAccessToken,
           phoneNumberId
         )
@@ -1027,7 +1098,7 @@ async function processMessage(
     senderPhone,
     contactName
   )
-  if (!contactOutcome) return
+  if (!contactOutcome || !contactOutcome.contact) return
   const contactRecord = contactOutcome.contact
 
   const conversation = await findOrCreateConversation(
@@ -2466,6 +2537,7 @@ async function findOrCreateContact(
     return null
   }
 
+  if (!newContact) return null
   return { contact: newContact, wasCreated: true }
 }
 

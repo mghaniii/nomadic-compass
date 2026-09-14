@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
+import { cn } from "@/lib/utils";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
@@ -13,6 +14,7 @@ import { Header } from "@/components/layout/header";
 function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const { user, loading } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
 
   // Sidebar drawer state — only used on mobile. On lg+ the sidebar is
   // always visible and this stays at `false` (ignored by the component).
@@ -25,6 +27,12 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     }
   }, [user, loading, router]);
 
+  useEffect(() => {
+    const handleOpen = () => setSidebarOpen(true);
+    window.addEventListener("open-sidebar", handleOpen);
+    return () => window.removeEventListener("open-sidebar", handleOpen);
+  }, []);
+
   if (loading) {
     return (
       <div className="flex h-screen items-center justify-center bg-background">
@@ -36,15 +44,31 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  if (!user) return null;
+  const isCompactNav = pathname === "/dashboard" || pathname === "/learning-paths";
+  const hideGlobalHeader = pathname === "/dashboard" || pathname === "/learning-paths";
 
   return (
-    <div className="flex h-screen overflow-hidden bg-background">
-      <Sidebar open={sidebarOpen} onClose={closeSidebar} />
+    <div
+      className="flex h-screen overflow-hidden bg-[#fcf9f2] text-[#1c1c17]"
+    >
+      <Sidebar
+        open={sidebarOpen}
+        onClose={closeSidebar}
+        compact={isCompactNav}
+      />
       <div className="flex flex-1 flex-col overflow-hidden">
-        <Header onOpenSidebar={() => setSidebarOpen(true)} />
-        {/* Thinner horizontal padding on mobile so cards have room to breathe. */}
-        <main className="flex-1 overflow-y-auto p-4 sm:p-6">{children}</main>
+        {/* On /dashboard and /learning-paths, custom page layout handles header cleanly */}
+        {!hideGlobalHeader && <Header onOpenSidebar={() => setSidebarOpen(true)} />}
+        <main
+          className={cn(
+            "flex-1 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden bg-[#fcf9f2]",
+            isCompactNav
+              ? "p-4 sm:p-5 lg:px-6 xl:px-8"
+              : "p-4 sm:p-6",
+          )}
+        >
+          {children}
+        </main>
       </div>
     </div>
   );

@@ -143,6 +143,62 @@ describe("Azure OpenAI Embedding Client (Dedicated 1536D - PRD §3.1.1)", () => 
       // Must throw AzureEmbeddingError directly, NOT silently fall back to Gemini/Groq
       await expect(generateEmbedding("Materi Uji")).rejects.toThrow("Azure OpenAI Embedding gagal");
     });
+
+    it("omits dimensions parameter when model deployment is text-embedding-ada-002", async () => {
+      process.env.AZURE_OPENAI_API_KEY = "dummy-key";
+      process.env.AZURE_OPENAI_ENDPOINT = "https://dummy.openai.azure.com/";
+      process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME = "text-embedding-ada-002";
+
+      const mockVector = makeDummyVector(1536);
+      const mockCreate = vi.fn().mockResolvedValue({
+        data: [{ index: 0, embedding: mockVector }],
+      });
+
+      const { getAzureEmbeddingClient } = await import("./azure-embedding");
+      const client = getAzureEmbeddingClient();
+      client.embeddings.create = mockCreate as unknown as typeof client.embeddings.create;
+
+      const result = await generateEmbedding("Materi Uji Ada");
+      expect(result).toHaveLength(1536);
+      expect(mockCreate).toHaveBeenCalledWith(
+        {
+          model: "text-embedding-ada-002",
+          input: "Materi Uji Ada",
+        },
+        expect.any(Object)
+      );
+    });
+
+    it("automatically retries without dimensions if Azure API rejects the dimensions parameter", async () => {
+      process.env.AZURE_OPENAI_API_KEY = "dummy-key";
+      process.env.AZURE_OPENAI_ENDPOINT = "https://dummy.openai.azure.com/";
+      process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME = "custom-embedding";
+
+      const mockVector = makeDummyVector(1536);
+      // First attempt fails with dimensions error, second attempt succeeds
+      const mockCreate = vi
+        .fn()
+        .mockRejectedValueOnce(new Error("400 Unrecognized request argument supplied: dimensions"))
+        .mockResolvedValueOnce({
+          data: [{ index: 0, embedding: mockVector }],
+        });
+
+      const { getAzureEmbeddingClient } = await import("./azure-embedding");
+      const client = getAzureEmbeddingClient();
+      client.embeddings.create = mockCreate as unknown as typeof client.embeddings.create;
+
+      const result = await generateEmbedding("Uji Auto Retry");
+      expect(result).toHaveLength(1536);
+      expect(mockCreate).toHaveBeenCalledTimes(2);
+      expect(mockCreate).toHaveBeenNthCalledWith(
+        2,
+        {
+          model: "custom-embedding",
+          input: "Uji Auto Retry",
+        },
+        expect.any(Object)
+      );
+    });
   });
 
   describe("generateBatchEmbeddings", () => {

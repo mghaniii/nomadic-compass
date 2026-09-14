@@ -1,0 +1,204 @@
+import { describe, it, expect, vi } from 'vitest';
+import {
+  getDefaultHorizonDashboardData,
+  getHorizonDashboardData,
+  getOrCreateLearnerId,
+} from './service';
+
+describe('Nomadic Compass Heutagogy Service', () => {
+  it('returns valid default dashboard data with full Bento entities', () => {
+    const data = getDefaultHorizonDashboardData('Budi');
+    expect(data.learner.displayName).toBe('Budi');
+    expect(data.manifestation.cycleNumber).toBe(14);
+    expect(data.manifestation.stages).toHaveLength(4);
+    expect(data.compass.totalReflectionsCount).toBeGreaterThanOrEqual(1);
+    expect(data.memoryVault.preservedItems.length).toBeGreaterThan(0);
+    expect(data.memoryVault.fadingItems.length).toBeGreaterThan(0);
+    expect(data.circadian.screenTimeFormatted).toBe('2j 15m');
+  });
+
+  it('falls back to default data gracefully when Supabase client throws or fails', async () => {
+    const mockSupabase = {
+      from: vi.fn().mockImplementation(() => {
+        throw new Error('Database connection timeout');
+      }),
+    } as any;
+
+    const data = await getHorizonDashboardData('user-123', 'test@example.com', mockSupabase);
+    expect(data).toBeDefined();
+    expect(data.learner.displayName).toBe('test');
+    expect(data.manifestation.cycleNumber).toBe(14);
+  });
+
+  it('resolves existing learner_id if already linked in learner_auth_links', async () => {
+    const mockSupabase = {
+      from: vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            is: vi.fn().mockReturnValue({
+              order: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { learner_id: 'existing-learner-uuid' },
+                    error: null,
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as any;
+
+    const learnerId = await getOrCreateLearnerId('auth-uuid-1', 'alex@example.com', mockSupabase);
+    expect(learnerId).toBe('existing-learner-uuid');
+  });
+
+  it('handles non-UUID itemId in submitRecallEvaluation by resolving to a valid UUID', async () => {
+    const { submitRecallEvaluation } = await import('./service');
+    const mockSupabase = {
+      from: vi.fn().mockImplementation((table: string) => {
+        if (table === 'learner_auth_links') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                is: vi.fn().mockReturnValue({
+                  order: vi.fn().mockReturnValue({
+                    limit: vi.fn().mockReturnValue({
+                      maybeSingle: vi.fn().mockResolvedValue({
+                        data: { learner_id: '00000000-0000-0000-0000-000000000001' },
+                        error: null,
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'recall_items') {
+          return {
+            select: vi.fn().mockReturnValue({
+              eq: vi.fn().mockReturnValue({
+                limit: vi.fn().mockReturnValue({
+                  maybeSingle: vi.fn().mockResolvedValue({
+                    data: { id: '11111111-1111-1111-1111-111111111111' },
+                  }),
+                }),
+              }),
+            }),
+            update: vi.fn().mockReturnValue({
+              eq: vi.fn().mockResolvedValue({ data: null, error: null }),
+            }),
+          };
+        }
+        if (table === 'recall_events') {
+          return {
+            insert: vi.fn().mockImplementation((eventData: any) => ({
+              select: vi.fn().mockReturnValue({
+                single: vi.fn().mockResolvedValue({
+                  data: {
+                    id: '22222222-2222-2222-2222-222222222222',
+                    recall_item_id: eventData.recall_item_id,
+                    score: eventData.score,
+                  },
+                  error: null,
+                }),
+              }),
+            })),
+          };
+        }
+        return {};
+      }),
+    } as any;
+
+    const result = await submitRecallEvaluation(
+      'auth-uuid-1',
+      {
+        itemId: 'rec-3', // Non-UUID mock ID
+        userAnswer: 'Memori disimpan di sinapsis',
+        score: 0.95,
+      },
+      mockSupabase
+    );
+
+    expect(result).toBeDefined();
+    expect(result.recall_item_id).toBe('11111111-1111-1111-1111-111111111111');
+    expect(result.score).toBe(0.95);
+  });
+
+  describe('Learning Paths (Peta Langkah Belajar) Service', () => {
+    it('returns valid default learning paths data conforming to Sprint #04 design', async () => {
+      const { getDefaultLearningPathsData } = await import('./service');
+      const data = getDefaultLearningPathsData('Alif');
+      expect(data.learnerName).toBe('Alif');
+      expect(data.activeTargetCount).toBe(2);
+      expect(data.streakDays).toBe(14);
+      expect(data.sprint.sprintNumber).toBe(4);
+      expect(data.sprint.modules).toHaveLength(3);
+      expect(data.sprint.modules[0].status).toBe('completed');
+      expect(data.sprint.modules[1].status).toBe('active');
+      expect(data.sprint.modules[2].status).toBe('locked');
+      expect(data.backlog).toHaveLength(3);
+      expect(data.mindfulQuote.text).toContain('Ilmu iku kelakone kanthi laku');
+    });
+
+    it('creates a new learning target successfully in Supabase topics table', async () => {
+      const { createLearningTarget } = await import('./service');
+      const mockSupabase = {
+        from: vi.fn().mockImplementation((table: string) => {
+          if (table === 'learner_auth_links') {
+            return {
+              select: vi.fn().mockReturnValue({
+                eq: vi.fn().mockReturnValue({
+                  is: vi.fn().mockReturnValue({
+                    order: vi.fn().mockReturnValue({
+                      limit: vi.fn().mockReturnValue({
+                        maybeSingle: vi.fn().mockResolvedValue({
+                          data: { learner_id: 'learner-uuid-1' },
+                          error: null,
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            };
+          }
+          if (table === 'topics') {
+            return {
+              insert: vi.fn().mockReturnValue({
+                select: vi.fn().mockReturnValue({
+                  single: vi.fn().mockResolvedValue({
+                    data: {
+                      id: 'new-topic-uuid',
+                      learner_id: 'learner-uuid-1',
+                      title: 'Mastering Rust Async Tokio',
+                      status: 'active',
+                    },
+                    error: null,
+                  }),
+                }),
+              }),
+            };
+          }
+          return {};
+        }),
+      } as any;
+
+      const result = await createLearningTarget(
+        'auth-user-1',
+        {
+          title: 'Mastering Rust Async Tokio',
+          description: 'Deep dive into asynchronous I/O in Rust',
+        },
+        mockSupabase
+      );
+
+      expect(result).toBeDefined();
+      expect(result.id).toBe('new-topic-uuid');
+      expect(result.title).toBe('Mastering Rust Async Tokio');
+    });
+  });
+});
+

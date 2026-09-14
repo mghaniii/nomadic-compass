@@ -59,27 +59,57 @@ export interface AzureEmbeddingConfig {
 let _cachedClient: AzureOpenAI | null = null;
 let _cachedKey: string | null = null;
 
+function cleanEnvVar(val: string | undefined): string {
+  if (!val) return "";
+  return val.trim().replace(/^["']|["']$/g, "").trim();
+}
+
+function resolveDeploymentName(): string {
+  const candidate =
+    process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME ||
+    process.env.AZURE_OPENAI_DEPLOYMENT_NAME ||
+    process.env.AZURE_OPENAI_EMBEDDING_MODEL ||
+    process.env.AZURE_OPENAI_DEPLOYMENT ||
+    process.env.AZURE_EMBEDDING_DEPLOYMENT_NAME;
+  return cleanEnvVar(candidate) || DEFAULT_AZURE_EMBEDDING_MODEL;
+}
+
+function resolveEndpoint(): string {
+  const candidate =
+    process.env.AZURE_OPENAI_ENDPOINT ||
+    process.env.AZURE_ENDPOINT ||
+    process.env.AZURE_OPENAI_BASE_URL;
+  return cleanEnvVar(candidate);
+}
+
+function resolveApiKey(): string {
+  const candidate =
+    process.env.AZURE_OPENAI_API_KEY ||
+    process.env.AZURE_API_KEY;
+  return cleanEnvVar(candidate);
+}
+
 export function isAzureEmbeddingConfigured(): boolean {
   return Boolean(
-    process.env.AZURE_OPENAI_API_KEY &&
-    process.env.AZURE_OPENAI_ENDPOINT
+    resolveApiKey() &&
+    resolveEndpoint()
   );
 }
 
 export function getAzureEmbeddingConfig(): AzureEmbeddingConfig {
   return {
-    endpoint: process.env.AZURE_OPENAI_ENDPOINT,
-    deployment: process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || DEFAULT_AZURE_EMBEDDING_MODEL,
-    apiVersion: process.env.AZURE_OPENAI_API_VERSION || DEFAULT_AZURE_API_VERSION,
+    endpoint: resolveEndpoint(),
+    deployment: resolveDeploymentName(),
+    apiVersion: cleanEnvVar(process.env.AZURE_OPENAI_API_VERSION) || DEFAULT_AZURE_API_VERSION,
     dimensions: AZURE_EMBEDDING_DIMENSIONS,
   };
 }
 
 export function getAzureEmbeddingClient(): AzureOpenAI {
-  const apiKey = process.env.AZURE_OPENAI_API_KEY;
-  const endpoint = process.env.AZURE_OPENAI_ENDPOINT;
-  const apiVersion = process.env.AZURE_OPENAI_API_VERSION || DEFAULT_AZURE_API_VERSION;
-  const deployment = process.env.AZURE_OPENAI_EMBEDDING_DEPLOYMENT_NAME || DEFAULT_AZURE_EMBEDDING_MODEL;
+  const apiKey = resolveApiKey();
+  const endpoint = resolveEndpoint();
+  const apiVersion = cleanEnvVar(process.env.AZURE_OPENAI_API_VERSION) || DEFAULT_AZURE_API_VERSION;
+  const deployment = resolveDeploymentName();
 
   if (!apiKey || !endpoint) {
     throw new AzureEmbeddingError(
@@ -95,16 +125,34 @@ export function getAzureEmbeddingClient(): AzureOpenAI {
     return _cachedClient;
   }
 
+  const cleanEndpoint = endpoint.trim().replace(/\/+$/, "");
+  const azureBaseURL = cleanEndpoint.endsWith("/openai") ? cleanEndpoint : `${cleanEndpoint}/openai`;
+
   _cachedClient = new AzureOpenAI({
     apiKey,
-    endpoint,
-    baseURL: null,
+    baseURL: azureBaseURL,
     apiVersion,
     deployment,
   });
   _cachedKey = cacheSignature;
 
   return _cachedClient;
+}
+
+/**
+ * Builds request payload for Azure OpenAI embeddings.
+ * Avoids sending 'dimensions' parameter to ada-002 models which do not support it.
+ */
+function buildEmbeddingPayload(
+  model: string,
+  input: string | string[],
+  includeDimensions: boolean
+): { model: string; input: string | string[]; dimensions?: number } {
+  const isAda = model.toLowerCase().includes("ada");
+  if (includeDimensions && !isAda) {
+    return { model, input, dimensions: AZURE_EMBEDDING_DIMENSIONS };
+  }
+  return { model, input };
 }
 
 /**
@@ -143,16 +191,23 @@ export async function generateEmbedding(
   const config = getAzureEmbeddingConfig();
 
   try {
-    const response = await client.embeddings.create(
-      {
-        model: config.deployment,
-        input: sanitized,
-        dimensions: AZURE_EMBEDDING_DIMENSIONS,
-      },
-      {
-        timeout: options.timeoutMs ?? 25_000,
+    let response;
+    try {
+      response = await client.embeddings.create(
+        buildEmbeddingPayload(config.deployment, sanitized, true),
+        { timeout: options.timeoutMs ?? 25_000 }
+      );
+    } catch (createErr: unknown) {
+      const errMsg = createErr instanceof Error ? createErr.message : String(createErr);
+      if (errMsg.toLowerCase().includes("dimensions") || errMsg.toLowerCase().includes("unrecognized")) {
+        response = await client.embeddings.create(
+          buildEmbeddingPayload(config.deployment, sanitized, false),
+          { timeout: options.timeoutMs ?? 25_000 }
+        );
+      } else {
+        throw createErr;
       }
-    );
+    }
 
     const embedding = response.data?.[0]?.embedding;
     if (!embedding) {
@@ -168,7 +223,7 @@ export async function generateEmbedding(
     const msg = err instanceof Error ? err.message : String(err);
     // Strict rule: DO NOT failover to other providers. Fail safely.
     throw new AzureEmbeddingError(
-      `Azure OpenAI Embedding gagal: ${msg}`,
+      `Azure OpenAI Embedding gagal [Deployment: "${config.deployment}", Endpoint: "${config.endpoint}"]: ${msg}`,
       "AZURE_EMBEDDING_FAILED",
       502
     );
@@ -197,16 +252,23 @@ export async function generateBatchEmbeddings(
     const chunk = sanitizedTexts.slice(i, i + batchSize);
 
     try {
-      const response = await client.embeddings.create(
-        {
-          model: config.deployment,
-          input: chunk,
-          dimensions: AZURE_EMBEDDING_DIMENSIONS,
-        },
-        {
-          timeout: options.timeoutMs ?? 30_000,
+      let response;
+      try {
+        response = await client.embeddings.create(
+          buildEmbeddingPayload(config.deployment, chunk, true),
+          { timeout: options.timeoutMs ?? 30_000 }
+        );
+      } catch (createErr: unknown) {
+        const errMsg = createErr instanceof Error ? createErr.message : String(createErr);
+        if (errMsg.toLowerCase().includes("dimensions") || errMsg.toLowerCase().includes("unrecognized")) {
+          response = await client.embeddings.create(
+            buildEmbeddingPayload(config.deployment, chunk, false),
+            { timeout: options.timeoutMs ?? 30_000 }
+          );
+        } else {
+          throw createErr;
         }
-      );
+      }
 
       // Sort by index to maintain deterministic order
       const sortedData = [...response.data].sort((a, b) => a.index - b.index);

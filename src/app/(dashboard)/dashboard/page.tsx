@@ -1,225 +1,192 @@
-"use client"
+"use client";
 
-import { useCallback, useEffect, useState } from 'react'
-import { createClient } from '@/lib/supabase/client'
-import { useAuth } from '@/hooks/use-auth'
-import { formatCurrency } from '@/lib/currency'
-import {
-  MessageSquare,
-  UserPlus,
-  DollarSign,
-  Send,
-} from 'lucide-react'
+import { useState } from "react";
+import { useAuth } from "@/hooks/use-auth";
+import { useHorizonData } from "@/hooks/use-horizon-data";
 
-import {
-  loadActivity,
-  loadConversationsSeries,
-  loadMetrics,
-  loadPipelineDonut,
-  loadResponseTime,
-} from '@/lib/dashboard/queries'
-import type {
-  ActivityItem,
-  ConversationsSeriesPoint,
-  MetricsBundle,
-  PipelineDonutData,
-  ResponseTimeSummary,
-} from '@/lib/dashboard/types'
-
-import { MetricCard } from '@/components/dashboard/metric-card'
-import { SkeletonCard } from '@/components/dashboard/skeleton'
-import { QuickActions } from '@/components/dashboard/quick-actions'
-import { ConversationsChart } from '@/components/dashboard/conversations-chart'
-import { PipelineDonut } from '@/components/dashboard/pipeline-donut'
-import { ResponseTimeChart } from '@/components/dashboard/response-time-chart'
-import { ActivityFeed } from '@/components/dashboard/activity-feed'
-
-type RangeDays = 7 | 30 | 90
+import { HorizonHeader } from "@/components/horizon/horizon-header";
+import { TopManifestationStepper } from "@/components/horizon/top-manifestation-stepper";
+import { InnerHorizonQuoteCard } from "@/components/horizon/inner-horizon-quote-card";
+import { DistractionAntidoteCard } from "@/components/horizon/distraction-antidote-card";
+import { LearningPracticePipelineCard } from "@/components/horizon/learning-practice-pipeline-card";
+import { CircadianRhythmCard } from "@/components/horizon/circadian-rhythm-card";
+import { MemoryVaultCard } from "@/components/horizon/memory-vault-card";
+import { NeuroscienceExplorationCard } from "@/components/horizon/neuroscience-exploration-card";
+import { ZenFocusQuizModal } from "@/components/horizon/zen-focus-quiz-modal";
+import { NglakoniProofModal } from "@/components/horizon/nglakoni-proof-modal";
+import { ReflectCompassModal } from "@/components/horizon/reflect-compass-modal";
 
 export default function DashboardPage() {
-  const { defaultCurrency } = useAuth()
-  const [metrics, setMetrics] = useState<MetricsBundle | null>(null)
-  const [metricsLoading, setMetricsLoading] = useState(true)
+  const { user } = useAuth();
+  const fallbackUserName =
+    user?.user_metadata?.full_name ||
+    (user?.email ? user.email.split("@")[0] : "Alex");
 
-  const [range, setRange] = useState<RangeDays>(30)
-  // Keep a cache per range so switching tabs doesn't re-fetch what we
-  // already have. Ranges the user hasn't opened yet stay null and
-  // trigger a fetch on first view.
-  const [series, setSeries] = useState<Record<RangeDays, ConversationsSeriesPoint[] | null>>({
-    7: null,
-    30: null,
-    90: null,
-  })
-  const [seriesLoading, setSeriesLoading] = useState(true)
+  const {
+    data,
+    submitReflection,
+    submitRecallAnswer,
+    submitProof,
+  } = useHorizonData(fallbackUserName);
 
-  const [pipeline, setPipeline] = useState<PipelineDonutData | null>(null)
-  const [pipelineLoading, setPipelineLoading] = useState(true)
+  // State Modals
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [activeQuizItem, setActiveQuizItem] = useState<{ id: string; title: string }>({
+    id: "rec-3",
+    title: "Prisma Schema & Vector RAG",
+  });
+  const [isProofModalOpen, setIsProofModalOpen] = useState(false);
+  const [isReflectModalOpen, setIsReflectModalOpen] = useState(false);
 
-  const [responseTime, setResponseTime] = useState<ResponseTimeSummary | null>(null)
-  const [responseTimeLoading, setResponseTimeLoading] = useState(true)
+  const handleOpenRecallQuiz = (customItem?: { id: string; title: string }) => {
+    if (customItem) {
+      setActiveQuizItem(customItem);
+    } else if (data.memoryVault.fadingItems && data.memoryVault.fadingItems.length > 0) {
+      const topFading = data.memoryVault.fadingItems[0];
+      setActiveQuizItem({
+        id: topFading.id,
+        title: topFading.conceptTitle,
+      });
+    } else if (data.memoryVault.preservedItems && data.memoryVault.preservedItems.length > 0) {
+      const topPreserved = data.memoryVault.preservedItems[0];
+      setActiveQuizItem({
+        id: topPreserved.id,
+        title: topPreserved.conceptTitle,
+      });
+    } else {
+      setActiveQuizItem({
+        id: "rec-3",
+        title: "Prisma Schema & Vector RAG",
+      });
+    }
+    setIsQuizOpen(true);
+  };
 
-  const [activity, setActivity] = useState<ActivityItem[] | null>(null)
-  const [activityLoading, setActivityLoading] = useState(true)
+  const handleAskSocraticWA = () => {
+    const waUrl = `https://wa.me/?text=${encodeURIComponent(
+      "Halo Socrates, saya siap berdiskusi mengenai implementasi Webhook Meta WhatsApp dan arsitektur VPS 4GB."
+    )}`;
+    window.open(waUrl, "_blank");
+  };
 
-  const loadAll = useCallback(() => {
-    const db = createClient()
+  const handlePrintLearningCard = () => {
+    window.print();
+  };
 
-    // Kick everything off in parallel. Each block has its own
-    // setState + finally so a slow query doesn't hold up faster
-    // sections — each widget shows its own skeleton independently.
-    void loadMetrics(db)
-      .then((m) => setMetrics(m))
-      .catch((err) => console.error('[dashboard] metrics failed:', err))
-      .finally(() => setMetricsLoading(false))
-
-    void loadConversationsSeries(db, 30)
-      .then((s) => setSeries((prev) => ({ ...prev, 30: s })))
-      .catch((err) => console.error('[dashboard] series failed:', err))
-      .finally(() => setSeriesLoading(false))
-
-    void loadPipelineDonut(db)
-      .then((p) => setPipeline(p))
-      .catch((err) => console.error('[dashboard] pipeline failed:', err))
-      .finally(() => setPipelineLoading(false))
-
-    void loadResponseTime(db)
-      .then((r) => setResponseTime(r))
-      .catch((err) => console.error('[dashboard] response time failed:', err))
-      .finally(() => setResponseTimeLoading(false))
-
-    // Fetch up to 50 so the biggest page-size option in the feed
-    // (50 rows) is already in memory — switching sizes then becomes
-    // a pure client-side slice with no extra round trip.
-    void loadActivity(db, 50)
-      .then((a) => setActivity(a))
-      .catch((err) => console.error('[dashboard] activity failed:', err))
-      .finally(() => setActivityLoading(false))
-  }, [])
-
-  useEffect(() => {
-    loadAll()
-  }, [loadAll])
-
-  // Range switch handler — kept in an event callback (not an effect)
-  // so the setState calls stay out of the react-hooks/set-state-in-effect
-  // rule's way. The cached bucket check means switching back to a
-  // previously-viewed range is instant and doesn't re-fetch.
-  const handleRangeChange = useCallback(
-    (r: RangeDays) => {
-      setRange(r)
-      if (series[r] !== null) return
-      setSeriesLoading(true)
-      const db = createClient()
-      loadConversationsSeries(db, r)
-        .then((s) => setSeries((prev) => ({ ...prev, [r]: s })))
-        .catch((err) => console.error('[dashboard] series failed:', err))
-        .finally(() => setSeriesLoading(false))
-    },
-    [series],
-  )
+  const handleAudioAnswer = () => {
+    alert(
+      "Fitur Jawab Suara (Groq Whisper): Rekaman mikrofon siap ditranskripsi secara instan untuk verifikasi nalar Socratic."
+    );
+  };
 
   return (
-    <div className="space-y-5">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">Dashboard</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Live analytics across conversations, contacts, deals, broadcasts, and automations.
-        </p>
-      </div>
+    <div className="max-w-[1600px] mx-auto min-h-full space-y-4 pb-12">
+      {/* 1. Top Header Bar: Status, Streak, Search, User Avatar */}
+      <HorizonHeader
+        userName={data.learner.displayName}
+        whatsappNumber={data.learner.whatsappNumber}
+        streakDays={data.learner.streakDays}
+        onSearchClick={() => handleOpenRecallQuiz()}
+      />
 
-      {/* Metric cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {metricsLoading || !metrics ? (
-          Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
-        ) : (
-          <>
-            <MetricCard
-              title="Active Conversations"
-              value={metrics.activeConversations.current.toLocaleString()}
-              icon={MessageSquare}
-              delta={{
-                sign: metrics.activeConversations.previous,
-                label: deltaLabel(metrics.activeConversations.previous, 'new today vs yesterday'),
-              }}
-            />
-            <MetricCard
-              title="New Contacts Today"
-              value={metrics.newContactsToday.current.toLocaleString()}
-              icon={UserPlus}
-              delta={{
-                sign:
-                  metrics.newContactsToday.current - metrics.newContactsToday.previous,
-                label: deltaLabel(
-                  metrics.newContactsToday.current - metrics.newContactsToday.previous,
-                  'vs yesterday',
-                ),
-              }}
-            />
-            <MetricCard
-              title="Open Deals Value"
-              value={formatCurrency(metrics.openDealsValue, defaultCurrency)}
-              icon={DollarSign}
-              subtitle={`${metrics.openDealsCount} open deal${metrics.openDealsCount === 1 ? '' : 's'}`}
-            />
-            <MetricCard
-              title="Messages Sent Today"
-              value={metrics.messagesSentToday.current.toLocaleString()}
-              icon={Send}
-              delta={{
-                sign:
-                  metrics.messagesSentToday.current - metrics.messagesSentToday.previous,
-                label: deltaLabel(
-                  metrics.messagesSentToday.current - metrics.messagesSentToday.previous,
-                  'vs yesterday',
-                ),
-              }}
-            />
-          </>
-        )}
-      </div>
+      {/* 2. Top Banner: Alur Manifestasi Belajar Stepper */}
+      <TopManifestationStepper
+        cycleNumber={data.manifestation.cycleNumber}
+        manifestation={data.manifestation}
+      />
 
-      {/* Quick actions */}
-      <QuickActions />
-
-      {/* Charts row */}
-      {/* items-stretch (the grid default) stretches the two columns to
-          match the tallest sibling; adding h-full on each wrapper and
-          on the inner panels makes both cards actually fill that
-          stretched height so their rounded borders line up. Without
-          this, the pipeline card rendered at its natural (shorter)
-          height while the line chart drove the row height. */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div className="h-full lg:col-span-3">
-          <ConversationsChart
-            series={series}
-            loading={seriesLoading}
-            range={range}
-            onRangeChange={handleRangeChange}
+      {/* 3. The Horizon Asymmetric 3-Column Bento Grid (Strictly matching screen.png & code.html) */}
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-stretch">
+        {/* Kolom 1 (Kiri - lg:col-span-4): Cakrawala Batin & Penawar Distraksi */}
+        <div className="lg:col-span-4 flex flex-col gap-4 justify-between">
+          <InnerHorizonQuoteCard
+            quote={data.compass.quote}
+            attribution={data.compass.attribution}
+            timeWib={data.compass.timeWib}
+            cognitivePhase={data.compass.cognitivePhase}
+            onWriteCompass={() => setIsReflectModalOpen(true)}
+          />
+          <DistractionAntidoteCard
+            title={data.compass.principleTitle}
+            quote={data.compass.quote}
+            principleTitle={data.compass.principleTitle}
+            principleContent={data.compass.principleContent}
+            reflectionsCount={data.compass.totalReflectionsCount}
+            onReflect={() => setIsReflectModalOpen(true)}
           />
         </div>
-        <div className="h-full lg:col-span-2">
-          <PipelineDonut
-            data={pipeline}
-            loading={pipelineLoading}
-            currency={defaultCurrency}
+
+        {/* Kolom 2 (Tengah - lg:col-span-4): Alur Belajar & Praktik Nyata (Siklus Aktif 4-Modul) */}
+        <div className="lg:col-span-4 flex flex-col gap-4 justify-between">
+          <LearningPracticePipelineCard
+            onAskSocraticWA={handleAskSocraticWA}
+            onUploadProof={() => setIsProofModalOpen(true)}
+            onPrint={handlePrintLearningCard}
+            onAudioAnswer={handleAudioAnswer}
+            onStartRecall={() =>
+              handleOpenRecallQuiz({
+                id: "rec-pipeline-rag",
+                title: "Prisma Schema & Vector RAG",
+              })
+            }
+          />
+        </div>
+
+        {/* Kolom 3 (Kanan - lg:col-span-4): Ritme Sirkadian, Brankas Memori, & Eksplorasi Neurosains */}
+        <div className="lg:col-span-4 flex flex-col gap-4 justify-between">
+          <CircadianRhythmCard
+            screenTimeFormatted={data.circadian.screenTimeFormatted}
+            onTakeBreak={() =>
+              alert(
+                "Jeda fokus diaktifkan. Aturan 20-20-20: Regangkan tubuh dan tatap objek sejauh 6 meter selama 20 detik."
+              )
+            }
+          />
+          <MemoryVaultCard
+            vault={data.memoryVault}
+            onStartActiveRecall={() => handleOpenRecallQuiz()}
+          />
+          <NeuroscienceExplorationCard
+            onViewArchive={() =>
+              alert(
+                "Membuka Arsip Eksplorasi Neurosains & Jurnal Pembelajaran."
+              )
+            }
           />
         </div>
       </div>
 
-      {/* Response time */}
-      <ResponseTimeChart data={responseTime} loading={responseTimeLoading} />
+      {/* Interactive Modals */}
+      <ZenFocusQuizModal
+        isOpen={isQuizOpen}
+        onClose={() => setIsQuizOpen(false)}
+        topicTitle={activeQuizItem.title}
+        onCompleted={(score, answerText) => {
+          const finalText =
+            answerText && answerText.trim().length > 0
+              ? answerText.trim()
+              : "Refleksi nalar mandiri";
+          submitRecallAnswer(activeQuizItem.id, finalText, score);
+        }}
+      />
 
-      {/* Activity feed */}
-      <ActivityFeed items={activity} loading={activityLoading} />
+      <NglakoniProofModal
+        isOpen={isProofModalOpen}
+        onClose={() => setIsProofModalOpen(false)}
+        missionTitle="Deploy Webhook Next.js ke VPS 4GB"
+        onVerified={() => {
+          submitProof(
+            "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c",
+            "Bukti Nglakoni Proyek VPS"
+          );
+        }}
+      />
+
+      <ReflectCompassModal
+        isOpen={isReflectModalOpen}
+        onClose={() => setIsReflectModalOpen(false)}
+        onSubmitReflection={submitReflection}
+      />
     </div>
-  )
-}
-
-// ------------------------------------------------------------
-
-function deltaLabel(delta: number, suffix: string): string {
-  if (delta === 0) return `No change ${suffix}`
-  const sign = delta > 0 ? '+' : ''
-  return `${sign}${delta.toLocaleString()} ${suffix}`
+  );
 }

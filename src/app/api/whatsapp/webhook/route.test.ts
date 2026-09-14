@@ -2,22 +2,34 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const { mockInsert, mockFrom } = vi.hoisted(() => {
   const mockInsert = vi.fn().mockResolvedValue({ error: null });
-  const mockSelect = vi.fn().mockReturnValue({
-    eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-  });
+  const createFluentQuery = () => {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const q: any = {
+      select: vi.fn().mockImplementation(() => q),
+      insert: vi.fn().mockImplementation((val) => {
+        mockInsert(val);
+        return q;
+      }),
+      update: vi.fn().mockImplementation(() => q),
+      delete: vi.fn().mockImplementation(() => q),
+      eq: vi.fn().mockImplementation(() => q),
+      like: vi.fn().mockImplementation(() => q),
+      ilike: vi.fn().mockImplementation(() => q),
+      in: vi.fn().mockImplementation(() => q),
+      order: vi.fn().mockImplementation(() => q),
+      limit: vi.fn().mockImplementation(() => q),
+      single: vi.fn().mockResolvedValue({ data: null, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      then: (resolve: (val: unknown) => void) => Promise.resolve(resolve({ data: [], error: null })),
+    };
+    return q;
+  };
+
   const mockFrom = vi.fn().mockImplementation((table: string) => {
     if (table === 'webhook_events') {
       return { insert: mockInsert };
     }
-    if (table === 'whatsapp_config') {
-      return { select: mockSelect };
-    }
-    return {
-      select: vi.fn().mockReturnValue({
-        limit: vi.fn().mockResolvedValue({ data: [], error: null }),
-        eq: vi.fn().mockResolvedValue({ data: [], error: null }),
-      }),
-    };
+    return createFluentQuery();
   });
   return { mockInsert, mockFrom };
 });
@@ -203,6 +215,141 @@ describe('WhatsApp Webhook Route (/api/whatsapp/webhook)', () => {
       expect(res.status).toBe(200);
       const json = await res.json();
       expect(json.status).toBe('already_received');
+    });
+
+    it('processes status updates without error', async () => {
+      vi.mocked(verifyMetaWebhookSignature).mockReturnValue(true);
+
+      const payload = {
+        entry: [
+          {
+            changes: [
+              {
+                value: {
+                  messaging_product: 'whatsapp',
+                  metadata: {
+                    phone_number_id: '123456789',
+                    display_phone_number: '628123456789',
+                  },
+                  statuses: [
+                    {
+                      id: 'wamid.HBgLMTIzNDU2Nzg5',
+                      status: 'delivered',
+                      timestamp: '1700000000',
+                      recipient_id: '628123456789',
+                    },
+                  ],
+                },
+                field: 'messages',
+              },
+            ],
+          },
+        ],
+      };
+
+      const req = new Request('http://localhost:3000/api/whatsapp/webhook', {
+        method: 'POST',
+        headers: {
+          'x-hub-signature-256': 'sha256=valid-signature',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const res = await POST(req);
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.status).toBe('received');
+    });
+
+    it('delegates template lifecycle webhook changes to template handler', async () => {
+      vi.mocked(verifyMetaWebhookSignature).mockReturnValue(true);
+
+      const payload = {
+        entry: [
+          {
+            changes: [
+              {
+                value: {
+                  event: 'APPROVED',
+                  message_template_id: 'tmpl_123',
+                },
+                field: 'message_template_status_update',
+              },
+            ],
+          },
+        ],
+      };
+
+      const req = new Request('http://localhost:3000/api/whatsapp/webhook', {
+        method: 'POST',
+        headers: {
+          'x-hub-signature-256': 'sha256=valid-signature',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const res = await POST(req);
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.status).toBe('received');
+    });
+
+    it('handles inbound message with direct .env token safely without null dereference', async () => {
+      vi.mocked(verifyMetaWebhookSignature).mockReturnValue(true);
+      process.env.META_WA_ACCESS_TOKEN = 'mock-access-token';
+
+      const payload = {
+        entry: [
+          {
+            changes: [
+              {
+                value: {
+                  messaging_product: 'whatsapp',
+                  metadata: {
+                    phone_number_id: '987654321',
+                    display_phone_number: '628999888777',
+                  },
+                  contacts: [
+                    {
+                      profile: { name: 'Budi Test' },
+                      wa_id: '628999888777',
+                    },
+                  ],
+                  messages: [
+                    {
+                      id: 'wamid.DIRECT_ENV_TEST',
+                      from: '628999888777',
+                      timestamp: '1700000000',
+                      type: 'text',
+                      text: { body: 'Pesan uji direct .env' },
+                    },
+                  ],
+                },
+                field: 'messages',
+              },
+            ],
+          },
+        ],
+      };
+
+      const req = new Request('http://localhost:3000/api/whatsapp/webhook', {
+        method: 'POST',
+        headers: {
+          'x-hub-signature-256': 'sha256=valid-signature',
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const res = await POST(req);
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.status).toBe('received');
+
+      // Wait a tick for async worker to complete without unhandled exception
+      await new Promise((r) => setTimeout(r, 50));
     });
   });
 });
