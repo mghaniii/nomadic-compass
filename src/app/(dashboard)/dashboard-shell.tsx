@@ -44,8 +44,14 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     );
   }
 
-  const isCompactNav = pathname === "/dashboard" || pathname === "/learning-paths";
-  const hideGlobalHeader = pathname === "/dashboard" || pathname === "/learning-paths";
+  const isCompactNav =
+    pathname === "/dashboard" ||
+    pathname === "/learning-paths" ||
+    pathname === "/pipelines";
+  const hideGlobalHeader =
+    pathname === "/dashboard" ||
+    pathname === "/learning-paths" ||
+    pathname === "/pipelines";
 
   return (
     <div
@@ -57,7 +63,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
         compact={isCompactNav}
       />
       <div className="flex flex-1 flex-col overflow-hidden">
-        {/* On /dashboard and /learning-paths, custom page layout handles header cleanly */}
+        {/* On /dashboard, /learning-paths, and /pipelines, custom page layout handles header cleanly */}
         {!hideGlobalHeader && <Header onOpenSidebar={() => setSidebarOpen(true)} />}
         <main
           className={cn(

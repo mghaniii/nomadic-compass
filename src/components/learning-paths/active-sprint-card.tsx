@@ -28,21 +28,42 @@ interface ActiveSprintCardProps {
 export function ActiveSprintCard({ sprint }: ActiveSprintCardProps) {
   const { targetGoal, modules } = sprint;
 
-  // Local state for interactive checklist in Module 02
-  const [checklistCompleted, setChecklistCompleted] = useState<Record<string, boolean>>({
-    'chk-1': true,
-    'chk-2': true,
-    'chk-3': false,
+  // Local state for interactive checklist in Module 02 with persistence
+  const [checklistCompleted, setChecklistCompleted] = useState<Record<string, boolean>>(() => {
+    if (typeof window !== 'undefined') {
+      try {
+        const saved = localStorage.getItem('nomadic_sprint_checklist');
+        if (saved) return JSON.parse(saved);
+      } catch {
+        // ignore
+      }
+    }
+    return {
+      'chk-1': true,
+      'chk-2': true,
+      'chk-3': false,
+    };
   });
 
   const [mindfulNoteOpen, setMindfulNoteOpen] = useState(false);
 
   const toggleChecklist = (id: string) => {
-    setChecklistCompleted((prev) => ({
-      ...prev,
-      [id]: !prev[id],
-    }));
+    setChecklistCompleted((prev) => {
+      const updated = { ...prev, [id]: !prev[id] };
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem('nomadic_sprint_checklist', JSON.stringify(updated));
+        } catch {
+          // ignore
+        }
+      }
+      return updated;
+    });
   };
+
+  const completedCount = Object.values(checklistCompleted).filter(Boolean).length;
+  const totalCount = Object.keys(checklistCompleted).length;
+  const calculatedPercent = Math.round((completedCount / totalCount) * 100);
 
   return (
     <section className="flex flex-col gap-4">
@@ -280,18 +301,20 @@ export function ActiveSprintCard({ sprint }: ActiveSprintCardProps) {
                     strokeWidth="3.5"
                   />
                   <path
-                    className="text-[#496457]"
+                    className="text-[#496457] transition-all duration-500"
                     d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831"
                     fill="none"
                     stroke="currentColor"
-                    strokeDasharray="60, 100"
+                    strokeDasharray={`${calculatedPercent}, 100`}
                     strokeLinecap="round"
                     strokeWidth="3.5"
                   />
                 </svg>
                 <div className="absolute flex flex-col items-center justify-center">
-                  <span className="text-xl font-bold text-[#16282d]">60%</span>
-                  <span className="text-[11px] text-[#73787a]">fase 2</span>
+                  <span className="text-xl font-bold text-[#16282d]">{calculatedPercent}%</span>
+                  <span className="text-[11px] text-[#73787a]">
+                    {calculatedPercent === 100 ? 'siap bukti' : 'fase 2'}
+                  </span>
                 </div>
               </div>
               <span className="text-[11px] text-[#424849] font-medium">

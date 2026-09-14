@@ -126,6 +126,12 @@ export interface SubmitProofPayload {
   notes?: string;
 }
 
+export interface CompleteProofPayload {
+  proofAttemptId?: string;
+  missionId?: string;
+  socraticAnswer: string;
+}
+
 // =============================================================================
 // Peta Langkah Belajar (Perencana Target Mandiri) Types
 // =============================================================================

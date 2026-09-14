@@ -4,6 +4,7 @@ import {
   getLearningPathsData,
   getDefaultLearningPathsData,
   createLearningTarget,
+  activateBacklogTarget,
 } from '@/lib/horizon/service';
 
 export async function GET() {
@@ -75,3 +76,32 @@ export async function POST(request: Request) {
     );
   }
 }
+
+export async function PATCH(request: Request) {
+  try {
+    const supabase = await createClient();
+    const { data } = await supabase.auth.getUser().catch(() => ({ data: { user: null } }));
+    const user = data?.user;
+    const learnerId = user?.id || 'default-learner';
+
+    const body = await request.json();
+    if (!body.targetId) {
+      return NextResponse.json(
+        { success: false, error: 'targetId is required' },
+        { status: 400 }
+      );
+    }
+
+    const activated = await activateBacklogTarget(learnerId, body.targetId, supabase);
+    return NextResponse.json({ success: true, data: activated });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Failed to activate target',
+      },
+      { status: 500 }
+    );
+  }
+}
+

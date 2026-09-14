@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useAuth } from "@/hooks/use-auth";
 import { useHorizonData } from "@/hooks/use-horizon-data";
 
@@ -24,6 +24,7 @@ export default function DashboardPage() {
 
   const {
     data,
+    refetch,
     submitReflection,
     submitRecallAnswer,
     submitProof,
@@ -37,6 +38,20 @@ export default function DashboardPage() {
   });
   const [isProofModalOpen, setIsProofModalOpen] = useState(false);
   const [isReflectModalOpen, setIsReflectModalOpen] = useState(false);
+
+  useEffect(() => {
+    const handleProofVerified = () => {
+      refetch();
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("horizon-proof-verified", handleProofVerified);
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("horizon-proof-verified", handleProofVerified);
+      }
+    };
+  }, [refetch]);
 
   const handleOpenRecallQuiz = (customItem?: { id: string; title: string }) => {
     if (customItem) {
@@ -174,11 +189,12 @@ export default function DashboardPage() {
         isOpen={isProofModalOpen}
         onClose={() => setIsProofModalOpen(false)}
         missionTitle="Deploy Webhook Next.js ke VPS 4GB"
-        onVerified={() => {
-          submitProof(
+        onVerified={async () => {
+          await submitProof(
             "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c",
             "Bukti Nglakoni Proyek VPS"
           );
+          refetch();
         }}
       />
 

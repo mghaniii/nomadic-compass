@@ -15,6 +15,7 @@ import { CurriculumBreakdownGenerator } from '@/components/learning-paths/curric
 import { ActiveSprintCard } from '@/components/learning-paths/active-sprint-card';
 import { BacklogCurriculumGrid } from '@/components/learning-paths/backlog-curriculum-grid';
 import { MindfulPrincipleBanner } from '@/components/learning-paths/mindful-principle-banner';
+import { toast } from 'sonner';
 
 export default function LearningPathsPage() {
   const { profile } = useAuth();
@@ -27,8 +28,24 @@ export default function LearningPathsPage() {
     setIsGenerating(true);
     try {
       await addLearningTarget(prompt, mode);
+      toast.success('Target kurikulum berhasil dibuat dan diantrekan!');
     } finally {
       setIsGenerating(false);
+    }
+  };
+
+  const handleStartTarget = async (targetId: string) => {
+    try {
+      const res = await fetch('/api/horizon/learning-paths', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ targetId }),
+      });
+      if (res.ok) {
+        toast.success('Target kurikulum aktif! Misi aksi telah disinkronkan ke Papan Aksi Nyata.');
+      }
+    } catch (err) {
+      console.warn('[handleStartTarget] Note:', err);
     }
   };
 
@@ -108,9 +125,7 @@ export default function LearningPathsPage() {
       {/* SECTION 3: SAVED BACKLOG CURRICULUM */}
       <BacklogCurriculumGrid
         backlog={data.backlog}
-        onStartTarget={(targetId) => {
-          console.log('[LearningPaths] Started target:', targetId);
-        }}
+        onStartTarget={handleStartTarget}
       />
 
       {/* SECTION 4: MINDFUL LEARNING CONTEXT FOOTER */}

@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+
+<html lang="id"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; } @keyframes breathe { 0%, 100% { opacity: 0.4; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.08); } } .animate-breathe { animation: breathe 3.5s ease-in-out infinite; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed": "#cbead9", "on-secondary-container": "#4f6a5d", "primary-fixed": "#d2e6ec", "surface-container-high": "#ebe8e1", "inverse-primary": "#b6cad0", "on-tertiary-fixed-variant": "#793019", "outline": "#73787a", "surface": "#fcf9f2", "on-secondary-fixed-variant": "#324c40", "tertiary-fixed": "#ffdbd0", "primary-container": "#2c3e43", "surface-bright": "#fcf9f2", "secondary-fixed-dim": "#afcdbd", "surface-container": "#f0eee6", "tertiary": "#4b1000", "secondary-container": "#cbead9", "surface-container-lowest": "#ffffff", "on-tertiary": "#ffffff", "on-tertiary-fixed": "#3a0a00", "on-primary-fixed-variant": "#384a4f", "secondary": "#496457", "on-primary": "#ffffff", "surface-tint": "#4f6167", "on-surface": "#1c1c17", "tertiary-fixed-dim": "#ffb59f", "primary": "#16282d", "surface-dim": "#dcdad3", "tertiary-container": "#69250f", "outline-variant": "#c2c7c9", "primary-fixed-dim": "#b6cad0", "on-background": "#1c1c17", "background": "#fcf9f2", "inverse-surface": "#31312c", "on-error": "#ffffff", "on-primary-container": "#95a9af", "on-surface-variant": "#424849", "error": "#ba1a1a", "surface-container-highest": "#e5e2db", "on-primary-fixed": "#0b1e23", "on-error-container": "#93000a", "error-container": "#ffdad6", "on-secondary": "#ffffff", "on-tertiary-container": "#ee8b6d", "inverse-on-surface": "#f3f1e9", "on-secondary-fixed": "#052016", "surface-container-low": "#f6f3ec", "surface-variant": "#e5e2db" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-md": "1rem", "space-3xl": "4rem", "page-margin-mobile": "1rem", "page-margin-tablet": "1.5rem", "grid-gutter-mobile": "0.75rem", "space-lg": "1.5rem", "page-margin-desktop": "3rem", "space-2xl": "3rem", "grid-gutter-tablet": "1rem", "grid-gutter-desktop": "1.5rem", "space-xs": "0.5rem", "space-xxs": "0.25rem", "space-sm": "0.75rem", "space-xl": "2rem" }, "fontFamily": { "display": [ "Plus Jakarta Sans" ], "label-sm": [ "Inter" ], "headline-lg-mobile": [ "Plus Jakarta Sans" ], "label-md": [ "Inter" ], "headline-lg": [ "Plus Jakarta Sans" ], "title-md": [ "Plus Jakarta Sans" ], "body-sm": [ "Inter" ], "headline-sm": [ "Plus Jakarta Sans" ], "headline-md": [ "Plus Jakarta Sans" ], "body-lg": [ "Inter" ], "display-mobile": [ "Plus Jakarta Sans" ], "body-md": [ "Inter" ] }, "fontSize": { "display": [ "48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" } ], "label-sm": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" } ], "headline-lg-mobile": [ "26px", { "lineHeight": "34px", "letterSpacing": "-0.01em", "fontWeight": "600" } ], "label-md": [ "13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "500" } ], "headline-lg": [ "32px", { "lineHeight": "40px", "letterSpacing": "-0.015em", "fontWeight": "600" } ], "title-md": [ "16px", { "lineHeight": "24px", "fontWeight": "600" } ], "body-sm": [ "13px", { "lineHeight": "20px", "fontWeight": "400" } ], "headline-sm": [ "20px", { "lineHeight": "28px", "fontWeight": "600" } ], "headline-md": [ "24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" } ], "body-lg": [ "18px", { "lineHeight": "28px", "fontWeight": "400" } ], "display-mobile": [ "34px", { "lineHeight": "42px", "letterSpacing": "-0.015em", "fontWeight": "700" } ], "body-md": [ "15px", { "lineHeight": "24px", "fontWeight": "400" } ] } } } };</script></head><body class="bg-surface text-on-surface font-body-md text-body-md min-h-screen"><aside class="fixed left-0 top-0 h-full w-20 bg-surface-container-low z-50 flex flex-col items-center justify-between py-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col items-center gap-space-xl w-full"><a class="w-11 h-11 rounded-xl bg-primary-container flex items-center justify-center text-on-primary shadow-[0_2px_8px_-2px_rgba(44,62,67,0.1)] hover:bg-primary transition-colors" data-path="dashboard" href="#" title="Nomadic Compass"><span class="material-symbols-outlined text-[24px]">explore</span></a><nav class="flex flex-col items-center gap-space-xs w-full px-space-xs" data-active-classes="bg-secondary-container text-on-secondary-container shadow-sm"><a aria-current="page" class="w-12 h-12 rounded-xl flex items-center justify-center transition-all group relative bg-secondary-container text-on-secondary-container shadow-sm" data-path="dashboard" href="#" title="Dashboard"><span class="material-symbols-outlined text-[22px]">explore</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="learning-paths" href="#" title="Learning Paths"><span class="material-symbols-outlined text-[22px]">route</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="knowledge-vault" href="#" title="Knowledge Vault"><span class="material-symbols-outlined text-[22px]">local_library</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="whiteboard-canvas" href="#" title="Whiteboard Canvas"><span class="material-symbols-outlined text-[22px]">draw</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="discovery-library" href="#" title="Discovery &amp; Library"><span class="material-symbols-outlined text-[22px]">travel_explore</span></a></nav></div><div class="flex flex-col items-center gap-space-xs w-full px-space-xs"><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="settings" href="#" title="Pengaturan"><span class="material-symbols-outlined text-[22px]">settings</span></a></div></aside><div class="pl-20"><header class="fixed top-0 left-20 right-0 h-20 bg-surface/80 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-20 w-full px-space-xl flex items-center justify-between gap-space-md"><div class="flex flex-col"><span class="font-title-md text-title-md text-on-surface font-semibold tracking-tight">Selamat pagi, Alif</span><span class="font-label-sm text-label-sm text-on-surface-variant">Sesi eksplorasi mandiri • Fokus berkesadaran</span></div><div class="flex items-center gap-space-sm"><div class="inline-flex items-center gap-space-xs bg-secondary-container/50 px-space-sm py-1 rounded-full text-secondary font-label-md text-label-md"><span class="w-2 h-2 rounded-full bg-secondary animate-breathe"></span><span>Kondisi Tenang</span></div><div class="inline-flex items-center gap-space-xs bg-tertiary-fixed px-space-sm py-1 rounded-full text-on-tertiary-fixed-variant font-label-md text-label-md font-medium"><span class="text-[14px]">🔥</span><span>14 Hari Aksi Nyata</span></div><div class="h-6 w-px bg-surface-container-highest mx-space-xxs hidden md:block"></div><button class="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">search</span><span class="font-body-sm text-body-sm pr-space-xs hidden sm:inline">Cari berkas atau topik...</span><kbd class="hidden lg:inline-block font-label-sm text-label-sm text-outline bg-surface-container-highest px-1.5 py-0.5 rounded">⌘K</kbd></button><button class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors relative" title="Notifikasi Sadar" type="button"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-tertiary-container"></span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="w-full pt-20 px-space-xl pb-space-2xl bg-surface"><div class="flex flex-col w-full gap-space-xl">
+<!-- Top Bar / Executive Summary -->
+<section class="w-full flex flex-col lg:flex-row items-start lg:items-center justify-between gap-space-md pb-space-sm">
+<div class="flex flex-col gap-space-xxs">
+<div class="flex items-center gap-space-xs">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary animate-breathe"></span>
+<span class="font-label-sm text-label-sm uppercase tracking-widest text-secondary font-semibold">Ruang Eksekusi Nyata</span>
+<span class="text-outline text-label-sm">•</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Praktik di Atas Teori</span>
+</div>
+<h1 class="font-headline-lg text-headline-lg text-primary tracking-tight font-bold flex items-center gap-space-xs">
+<span>🛠️</span>
+<span>Papan Aksi Nyata (Nglakoni Board)</span>
+</h1>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Pusat pembuktian karya fisik, validasi terminal, dan eksekusi materi dunia nyata.</p>
+</div>
+<!-- Right Quick Badges & Horizon Return -->
+<div class="flex flex-wrap items-center gap-space-xs">
+<div class="flex items-center gap-space-xs bg-tertiary-fixed px-space-sm py-1.5 rounded-full text-on-tertiary-fixed-variant shadow-sm">
+<span class="text-[15px]">🔥</span>
+<span class="font-label-md text-label-md font-semibold">Aksi Nyata: 5 Hari</span>
+</div>
+<div class="flex items-center gap-space-xs bg-secondary-container px-space-sm py-1.5 rounded-full text-on-secondary-container shadow-sm">
+<span class="material-symbols-outlined text-[16px] text-secondary">verified</span>
+<span class="font-label-md text-label-md font-semibold text-secondary">12 Karya Terverifikasi Vision AI</span>
+</div>
+<a class="flex items-center gap-space-xxs px-space-sm py-1.5 rounded-full bg-surface-container text-on-surface hover:bg-surface-container-high transition-colors font-label-md text-label-md font-medium" data-path="dashboard" href="#">
+<span class="material-symbols-outlined text-[16px]">arrow_back</span>
+<span>Horizon Dashboard</span>
+</a>
+</div>
+</section>
+<!-- 2-Column Split View: Pipeline & Proof Upload (60%) vs Verified Action Gallery (40%) -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
+<!-- LEFT COLUMN: Pipeline Flow & Active Proof Upload (7 cols desktop ~60%) -->
+<div class="lg:col-span-7 flex flex-col gap-space-lg">
+<!-- 1. Interactive 4-Step Progress Flow Bar (Alur Manifestasi Nglakoni) -->
+<section class="bg-surface-container-lowest p-space-lg rounded-xl shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-outline">Metodologi</span>
+<span class="text-outline-variant">•</span>
+<span class="font-title-md text-title-md text-primary font-bold">Alur Manifestasi Nglakoni</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary bg-secondary-container/60 px-space-xs py-0.5 rounded-md font-semibold">Siklus #04</span>
+</div>
+<div class="grid grid-cols-2 md:grid-cols-4 gap-space-xs">
+<!-- Step 1: Paham (Done) -->
+<div class="bg-surface-container-low p-space-sm rounded-lg flex flex-col justify-between gap-space-xxs transition-all">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-secondary font-semibold">01 PAHAM</span>
+<span class="material-symbols-outlined text-[16px] text-secondary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<span class="font-title-md text-title-md text-on-surface font-semibold truncate">Dialektika</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Sokratis WA</span>
+</div>
+<!-- Step 2: Refleksi (Done) -->
+<div class="bg-surface-container-low p-space-sm rounded-lg flex flex-col justify-between gap-space-xxs transition-all">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-secondary font-semibold">02 REFLEKSI</span>
+<span class="material-symbols-outlined text-[16px] text-secondary" style="font-variation-settings: 'FILL' 1;">check_circle</span>
+</div>
+<span class="font-title-md text-title-md text-on-surface font-semibold truncate">Sirkadian</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant truncate">Check-in Tenang</span>
+</div>
+<!-- Step 3: Aksi Fisik (Active Pulse) -->
+<div class="bg-surface-container-lowest p-space-sm rounded-lg shadow-sm flex flex-col justify-between gap-space-xxs relative overflow-hidden bg-gradient-to-b from-secondary-container/20 to-surface-container-lowest">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-secondary font-bold flex items-center gap-1">
+<span class="w-2 h-2 rounded-full bg-secondary animate-breathe"></span>
+                03 AKSI FISIK
+              </span>
+<span class="text-xs">📸</span>
+</div>
+<span class="font-title-md text-title-md text-primary font-bold truncate">Upload Bukti</span>
+<span class="font-label-sm text-label-sm text-secondary font-semibold truncate">Tahap Aktif</span>
+</div>
+<!-- Step 4: Karya Nyata (Locked) -->
+<div class="bg-surface-container-high/60 p-space-sm rounded-lg flex flex-col justify-between gap-space-xxs opacity-70">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-outline font-semibold">04 KARYA</span>
+<span class="material-symbols-outlined text-[15px] text-outline">lock</span>
+</div>
+<span class="font-title-md text-title-md text-outline font-medium truncate">Pencairan</span>
+<span class="font-label-sm text-label-sm text-outline truncate">+350 XP Lencana</span>
+</div>
+</div>
+<!-- Micro Step Progress Bar -->
+<div class="w-full h-1.5 bg-surface-container-highest rounded-full overflow-hidden flex">
+<div class="h-full bg-secondary w-2/4"></div>
+<div class="h-full bg-secondary/40 w-1/4 animate-pulse"></div>
+<div class="h-full bg-transparent w-1/4"></div>
+</div>
+</section>
+<!-- 2. Active Proof Verification Hero Card (3-Layer Proof Safeguard) -->
+<section class="bg-surface-container-lowest p-space-xl rounded-xl shadow-sm flex flex-col gap-space-lg">
+<!-- Target Challenge Header -->
+<div class="flex flex-col gap-space-xs">
+<div class="flex items-center justify-between flex-wrap gap-space-xs">
+<div class="inline-flex items-center gap-space-xs px-space-sm py-1 rounded-full bg-primary-container text-on-primary font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[14px]">terminal</span>
+<span>Proyek Aktif #04 • Kemandirian Infrastruktur</span>
+</div>
+<span class="font-label-sm text-label-sm text-outline">Target Verifikasi: Hari Ini</span>
+</div>
+<h2 class="font-headline-md text-headline-md text-primary font-bold tracking-tight">
+            PROYEK: Deploy Webhook Next.js ke VPS 4GB
+          </h2>
+<p class="font-body-md text-body-md text-on-surface-variant">
+            Ambil foto sketsa kertas arsitektur jaringanmu atau tangkapan layar terminal VPS yang sedang berjalan untuk memvalidasi pemahaman nyata di luar layar.
+          </p>
+</div>
+<!-- Drag-and-Drop Mock Box -->
+<div class="bg-surface-container-low p-space-lg rounded-xl flex flex-col items-center justify-center text-center gap-space-sm transition-colors cursor-pointer hover:bg-surface-container" id="drop-zone">
+<div class="w-12 h-12 rounded-full bg-surface-container-lowest flex items-center justify-center text-primary shadow-sm">
+<span class="material-symbols-outlined text-[24px]">add_a_photo</span>
+</div>
+<div class="flex flex-col gap-0.5">
+<span class="font-title-md text-title-md text-primary font-semibold">
+              📸 Seret atau Unggah Foto Bukti Fisik / Screenshot di Sini
+            </span>
+<span class="font-body-sm text-body-sm text-on-surface-variant">
+              Dokumentasikan artefak nyata: catatan pena, sketsa papan tulis, atau SSH session aktif.
+            </span>
+</div>
+<div class="flex flex-wrap items-center justify-center gap-space-xs mt-space-xxs">
+<span class="font-label-sm text-label-sm bg-surface-container-high px-space-xs py-0.5 rounded text-outline font-medium">JPG, PNG, WebP (Maks 10MB)</span>
+<span class="font-label-sm text-label-sm bg-surface-container-high px-space-xs py-0.5 rounded text-outline font-medium">Resolusi Min 1080p</span>
+</div>
+<button class="mt-space-xs px-space-md py-1.5 rounded-lg bg-surface-container-lowest text-primary font-label-md text-label-md font-semibold shadow-sm hover:bg-surface-container-high transition-colors flex items-center gap-space-xs" type="button">
+<span class="material-symbols-outlined text-[16px]">folder_open</span>
+<span>Pilih Berkas dari Perangkat</span>
+</button>
+</div>
+<!-- Active Attached Preview Mock -->
+<div class="bg-surface-container-low p-space-md rounded-xl flex items-center justify-between gap-space-md">
+<div class="flex items-center gap-space-sm min-w-0">
+<div class="w-10 h-10 rounded-lg bg-primary-container text-on-primary flex items-center justify-center shrink-0">
+<span class="material-symbols-outlined text-[20px]">image</span>
+</div>
+<div class="flex flex-col min-w-0">
+<span class="font-title-md text-title-md text-primary font-semibold truncate">terminal_docker_compose_vps.png</span>
+<span class="font-label-sm text-label-sm text-on-surface-variant">2.4 MB • Ditangkap 12 menit yang lalu</span>
+</div>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm bg-secondary-container text-secondary font-semibold px-space-sm py-1 rounded-full">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+<span>Siap Uji Vision</span>
+</span>
+<button class="w-7 h-7 rounded-md flex items-center justify-center text-outline hover:text-error transition-colors" title="Hapus Berkas" type="button">
+<span class="material-symbols-outlined text-[18px]">close</span>
+</button>
+</div>
+</div>
+<!-- 3-Layer Proof Safeguard Architecture -->
+<div class="flex flex-col gap-space-sm pt-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm uppercase tracking-wider text-outline font-semibold">Tiga Lapis Pengaman Bukti (3-Layer Safeguard)</span>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Integritas Otentik</span>
+</div>
+<div class="flex flex-col gap-space-xs">
+<!-- Layer 1 -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-start gap-space-sm">
+<div class="w-6 h-6 rounded-full bg-secondary text-on-secondary flex items-center justify-center shrink-0 text-[12px] font-bold mt-0.5">
+<span class="material-symbols-outlined text-[14px]">check</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-primary font-semibold">Layer 1: Multi-modal Vision AI &amp; OCR Pre-Filter</span>
+<p class="font-body-sm text-body-sm text-secondary font-medium">🟢 Siap Menerima Gambar &amp; Ekstraksi Teks Terminal/Sketsa.</p>
+</div>
+</div>
+<!-- Layer 2 -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-start gap-space-sm">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest text-outline flex items-center justify-center shrink-0 text-[12px] font-bold mt-0.5">
+                2
+              </div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-primary font-semibold">Layer 2: Rubrik Evaluasi Kualitas Praktik</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">⏳ Menunggu Unggahan &amp; Analisis Struktur Portofolio.</p>
+</div>
+</div>
+<!-- Layer 3 -->
+<div class="p-space-sm rounded-lg bg-surface-container-low flex items-start gap-space-sm">
+<div class="w-6 h-6 rounded-full bg-surface-container-highest text-outline flex items-center justify-center shrink-0 text-[12px] font-bold mt-0.5">
+                3
+              </div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-primary font-semibold">Layer 3: Pertanyaan Konfirmasi Sokratis WA</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">⏳ Menunggu Layer 2 Selesai • Diskusi 2 Menit Bersama Hermes.</p>
+</div>
+</div>
+</div>
+</div>
+<!-- Primary Action & Secondary Help -->
+<div class="flex flex-col sm:flex-row items-center justify-between gap-space-sm pt-space-xs">
+<button class="w-full sm:w-auto px-space-xl py-3 rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md text-label-md font-semibold transition-all shadow-sm flex items-center justify-center gap-space-xs" type="button">
+<span class="material-symbols-outlined text-[18px]">rocket_launch</span>
+<span>Kirim &amp; Verifikasi Bukti Fisik</span>
+</button>
+<a class="inline-flex items-center gap-space-xxs text-secondary hover:text-primary font-label-md text-label-md font-medium transition-colors" href="#">
+<span class="material-symbols-outlined text-[16px]">chat</span>
+<span>Minta Bantuan Hermes via WhatsApp</span>
+<span class="material-symbols-outlined text-[14px]">arrow_forward</span>
+</a>
+</div>
+</section>
+</div>
+<!-- RIGHT COLUMN: Galeri Karya Nyata / Verified Portfolio (5 cols desktop ~40%) -->
+<div class="lg:col-span-5 flex flex-col gap-space-lg">
+<!-- Gallery Card Container -->
+<section class="bg-surface-container-lowest p-space-xl rounded-xl shadow-sm flex flex-col gap-space-md">
+<!-- Header -->
+<div class="flex flex-col gap-space-xxs">
+<div class="flex items-center justify-between">
+<h2 class="font-headline-sm text-headline-sm text-primary font-bold flex items-center gap-space-xs">
+<span>🌟</span>
+<span>Galeri Karya Terverifikasi</span>
+</h2>
+<span class="font-label-sm text-label-sm bg-surface-container px-space-xs py-0.5 rounded text-on-surface-variant font-semibold">Arsip Aktif</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Wall of Real-World Action • Arsip Bukti Otentik</p>
+</div>
+<!-- Filter Pills -->
+<div class="flex items-center gap-space-xxs overflow-x-auto pb-1">
+<button class="px-space-sm py-1 rounded-full bg-secondary text-on-secondary font-label-sm text-label-sm font-semibold shrink-0 shadow-sm" type="button">Semua (12)</button>
+<button class="px-space-sm py-1 rounded-full bg-surface-container text-on-surface-variant hover:bg-surface-container-high font-label-sm text-label-sm font-medium shrink-0 transition-colors" type="button">Sketsa Fisik (5)</button>
+<button class="px-space-sm py-1 rounded-full bg-surface-container text-on-surface-variant hover:bg-surface-container-high font-label-sm text-label-sm font-medium shrink-0 transition-colors" type="button">Terminal &amp; Kode (4)</button>
+<button class="px-space-sm py-1 rounded-full bg-surface-container text-on-surface-variant hover:bg-surface-container-high font-label-sm text-label-sm font-medium shrink-0 transition-colors" type="button">Esai &amp; Refleksi (3)</button>
+</div>
+<!-- Verified Action Cards Stack -->
+<div class="flex flex-col gap-space-md mt-space-xs">
+<!-- Card 1: Sketsa Arsitektur Webhook -->
+<article class="bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-sm hover:bg-surface-container transition-colors">
+<div class="flex items-start gap-space-md">
+<div class="w-20 h-20 rounded-lg overflow-hidden shrink-0 bg-surface-container-high relative flex items-center justify-center">
+<img class="w-full h-full object-cover" data-alt="A close-up photograph of a hand-drawn network architecture schematic on off-white textured HVS paper. Ink pen lines depict Nginx reverse proxy routing to Docker containers, with handwritten annotations in botanical green and dark charcoal ink, warm natural desk daylighting, highly detailed tactile paper texture." src="https://lh3.googleusercontent.com/aida-public/AB6AXuBj4tMhZOMNN7Y2ZJp5n2ZQ_yNbcRR6y-9-IRBBatEomxeeXGwU84TO9viGE-G5xU75dtPtSYeNxWHdRn6OAwFp3B0fMSQzx5wxOu7MLpWYin-765sUJrZEoe6WYxOGEhzzLkXaTMzyCFX0AXYu1x4YPUNFCPqI47KIvVdaRZjPJHO08dsxJ1J3eGp3yXnXjGqSzmYjgpuKJQiYxS-Rq70Oyw5TRPZ-8d4r7W6tkXhqYDwob7SLC8GvcQ"/>
+</div>
+<div class="flex flex-col flex-1 min-w-0 gap-space-xxs">
+<div class="flex items-center justify-between gap-space-xs">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                    Verified Vision AI
+                  </span>
+<span class="font-label-sm text-label-sm text-outline">10 Sep 2026</span>
+</div>
+<h3 class="font-title-md text-title-md text-primary font-bold truncate">Sketsa Arsitektur Webhook (Kertas HVS)</h3>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-secondary font-bold bg-secondary-container/60 px-1.5 py-0.5 rounded">+150 XP Nglakoni</span>
+<span class="font-label-sm text-label-sm text-outline truncate">Sketsa Fisik</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded-lg">
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-start gap-1">
+<span class="material-symbols-outlined text-[15px] text-secondary shrink-0 mt-0.5">auto_awesome</span>
+<span><strong class="text-primary font-semibold">Deteksi Vision AI:</strong> Topologi Nginx + Docker tersketsa akurat dengan penomoran port manual.</span>
+</p>
+</div>
+</article>
+<!-- Card 2: Container FastAPI Live di VPS -->
+<article class="bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-sm hover:bg-surface-container transition-colors">
+<div class="flex items-start gap-space-md">
+<div class="w-20 h-20 rounded-lg overflow-hidden shrink-0 bg-primary-container p-2 flex flex-col justify-center font-mono text-[9px] text-secondary leading-tight shadow-inner">
+<span class="text-surface-container">$ docker ps</span>
+<span class="text-secondary-fixed">Up 4 hours</span>
+<span class="text-outline-variant">0.0.0.0:3000</span>
+<span class="text-surface-container-low">status: healthy</span>
+</div>
+<div class="flex flex-col flex-1 min-w-0 gap-space-xxs">
+<div class="flex items-center justify-between gap-space-xs">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                    Verified Vision AI
+                  </span>
+<span class="font-label-sm text-label-sm text-outline">08 Sep 2026</span>
+</div>
+<h3 class="font-title-md text-title-md text-primary font-bold truncate">Container FastAPI Live di VPS 4GB</h3>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-secondary font-bold bg-secondary-container/60 px-1.5 py-0.5 rounded">+200 XP Nglakoni</span>
+<span class="font-label-sm text-label-sm text-outline truncate">Server Terminal</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded-lg">
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-start gap-1">
+<span class="material-symbols-outlined text-[15px] text-secondary shrink-0 mt-0.5">auto_awesome</span>
+<span><strong class="text-primary font-semibold">Validasi:</strong> SSL Let's Encrypt aktif &amp; reverse proxy reverse port 3000 terkonfirmasi publik.</span>
+</p>
+</div>
+</article>
+<!-- Card 3: Kartu Diskusi Sokratis dengan Mentor -->
+<article class="bg-surface-container-low rounded-xl p-space-md flex flex-col gap-space-sm hover:bg-surface-container transition-colors">
+<div class="flex items-start gap-space-md">
+<div class="w-20 h-20 rounded-lg overflow-hidden shrink-0 bg-surface-container-high relative flex items-center justify-center">
+<img class="w-full h-full object-cover" data-alt="A warm top-down aesthetic photo of a cream printed discussion card with handwritten answers in blue ink alongside a wooden fountain pen on an oak table, subtle herbal tea cup steam in background, intellectual calm atmosphere." src="https://lh3.googleusercontent.com/aida-public/AB6AXuC4ThEKcmP68pl7sxb6U44H2-rxs4DNQv8GRdHbrD0iizHPAyeDbzbCO9u_Rzt3T1F08ZAmngZKFIdTsQ36E1WtZtAKW9tbOy9KPIvjqvQthouD744L05so_CfuWzkTWaSFMrptxTUmt1cr-M6hUMUeIlCHqN9PWLOmEeATO46wG4Ewe3AyykKyMbjQWBYPvQXsi8T6AClWv7BjXnvQWc4OL1eMSzBTnm-mCiTvXilREBHd2CPxPUZqAw"/>
+</div>
+<div class="flex flex-col flex-1 min-w-0 gap-space-xxs">
+<div class="flex items-center justify-between gap-space-xs">
+<span class="inline-flex items-center gap-1 font-label-sm text-label-sm text-secondary font-semibold">
+<span class="material-symbols-outlined text-[14px]">check_circle</span>
+                    Verified Vision AI
+                  </span>
+<span class="font-label-sm text-label-sm text-outline">05 Sep 2026</span>
+</div>
+<h3 class="font-title-md text-title-md text-primary font-bold truncate">Kartu Diskusi Sokratis dengan Mentor</h3>
+<div class="flex items-center gap-space-xs">
+<span class="font-label-sm text-label-sm text-secondary font-bold bg-secondary-container/60 px-1.5 py-0.5 rounded">+100 XP Nglakoni</span>
+<span class="font-label-sm text-label-sm text-outline truncate">Dialektika</span>
+</div>
+</div>
+</div>
+<div class="bg-surface-container-lowest p-space-xs rounded-lg">
+<p class="font-body-sm text-body-sm text-on-surface-variant flex items-start gap-1">
+<span class="material-symbols-outlined text-[15px] text-secondary shrink-0 mt-0.5">auto_awesome</span>
+<span><strong class="text-primary font-semibold">Analisis Dokumen:</strong> 3 Pertanyaan reflektif terisi tangan dan tervalidasi via foto autentik.</span>
+</p>
+</div>
+</article>
+</div>
+</section>
+<!-- 3. Bottom Motivation / Principle Widget -->
+<section class="bg-primary text-on-primary p-space-lg rounded-xl shadow-sm relative overflow-hidden flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-secondary-fixed uppercase tracking-wider font-semibold">Prinsip Nglakoni #03</span>
+<span class="material-symbols-outlined text-secondary-fixed text-[18px]">verified_user</span>
+</div>
+<blockquote class="font-title-md text-title-md text-surface font-medium leading-snug">
+          “Pemahaman yang tidak diuji pada materi fisik hanyalah ilusi kognitif. Setiap goresan pena dan baris terminal adalah jejak kedaulatanmu.”
+        </blockquote>
+<div class="flex items-center justify-between pt-space-xxs text-on-primary-container">
+<span class="font-label-sm text-label-sm">Manifesto Belajar Mandiri</span>
+<span class="font-label-sm text-label-sm">Nomadic Compass Core</span>
+</div>
+</section>
+</div>
+</div>
+</div>
+<script>
+  (function() {
+    const dropZone = document.getElementById('drop-zone');
+    if (dropZone) {
+      ['dragenter', 'dragover'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          dropZone.classList.add('bg-surface-container-high');
+        }, false);
+      });
+      ['dragleave', 'drop'].forEach(eventName => {
+        dropZone.addEventListener(eventName, (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('bg-surface-container-high');
+        }, false);
+      });
+    }
+  })();
+</script></main></div></body></html>
