@@ -294,6 +294,7 @@ export type DealStatus = 'open' | 'won' | 'lost';
 
 export interface Deal {
   id: string;
+  mission_id?: string | null;
   user_id: string;
   pipeline_id: string;
   stage_id: string;

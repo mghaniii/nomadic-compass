@@ -5,7 +5,7 @@
  * Free-Tier-First: Cloudflare (A) -> Gemini (B) -> Groq (C) -> Graceful Degradation
  */
 
-export type AiProvider = "cloudflare" | "gemini" | "groq";
+export type AiProvider = "cloudflare" | "gemini" | "groq" | "xkiro";
 
 export type AiCapability = "text" | "vision" | "stt" | "json" | "tools";
 
@@ -61,6 +61,8 @@ export interface ChatCompletionOptions {
   requiredCapability?: AiCapability;
   timeoutMs?: number;
   preferredProvider?: AiProvider;
+  /** Optional model override (e.g., routing to a specific model in unified proxies) */
+  model?: string;
   /** If true, do not fall back to graceful message on total failure; throw error instead */
   throwOnError?: boolean;
 }

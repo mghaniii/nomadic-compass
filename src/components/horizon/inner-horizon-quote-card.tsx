@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { ArrowUpRight, Sunrise } from "lucide-react";
 
 interface QuoteCardProps {
@@ -7,16 +8,35 @@ interface QuoteCardProps {
   attribution?: string;
   timeWib?: string;
   cognitivePhase?: string;
+  isLoading?: boolean;
   onWriteCompass?: () => void;
 }
 
-export function InnerHorizonQuoteCard({
+export function cleanUserFacingQuote(rawQuote?: string): string {
+  if (!rawQuote) {
+    return "“Di bawah langit yang tak bertepi, belajarlah bukan untuk mengalahkan dunia, melainkan untuk menemukan pijakan diri.”";
+  }
+  let text = rawQuote.trim();
+  // Strip outer quotes first
+  text = text.replace(/^[“"']+|[”"']+$/g, "").trim();
+  // Repeatedly strip all leading bracket tags like [Calm: 40%], [Emosi: ...], [Analisis Hermes Web]
+  text = text.replace(/^(\[[^\]]+\]\s*)+:?\s*/i, "").trim();
+  // Strip remaining labels like "Analisis Hermes Web:" or "Refleksi Suara Sokratis:"
+  text = text.replace(/^(?:Analisis Hermes(?: Web| WA)?|Refleksi Suara Sokratis|Dialog Sokratis):\s*/i, "").trim();
+  // Strip any remaining quotation marks
+  text = text.replace(/^[“"']+|[”"']+$/g, "").trim();
+  return text ? `“${text}”` : rawQuote;
+}
+
+export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
   quote = "“Di bawah langit yang tak bertepi, belajarlah bukan untuk mengalahkan dunia, melainkan untuk menemukan pijakan diri.”",
   attribution = "Catatan Peziarah Pengetahuan • Ruang Hening",
   timeWib = "05:42 WIB",
   cognitivePhase = "Fajar Kognitif: Siap menerima sintesis",
+  isLoading = false,
   onWriteCompass,
 }: QuoteCardProps) {
+  const displayQuote = cleanUserFacingQuote(quote);
   return (
     <div className="relative overflow-hidden rounded-xl bg-[#16282d] text-white p-4 flex flex-col justify-between shadow-md min-h-[240px]">
       {/* Gradients and subtle glow */}
@@ -82,15 +102,28 @@ export function InnerHorizonQuoteCard({
       </div>
 
       {/* Philosophical Quote */}
-      <div className="relative z-10 my-2">
-        <p className="text-[19px] lg:text-[21px] text-[#fcf9f2] leading-snug font-bold tracking-tight">
-          {quote}
-        </p>
-        <div className="mt-1.5 flex items-center gap-1.5 text-[#b6cad0] text-[11px]">
-          <span className="w-4 h-px bg-[#b6cad0]/40" />
-          <span>{attribution}</span>
+      {isLoading ? (
+        <div className="relative z-10 my-2 space-y-2.5 animate-pulse">
+          <div className="h-5 bg-white/10 rounded-md w-11/12 backdrop-blur-xs" />
+          <div className="h-5 bg-white/10 rounded-md w-4/5 backdrop-blur-xs" />
+          <div className="mt-2 flex items-center gap-1.5 pt-1">
+            <span className="w-4 h-px bg-[#b6cad0]/40" />
+            <span className="text-[11px] text-[#b6cad0]/70 font-medium tracking-wide">
+              Menyelaraskan kompas batin...
+            </span>
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="relative z-10 my-2 animate-in fade-in duration-300">
+          <p className="text-[19px] lg:text-[21px] text-[#fcf9f2] leading-snug font-bold tracking-tight">
+            {displayQuote}
+          </p>
+          <div className="mt-1.5 flex items-center gap-1.5 text-[#b6cad0] text-[11px]">
+            <span className="w-4 h-px bg-[#b6cad0]/40" />
+            <span>{attribution}</span>
+          </div>
+        </div>
+      )}
 
       {/* Footer Strip */}
       <div className="relative z-10 pt-2 flex items-center justify-between border-t border-white/10">
@@ -111,4 +144,5 @@ export function InnerHorizonQuoteCard({
       </div>
     </div>
   );
-}
+});
+

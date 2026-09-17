@@ -8,6 +8,10 @@ import type {
   MemoryVaultSummary,
   CircadianRhythmStatus,
   NeuroscienceArchiveItem,
+  MentalHealthStatus,
+  EmotionalDynamicsPoint,
+  EmotionalFrictionState,
+  ContemplationQuote,
   SubmitReflectionPayload,
   SubmitRecallAnswerPayload,
   SubmitProofPayload,
@@ -16,12 +20,48 @@ import type {
   LearningPathSprint,
   LearningTargetBacklog,
 } from './types';
+import { evaluateCircadianSchedule } from './circadian-guard';
+
+export const DEFAULT_CONTEMPLATION_QUOTES: ContemplationQuote[] = [
+  {
+    id: 'quote-stuck',
+    targetEmotion: 'Stuck',
+    category: 'sokratis',
+    quote: 'Kebuntuan nalar bukanlah kegagalan; itu adalah tanda bahwa peta lamamu sudah habis, dan pikiranmu sedang bersiap membentuk pemahaman baru yang lebih mendalam.',
+    subQuote: 'Dekomposisi masalah besar menjadi bagian-bagian kecil yang dapat diuji satu per satu tanpa terburu-buru.',
+    authorOrSource: 'Catatan Peziarah Pengetahuan • Ruang Hening',
+  },
+  {
+    id: 'quote-lelah',
+    targetEmotion: 'Lelah',
+    category: 'sirkadian',
+    quote: 'Berhenti sejenak bukanlah kekalahan; itu adalah cara otak menganyam pemahaman menjadi kebijaksanaan sejati.',
+    subQuote: 'Tutup layar gawai, tatap horizon kejauhan, biarkan Default Mode Network merapikan ingatanmu.',
+    authorOrSource: 'Catatan Peziarah Pengetahuan • Ruang Hening',
+  },
+  {
+    id: 'quote-overwhelmed',
+    targetEmotion: 'Overwhelmed',
+    category: 'fokus',
+    quote: 'Tutup sepuluh tab yang berisik. Fokuslah pada satu hembusan nafas dan satu baris penalaran yang ada di hadapanmu saat ini.',
+    subQuote: 'Kebermaknaan pemahaman tidak ditentukan oleh kecepatan orang lain, melainkan kedalaman hadirmu.',
+    authorOrSource: 'Catatan Peziarah Pengetahuan • Ruang Hening',
+  },
+  {
+    id: 'quote-tenang',
+    targetEmotion: 'Tenang',
+    category: 'detox_ego',
+    quote: 'Bumi ini luas, kamu tidak sendirian. Belajar adalah perjalanan pribadi menemukan pijakan diri, bukan ajang kompetisi media sosial.',
+    subQuote: 'Pertahankan ketenangan batin ini untuk meresapi intisari konsep secara utuh dan berkesadaran.',
+    authorOrSource: 'Catatan Peziarah Pengetahuan • Ruang Hening',
+  },
+];
 
 /**
  * Curated baseline Heutagogy state (fallback when database is fresh or empty).
  * Guarantees zero downtime and consistent visual fidelity matching screen.png.
  */
-export function getDefaultHorizonDashboardData(userName = 'Alex'): HorizonDashboardData {
+export function getDefaultHorizonDashboardData(userName = 'Pembelajar'): HorizonDashboardData {
   const learner: LearnerProfile = {
     id: 'default-learner',
     displayName: userName,
@@ -29,47 +69,48 @@ export function getDefaultHorizonDashboardData(userName = 'Alex'): HorizonDashbo
     timezone: 'Asia/Jakarta',
     personaMode: 'sokratis',
     schedulerMode: 'hybrid',
-    whatsappNumber: '+62 812-****-8821',
-    streakDays: 5,
+    whatsappNumber: null,
+    streakDays: 1,
     activeStartTime: '07:00:00',
     dndStartTime: '22:00:00',
   };
 
   const manifestation: ManifestationCycle = {
-    cycleNumber: 14,
+    cycleNumber: 1,
     title: 'Alur Manifestasi Belajar',
-    subtitle: 'Siklus Aktif #14 • Dari sintesis pemahaman ke artefak nyata',
+    subtitle: 'Siklus Aktif #01 • Dari sintesis pemahaman ke artefak nyata',
     stages: [
       {
         id: 'stage-1',
         stepNumber: '01 PAHAM',
-        title: 'Sintesis Literatur',
-        statusLabel: '100%',
-        subtext: 'Sintesis Literatur',
-        isCompleted: true,
+        title: 'Eksplorasi Konsep',
+        statusLabel: 'Mulai',
+        subtext: 'Pahami Prinsip Dasar',
+        isActive: true,
+        isCompleted: false,
       },
       {
         id: 'stage-2',
         stepNumber: '02 REFLEKSI',
-        title: 'Jurnal Socratic (3 entri)',
-        statusLabel: 'Aktif',
-        subtext: 'Jurnal Socratic (3 entri)',
-        isActive: true,
+        title: 'Refleksi Nalar Sokratis',
+        statusLabel: 'Menunggu',
+        subtext: 'Kuis & Jurnal Belajar',
+        isPending: true,
       },
       {
         id: 'stage-3',
         stepNumber: '03 AKSI FISIK',
-        title: 'Uji Coba 48-jam',
-        statusLabel: 'Besok',
-        subtext: 'Uji Coba 48-jam',
+        title: 'Praktik Lapangan (Nglakoni)',
+        statusLabel: 'Menunggu',
+        subtext: 'Bukti Karya Lapangan',
         isPending: true,
       },
       {
         id: 'stage-4',
         stepNumber: '04 KARYA',
-        title: 'Publikasi Esai Arsip',
+        title: 'Publikasi Portofolio',
         statusLabel: '0/1',
-        subtext: 'Publikasi Esai Arsip',
+        subtext: 'Arsip Karya Otentik',
         isPending: true,
       },
     ],
@@ -81,62 +122,20 @@ export function getDefaultHorizonDashboardData(userName = 'Alex'): HorizonDashbo
     attribution: 'Catatan Peziarah Pengetahuan • Ruang Hening',
     timeWib: '05:42 WIB',
     cognitivePhase: 'Fajar Kognitif: Siap menerima sintesis',
-    totalReflectionsCount: 42,
+    totalReflectionsCount: 0,
     principleTitle: 'Prinsip Detoks Ego',
     principleContent: 'Ukur pertumbuhan dari kedalaman pemahaman kemarin, bukan kecepatan orang lain.',
-    reflectionSavedNumber: 42,
+    reflectionSavedNumber: 0,
   };
 
-  const pipeline: LearningPipelineModule[] = [
-    {
-      id: 'pipe-1',
-      moduleType: 'course',
-      title: 'KURSUS: Konsep Webhook & API Gateway',
-      badgeLabel: 'Selesai 100%',
-      badgeVariant: 'success',
-      metaText: 'Teori & Analogi (10 Menit)',
-      retentionBadge: 'Ingatan: 95%',
-    },
-    {
-      id: 'pipe-2',
-      moduleType: 'project',
-      title: 'PROYEK: Deploy Webhook Next.js ke VPS 4GB',
-      badgeLabel: 'Sedang Dikerjakan',
-      badgeVariant: 'warning',
-      description: 'Gunakan FastAPI dan Docker untuk menghubungkan Webhook Meta WA secara gratis.',
-      progressPercent: 60,
-    },
-    {
-      id: 'pipe-3',
-      moduleType: 'review',
-      title: 'REVIEW: Prisma Schema & Vector RAG',
-      badgeLabel: 'Retensi 45%',
-      badgeVariant: 'tertiary',
-      description: 'Grafik Ebbinghaus mendeteksi penurunan ingatan. Lakukan ulasan singkat sebelum sinapsis memudar.',
-    },
-    {
-      id: 'pipe-4',
-      moduleType: 'locked',
-      title: 'KURSUS: Optimasi Vector RAG Supabase',
-      badgeLabel: 'Terkunci',
-      badgeVariant: 'muted',
-      description: 'Terbuka otomatis setelah Proyek Item 2 diverifikasi melalui bukti foto aksi.',
-      lockedReason: 'Selesaikan Proyek Deploy Webhook untuk membuka modul ini.',
-    },
-  ];
+  const pipeline: LearningPipelineModule[] = [];
 
   const memoryVault: MemoryVaultSummary = {
-    preservedCount: 3,
-    fadingCount: 2,
-    preservedItems: [
-      { id: 'rec-1', conceptTitle: 'First Principles', retentionPercent: 96, category: 'preserved' },
-      { id: 'rec-2', conceptTitle: 'Dopamine Reset', retentionPercent: 91, category: 'preserved' },
-    ],
-    fadingItems: [
-      { id: 'rec-3', conceptTitle: 'Hebbian Law', retentionPercent: 38, category: 'fading' },
-      { id: 'rec-4', conceptTitle: 'Spaced Retrieval', retentionPercent: 42, category: 'fading' },
-    ],
-    quickSessionDuration: '~4 mnt',
+    preservedCount: 0,
+    fadingCount: 0,
+    preservedItems: [],
+    fadingItems: [],
+    quickSessionDuration: 'Siap dimulai',
   };
 
   const circadian: CircadianRhythmStatus = {
@@ -146,6 +145,9 @@ export function getDefaultHorizonDashboardData(userName = 'Alex'): HorizonDashbo
     pomodoroCadence: 'Pomodoro 50/10',
     breakTimeLeft: '12m lagi',
     breakExerciseAdvice: 'Aturan 20-20-20: tatap 6 meter selama 20 detik.',
+    hermesStatus: 'active',
+    hermesStatusLabel: 'Hermes: Siaga Belajar',
+    isQuietHours: false,
   };
 
   const neuroscience: NeuroscienceArchiveItem = {
@@ -157,6 +159,16 @@ export function getDefaultHorizonDashboardData(userName = 'Alex'): HorizonDashbo
     imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=400&q=80',
   };
 
+  const mentalStatus: MentalHealthStatus = {
+    conditionLabel: 'Kondisi: Tenang & Fokus',
+    frictionState: 'Tenang',
+    energyLevel: 4,
+    isReadyForAction: false,
+    lastReflectedAt: null,
+  };
+
+  const emotionalDynamics: EmotionalDynamicsPoint[] = [];
+
   return {
     learner,
     manifestation,
@@ -165,6 +177,10 @@ export function getDefaultHorizonDashboardData(userName = 'Alex'): HorizonDashbo
     memoryVault,
     circadian,
     neuroscience,
+    mentalStatus,
+    emotionalDynamics,
+    contemplationQuotes: DEFAULT_CONTEMPLATION_QUOTES,
+    activeContemplationQuote: DEFAULT_CONTEMPLATION_QUOTES.find((q) => q.targetEmotion === 'Tenang') || DEFAULT_CONTEMPLATION_QUOTES[0],
   };
 }
 
@@ -192,7 +208,12 @@ export async function getOrCreateLearnerId(
     }
 
     // 2. Auto-provision learner if none exists
-    const displayName = userEmail ? userEmail.split('@')[0] : 'Alex';
+    const isAnonymousEmail =
+      userEmail?.startsWith('anon-') ||
+      userEmail?.startsWith('anon@') ||
+      userEmail?.endsWith('@nomadic-compass.internal');
+    const displayName =
+      userEmail && !isAnonymousEmail ? userEmail.split('@')[0] : 'Pembelajar';
     const { data: newLearner, error: createErr } = await supabase
       .from('learners')
       .insert({
@@ -228,14 +249,49 @@ export async function getOrCreateLearnerId(
 export async function getHorizonDashboardData(
   authUserId: string,
   userEmail: string | undefined,
-  supabase: SupabaseClient
+  supabase: SupabaseClient,
+  explicitLearnerId?: string
 ): Promise<HorizonDashboardData> {
-  const fallback = getDefaultHorizonDashboardData(userEmail ? userEmail.split('@')[0] : 'Alex');
+  const isAnonymousEmail =
+    userEmail?.startsWith('anon-') ||
+    userEmail?.startsWith('anon@') ||
+    userEmail?.endsWith('@nomadic-compass.internal');
+  const fallback = getDefaultHorizonDashboardData(
+    userEmail && !isAnonymousEmail ? userEmail.split('@')[0] : 'Pembelajar'
+  );
 
   try {
-    const learnerId = await getOrCreateLearnerId(authUserId, userEmail, supabase);
+    const learnerId = explicitLearnerId || (await getOrCreateLearnerId(authUserId, userEmail, supabase));
     if (!learnerId) {
       return fallback;
+    }
+
+    // Dynamic WIB time calculation & cognitive phase
+    const now = new Date();
+    const wibFormatter = new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    });
+    const currentWibTime = `${wibFormatter.format(now)} WIB`;
+
+    const wibHour = parseInt(
+      new Intl.DateTimeFormat('id-ID', {
+        timeZone: 'Asia/Jakarta',
+        hour: 'numeric',
+        hour12: false,
+      }).format(now),
+      10
+    );
+
+    let cognitivePhase = 'Fajar Kognitif: Siap menerima sintesis';
+    if (wibHour >= 11 && wibHour < 15) {
+      cognitivePhase = 'Siang Analitis: Waktu optimal pemecahan masalah';
+    } else if (wibHour >= 15 && wibHour < 19) {
+      cognitivePhase = 'Senja Sintesis: Refleksi dan penataan pemikiran';
+    } else if (wibHour >= 19 || wibHour < 5) {
+      cognitivePhase = 'Malam Konsolidasi: Istirahat sadar & restorasi kognitif';
     }
 
     // Parallel fetch from core tables
@@ -244,53 +300,177 @@ export async function getHorizonDashboardData(
       whatsappRes,
       recallItemsRes,
       reflectionsCountRes,
-      latestReflectionRes,
+      recentReflectionsRes,
       missionsRes,
+      activeTopicRes,
+      topicsCountRes,
     ] = await Promise.all([
       supabase.from('learners').select('*').eq('id', learnerId).maybeSingle(),
       supabase.from('whatsapp_identities').select('phone_number').eq('learner_id', learnerId).maybeSingle(),
       supabase.from('recall_items').select('*').eq('learner_id', learnerId).order('retention_estimate', { ascending: true }),
       supabase.from('reflections').select('*', { count: 'exact', head: true }).eq('learner_id', learnerId),
-      supabase.from('reflections').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
+      supabase.from('reflections').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(7),
       supabase.from('missions').select('*').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(5),
+      supabase
+        .from('topics')
+        .select('*')
+        .eq('learner_id', learnerId)
+        .eq('status', 'active')
+        .order('last_activated_at', { ascending: false, nullsFirst: false })
+        .limit(1)
+        .maybeSingle(),
+      supabase
+        .from('topics')
+        .select('*', { count: 'exact', head: true })
+        .eq('learner_id', learnerId)
+        .neq('status', 'archived'),
     ]);
 
     // 1. Merge Learner Profile
     const learnerData = learnerRes.data;
     const whatsappData = whatsappRes.data;
+
+    let resolvedDisplayName = learnerData?.display_name || fallback.learner.displayName;
+    if (
+      !resolvedDisplayName ||
+      resolvedDisplayName === 'Alex' ||
+      resolvedDisplayName.toLowerCase().startsWith('anon-') ||
+      resolvedDisplayName.toLowerCase() === 'anon'
+    ) {
+      resolvedDisplayName = 'Pembelajar';
+    }
+
     const learner: LearnerProfile = {
       ...fallback.learner,
       id: learnerId,
-      displayName: learnerData?.display_name || fallback.learner.displayName,
+      displayName: resolvedDisplayName,
       locale: learnerData?.locale || fallback.learner.locale,
       timezone: learnerData?.timezone || fallback.learner.timezone,
       personaMode: learnerData?.persona_mode || fallback.learner.personaMode,
       schedulerMode: learnerData?.scheduler_mode || fallback.learner.schedulerMode,
-      whatsappNumber: whatsappData?.phone_number || fallback.learner.whatsappNumber,
-      streakDays: learnerData?.streak_days || fallback.learner.streakDays,
+      whatsappNumber: whatsappData?.phone_number || null,
+      streakDays: learnerData?.streak_days || 1,
       activeStartTime: learnerData?.active_start_time || fallback.learner.activeStartTime,
       dndStartTime: learnerData?.dnd_start_time || fallback.learner.dndStartTime,
     };
 
-    // 2. Merge Memory Vault Items if present
-    let memoryVault = fallback.memoryVault;
+    // 2. Resolve Active Topic and its Socratic & Nglakoni State
+    let activeTopic = activeTopicRes?.data;
+    if (!activeTopic) {
+      try {
+        const { data: latestTopic } = await supabase
+          .from('topics')
+          .select('*')
+          .eq('learner_id', learnerId)
+          .neq('status', 'archived')
+          .order('last_activated_at', { ascending: false, nullsFirst: false })
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        activeTopic = latestTopic;
+      } catch {
+        // safe fallback if table is unavailable
+      }
+    }
+
+    let m01Evaluation: Record<string, any> | null = null;
+    let m02Proof: Record<string, any> | null = null;
+    let topicReflection: Record<string, any> | null = null;
+
+    if (activeTopic?.id) {
+      try {
+        const [evalRes, proofRes, topicReflectRes] = await Promise.all([
+          supabase
+            .from('module_evaluations')
+            .select('*')
+            .eq('topic_id', activeTopic.id)
+            .eq('learner_id', learnerId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          supabase
+            .from('proof_attempts')
+            .select('*, missions!proof_attempts_mission_id_fkey!inner(topic_id)')
+            .eq('missions.topic_id', activeTopic.id)
+            .eq('learner_id', learnerId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+          supabase
+            .from('reflections')
+            .select('*')
+            .eq('topic_id', activeTopic.id)
+            .eq('learner_id', learnerId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
+        m01Evaluation = evalRes?.data ?? null;
+        m02Proof = proofRes?.data ?? null;
+        topicReflection = topicReflectRes?.data ?? null;
+
+        if (!m02Proof) {
+          try {
+            const { data: directProof } = await supabase
+              .from('proof_attempts')
+              .select('*')
+              .eq('learner_id', learnerId)
+              .order('created_at', { ascending: false })
+              .limit(1)
+              .maybeSingle();
+            m02Proof = directProof;
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // safe fallback
+      }
+    }
+
+    const stage1Passed =
+      m01Evaluation?.status === 'passed' ||
+      (typeof m01Evaluation?.result?.score === 'number' && m01Evaluation.result.score >= 70);
+    const totalReflections = reflectionsCountRes.count ?? fallback.compass.totalReflectionsCount;
+    const stage2Done = !!topicReflection || totalReflections > 0;
+    const stage3Verified = m02Proof?.status === 'verified';
+    const stage3Submitted = !!m02Proof;
+    const totalTopicsCount = topicsCountRes?.count ?? 1;
+    const cycleNumber = Math.max(1, totalTopicsCount);
+
+    // 3. Merge Memory Vault Items
+    let memoryVault: MemoryVaultSummary = {
+      preservedCount: 0,
+      fadingCount: 0,
+      preservedItems: [],
+      fadingItems: [],
+      quickSessionDuration: 'Siap dimulai',
+    };
     if (recallItemsRes.data && recallItemsRes.data.length > 0) {
-      const items = recallItemsRes.data;
+      const cleanConceptPrompt = (raw: string) =>
+        (raw || '')
+          .replace(/^(?:Zen Focus(?:\s+Active)?\s+Recall:\s*)/i, '')
+          .replace(/^(?:Active Recall:\s*)/i, '')
+          .trim();
+
+      const items = recallItemsRes.data as Array<Record<string, any>>;
       const preserved = items
-        .filter((i) => (i.retention_estimate ?? 1.0) >= 0.7)
-        .map((i) => ({
+        .filter((i: any) => (i.retention_estimate ?? 1.0) >= 0.7)
+        .map((i: any) => ({
           id: i.id,
-          conceptTitle: i.prompt,
+          conceptTitle: cleanConceptPrompt(i.prompt) || i.prompt,
           retentionPercent: Math.round((i.retention_estimate ?? 1.0) * 100),
           category: 'preserved' as const,
+          topicId: i.topic_id ?? null,
         }));
       const fading = items
-        .filter((i) => (i.retention_estimate ?? 1.0) < 0.7)
-        .map((i) => ({
+        .filter((i: any) => (i.retention_estimate ?? 1.0) < 0.7)
+        .map((i: any) => ({
           id: i.id,
-          conceptTitle: i.prompt,
+          conceptTitle: cleanConceptPrompt(i.prompt) || i.prompt,
           retentionPercent: Math.round((i.retention_estimate ?? 1.0) * 100),
           category: 'fading' as const,
+          topicId: i.topic_id ?? null,
         }));
 
       memoryVault = {
@@ -300,53 +480,412 @@ export async function getHorizonDashboardData(
         fadingItems: fading.slice(0, 4),
         quickSessionDuration: '~4 mnt',
       };
-    }
-
-    // 3. Merge Reflections
-    let compass = fallback.compass;
-    const totalReflections = reflectionsCountRes.count ?? fallback.compass.totalReflectionsCount;
-    if (latestReflectionRes.data) {
-      const latest = latestReflectionRes.data;
-      compass = {
-        ...fallback.compass,
-        id: latest.id,
-        quote: latest.reflection_notes || fallback.compass.quote,
-        totalReflectionsCount: totalReflections,
-        reflectionSavedNumber: totalReflections,
-      };
-    } else {
-      compass = {
-        ...fallback.compass,
-        totalReflectionsCount: totalReflections,
-        reflectionSavedNumber: totalReflections,
-      };
-    }
-
-    // 4. Merge Pipeline & Completed Missions
-    let pipeline = fallback.pipeline;
-    if (missionsRes.data && missionsRes.data.length > 0) {
-      const completedMissions = missionsRes.data.filter((m) => m.status === 'completed');
-      if (completedMissions.length > 0) {
-        pipeline = pipeline.map((item) => {
-          if (
-            item.id === 'pipe-2' &&
-            completedMissions.some(
-              (m) =>
-                m.title.toLowerCase().includes('webhook') ||
-                m.title.toLowerCase().includes('vps')
-            )
-          ) {
-            return {
-              ...item,
-              badgeLabel: 'Tuntas Terverifikasi (3-Layer)',
-              badgeVariant: 'success',
-              progressPercent: 100,
-            };
-          }
-          return item;
-        });
+    } else if (activeTopic?.ai_modules) {
+      const rawAiModules = (activeTopic.ai_modules as Array<Record<string, any>>) || [];
+      const mod01 = rawAiModules.find((m) => m.moduleNumber === '01');
+      const subtopics: string[] = Array.isArray(mod01?.subtopics)
+        ? mod01.subtopics.filter((s): s is string => typeof s === 'string')
+        : [];
+      if (subtopics.length > 0) {
+        const preserved = subtopics.slice(0, 3).map((s, idx) => ({
+          id: `concept-${idx + 1}`,
+          conceptTitle: s,
+          retentionPercent: 95 - idx * 5,
+          category: 'preserved' as const,
+        }));
+        const fading = subtopics.slice(3, 5).map((s, idx) => ({
+          id: `concept-${idx + 4}`,
+          conceptTitle: s,
+          retentionPercent: 55 - idx * 5,
+          category: 'fading' as const,
+        }));
+        memoryVault = {
+          preservedCount: preserved.length,
+          fadingCount: fading.length,
+          preservedItems: preserved,
+          fadingItems: fading,
+          quickSessionDuration: '~3 mnt',
+        };
       }
     }
+
+    // 4. Merge Reflections & Dynamic Emotional Friction Tracking
+    const recentReflections = (recentReflectionsRes?.data as Array<Record<string, any>> | null) || [];
+    const latestReflection = recentReflections[0] || null;
+
+    const emotionalDynamics: EmotionalDynamicsPoint[] = recentReflections.map((r: any) => {
+      let emotion: EmotionalFrictionState = 'Tenang';
+      const rawNotes = typeof r.reflection_notes === 'string' ? r.reflection_notes : '';
+      const match = rawNotes.match(/\[(?:Emosi|Kondisi):\s*(Tenang|Lelah|Overwhelmed|Stuck)\]/i);
+      if (match) {
+        const raw = match[1].toLowerCase();
+        if (raw === 'lelah') emotion = 'Lelah';
+        else if (raw === 'overwhelmed') emotion = 'Overwhelmed';
+        else if (raw === 'stuck') emotion = 'Stuck';
+        else emotion = 'Tenang';
+      } else if ((r.energy_level ?? 4) <= 2) {
+        emotion = 'Lelah';
+      } else if (rawNotes.toLowerCase().includes('stuck') || rawNotes.toLowerCase().includes('buntu')) {
+        emotion = 'Stuck';
+      } else if (rawNotes.toLowerCase().includes('overwhelm') || rawNotes.toLowerCase().includes('lelah')) {
+        emotion = 'Overwhelmed';
+      }
+
+      const calmMatch = rawNotes.match(/\[Calm:\s*(\d+)%?\]/i);
+      const calmScore = calmMatch ? parseInt(calmMatch[1], 10) : undefined;
+      let source: 'whatsapp_hermes' | 'web_hermes' | 'manual' = 'manual';
+      if (rawNotes.includes('[Analisis Hermes WA]')) {
+        source = 'whatsapp_hermes';
+      } else if (rawNotes.includes('[Analisis Hermes Web]')) {
+        source = 'web_hermes';
+      }
+
+      const cleanSnippet = rawNotes
+        .replace(/\[(?:Emosi|Kondisi):\s*[^\]]+\]/gi, '')
+        .replace(/\[Calm:\s*[^\]]+\]/gi, '')
+        .replace(/^[“"]|[”"]$/g, '')
+        .trim();
+
+      return {
+        id: r.id,
+        createdAt: r.created_at,
+        energyLevel: r.energy_level ?? 4,
+        confidenceRating: r.confidence_rating ?? 4,
+        difficultyRating: r.difficulty_rating ?? 3,
+        emotion,
+        noteSnippet: cleanSnippet.slice(0, 100),
+        calmScore,
+        source,
+      };
+    });
+
+    const latestFriction = emotionalDynamics[0]?.emotion || 'Tenang';
+    const latestEnergy = emotionalDynamics[0]?.energyLevel ?? 4;
+    let mentalConditionLabel = 'Kondisi: Tenang & Fokus';
+    let isMentalReadyForAction = totalReflections > 0;
+
+    if (totalReflections === 0) {
+      mentalConditionLabel = 'Kondisi: Siap Refleksi';
+      isMentalReadyForAction = false;
+    } else if (latestFriction === 'Lelah' || latestEnergy <= 2) {
+      mentalConditionLabel = 'Kondisi: Butuh Rekalibrasi';
+      isMentalReadyForAction = false;
+    } else if (latestFriction === 'Overwhelmed') {
+      mentalConditionLabel = 'Kondisi: Kejenuhan Kognitif';
+      isMentalReadyForAction = false;
+    } else if (latestFriction === 'Stuck') {
+      mentalConditionLabel = 'Kondisi: Butuh Penyelarasan Nalar';
+      isMentalReadyForAction = true;
+    } else {
+      mentalConditionLabel = 'Kondisi: Tenang & Fokus';
+      isMentalReadyForAction = true;
+    }
+
+    const mentalStatus: MentalHealthStatus = {
+      conditionLabel: mentalConditionLabel,
+      frictionState: latestFriction,
+      energyLevel: latestEnergy,
+      isReadyForAction: isMentalReadyForAction,
+      lastReflectedAt: latestReflection?.created_at || null,
+    };
+
+    let compass: DailyCompassReflection = {
+      ...fallback.compass,
+      timeWib: currentWibTime,
+      cognitivePhase,
+      totalReflectionsCount: totalReflections,
+      reflectionSavedNumber: totalReflections,
+    };
+    if (latestReflection) {
+      const rawNotes = latestReflection.reflection_notes?.trim() || '';
+      // Strip all bracketed metadata prefixes (e.g. [Emosi: ...], [Calm: 40%], [Analisis Hermes Web]:)
+      let strippedNotes = rawNotes.replace(/^(\[[^\]]+\]\s*)+:?\s*/i, '').trim();
+      strippedNotes = strippedNotes.replace(/^(?:Analisis Hermes(?: Web| WA)?|Refleksi Suara Sokratis):\s*/i, '').trim();
+
+      // Clean raw log artifacts from Socratic chat dialogue
+      let cleanQuote = fallback.compass.quote;
+      if (strippedNotes) {
+        if (strippedNotes.startsWith('[Dialog Sokratis') || strippedNotes.includes('| Jawab:')) {
+          // If it's a recorded Socratic turn, extract Socrates' guidance/wisdom
+          const answerMatch = strippedNotes.match(/\|\s*Jawab:\s*([^]+)/i);
+          if (answerMatch && answerMatch[1]) {
+            const rawAnswer = answerMatch[1].replace(/\.{3,}$/, '').trim();
+            // Take the first 1-2 sentences as a crisp philosophical thought
+            const sentences = rawAnswer.split(/(?<=[.!?])\s+/);
+            const excerpt = sentences.slice(0, 2).join(' ').trim();
+            cleanQuote = excerpt.length > 20 ? `“${excerpt}”` : fallback.compass.quote;
+          } else {
+            cleanQuote = fallback.compass.quote;
+          }
+        } else if (strippedNotes.startsWith('Refleksi Suara Sokratis:')) {
+          const content = strippedNotes.replace(/^Refleksi Suara Sokratis:\s*["“]?/i, '').replace(/["”]?$/, '').trim();
+          cleanQuote = `“${content}”`;
+        } else {
+          cleanQuote = `“${strippedNotes.replace(/^[“"']+|[”"']+$/g, '')}”`;
+        }
+      }
+
+      compass = {
+        ...compass,
+        id: latestReflection.id,
+        quote: cleanQuote,
+        attribution: `Refleksi Diri #${totalReflections}`,
+      };
+    } else if (totalReflections === 0) {
+      compass.attribution = 'Belum ada catatan refleksi • Tuliskan kompas pertama';
+    }
+
+    // 5. Merge Pipeline & Active Modules
+    let pipeline: LearningPipelineModule[] = [];
+    const completedMissionsCount =
+      (missionsRes.data as Array<Record<string, any>> | null)?.filter((m: any) => m.status === 'completed').length ?? (stage3Verified ? 1 : 0);
+
+    if (activeTopic) {
+      const rawAiModules = (activeTopic.ai_modules as Array<Record<string, any>>) || [];
+      const mod01 = rawAiModules.find((m, idx) => m.moduleNumber === '01' || m.moduleNumber === 1 || m.module_number === '01' || idx === 0);
+      const mod02 = rawAiModules.find((m, idx) => m.moduleNumber === '02' || m.moduleNumber === 2 || m.module_number === '02' || idx === 1);
+      const mod03 = rawAiModules.find((m, idx) => m.moduleNumber === '03' || m.moduleNumber === 3 || m.module_number === '03' || idx === 2);
+
+      const realMod2Progress = stage3Verified
+        ? 100
+        : stage3Submitted
+        ? 75
+        : stage2Done
+        ? 50
+        : stage1Passed
+        ? 25
+        : 0;
+
+      pipeline = [
+        {
+          id: mod01?.id || `mod-01-${activeTopic.id}`,
+          moduleType: 'course',
+          title: mod01?.title || `Pahami: ${activeTopic.title}`,
+          badgeLabel: stage1Passed
+            ? 'Lolos Sokratis (100%)'
+            : m01Evaluation
+            ? 'Uji Sokratis Aktif'
+            : 'Siap Dimulai',
+          badgeVariant: stage1Passed
+            ? 'success'
+            : m01Evaluation
+            ? 'warning'
+            : 'tertiary',
+          description: mod01?.description || 'Pahami konsep esensial dan uji penalaran sokratis bersama Hermes.',
+          progressPercent: stage1Passed ? 100 : m01Evaluation ? 60 : 0,
+          metaText: stage1Passed
+            ? 'Nalar konsep telah teruji kuat dan diverifikasi tanpa miskonsepsi.'
+            : 'Materi siap didiskusikan secara sokratis di ruang obrolan /inbox.',
+        },
+        {
+          id: mod02?.id || `mod-02-${activeTopic.id}`,
+          moduleType: 'project',
+          title: mod02?.title || `Praktik: ${activeTopic.title}`,
+          badgeLabel: stage3Verified
+            ? 'Tuntas Terverifikasi (3-Layer)'
+            : stage3Submitted
+            ? 'Menunggu Verifikasi'
+            : stage1Passed
+            ? 'Sedang Dikerjakan'
+            : 'Terkunci (Selesaikan Modul 01)',
+          badgeVariant: stage3Verified
+            ? 'success'
+            : stage3Submitted || stage1Passed
+            ? 'warning'
+            : 'muted',
+          description:
+            mod02?.description ||
+            activeTopic.desired_outcome ||
+            'Buat karya fisik nyata yang membuktikan penerapan konsep dan unggah buktinya.',
+          progressPercent: realMod2Progress,
+          metaText: stage3Verified
+            ? 'Bukti fisik karya nyata telah lolos verifikasi rubrik kognitif.'
+            : stage1Passed
+            ? 'Waktunya mengubah teori menjadi aksi nyata. Terapkan konsep dan unggah buktinya.'
+            : 'Kunci modul terbuka setelah pemahaman Modul 01 diverifikasi oleh Socrates.',
+        },
+        {
+          id: mod03?.id || `mod-03-${activeTopic.id}`,
+          moduleType: 'review',
+          title: mod03?.title || `Ulas & Refleksi: ${activeTopic.title}`,
+          badgeLabel: stage2Done
+            ? 'Refleksi Tersimpan'
+            : stage1Passed
+            ? 'Siap Refleksi'
+            : 'Terkunci',
+          badgeVariant: stage2Done
+            ? 'success'
+            : stage1Passed
+            ? 'warning'
+            : 'muted',
+          description:
+            mod03?.description ||
+            'Konsolidasi memori jangka panjang agar tidak terjadi kelupaan kognitif.',
+          progressPercent: stage2Done ? 100 : stage1Passed ? 40 : 0,
+          metaText: 'Konsolidasi memori dan refleksi batin untuk ketahanan pemahaman jangka panjang.',
+        },
+      ];
+    } else if (missionsRes.data && missionsRes.data.length > 0) {
+      pipeline = (missionsRes.data as Array<Record<string, any>>).map((m: any, idx: number) => ({
+        id: m.id,
+        moduleType: (idx === 0 ? 'project' : idx === 1 ? 'review' : 'course') as any,
+        title: m.title,
+        badgeLabel:
+          m.status === 'completed'
+            ? 'Tuntas Terverifikasi (3-Layer)'
+            : m.status === 'in_progress'
+            ? 'Sedang Dikerjakan'
+            : 'Siap Dikerjakan',
+        badgeVariant:
+          m.status === 'completed'
+            ? ('success' as const)
+            : m.status === 'in_progress'
+            ? ('warning' as const)
+            : ('tertiary' as const),
+        description: m.description || undefined,
+        progressPercent: m.status === 'completed' ? 100 : m.status === 'in_progress' ? 60 : 0,
+      }));
+    }
+
+    // 6. Dynamic Stepper Manifestation based on real learning progress
+    let manifestation = fallback.manifestation;
+    if (activeTopic || totalReflections > 0 || completedMissionsCount > 0) {
+      manifestation = {
+        ...fallback.manifestation,
+        cycleNumber,
+        title: activeTopic?.title
+          ? `Alur Manifestasi: ${activeTopic.title}`
+          : fallback.manifestation.title,
+        subtitle: activeTopic?.title
+          ? `Siklus Aktif #${cycleNumber} • Dari pemahaman sokratis hingga bukti karya nyata`
+          : fallback.manifestation.subtitle,
+        stages: [
+          {
+            id: 'stage-1',
+            stepNumber: '01 PAHAM',
+            title: 'Sintesis Literatur & Sokratis',
+            statusLabel: stage1Passed
+              ? '100% Lolos'
+              : m01Evaluation
+              ? 'Uji Nalar'
+              : activeTopic
+              ? 'Mulai'
+              : 'Menunggu',
+            subtext: stage1Passed
+              ? 'Nalar Sokratis Teruji'
+              : m01Evaluation
+              ? 'Dialog Aktif Socrates'
+              : activeTopic
+              ? 'Pahami Prinsip Kunci'
+              : 'Pahami Prinsip Dasar',
+            isCompleted: stage1Passed,
+            isActive: !stage1Passed && !!activeTopic,
+            isPending: !activeTopic,
+          },
+          {
+            id: 'stage-2',
+            stepNumber: '02 REFLEKSI',
+            title: 'Refleksi Nalar Sokratis',
+            statusLabel:
+              totalReflections > 0
+                ? `Tersimpan (${totalReflections})`
+                : stage1Passed
+                ? 'Siap Refleksi'
+                : 'Menunggu',
+            subtext:
+              totalReflections > 0
+                ? `${totalReflections} Catatan Refleksi`
+                : stage1Passed
+                ? 'Tuliskan Jurnal Nalar'
+                : 'Kuis & Jurnal Belajar',
+            isCompleted: totalReflections > 0,
+            isActive: totalReflections === 0 && stage1Passed,
+            isPending: !stage1Passed && totalReflections === 0,
+          },
+          {
+            id: 'stage-3',
+            stepNumber: '03 AKSI FISIK',
+            title: 'Praktik Lapangan (Nglakoni)',
+            statusLabel: stage3Verified
+              ? 'Terverifikasi'
+              : stage3Submitted
+              ? 'Menunggu'
+              : stage2Done
+              ? 'Siap Praktik'
+              : 'Terkunci',
+            subtext: stage3Verified
+              ? 'Bukti Fisik Tuntas'
+              : stage3Submitted
+              ? 'Bukti Telah Diunggah'
+              : stage2Done
+              ? 'Unggah Bukti Lapangan'
+              : 'Praktik Nyata Lapangan',
+            isCompleted: stage3Verified,
+            isActive: !stage3Verified && stage2Done,
+            isPending: !stage2Done && !stage3Submitted,
+          },
+          {
+            id: 'stage-4',
+            stepNumber: '04 KARYA',
+            title: 'Publikasi Portofolio',
+            statusLabel: stage3Verified ? '1/1 Selesai' : '0/1',
+            subtext: stage3Verified ? 'Portofolio Otentik' : 'Publikasi Portofolio',
+            isCompleted: stage3Verified,
+            isActive: false,
+            isPending: !stage3Verified,
+          },
+        ],
+      };
+    }
+
+    // 7. Dynamic Contemplation Quotes synchronized with current emotional friction
+    let contemplationQuotes: ContemplationQuote[] = DEFAULT_CONTEMPLATION_QUOTES;
+    try {
+      const { data: dbQuotes, error: quotesErr } = await supabase
+        .from('contemplation_quotes')
+        .select('*')
+        .eq('is_active', true);
+
+      if (!quotesErr && dbQuotes && dbQuotes.length > 0) {
+        contemplationQuotes = dbQuotes.map((q: any) => ({
+          id: q.id,
+          targetEmotion: q.target_emotion,
+          category: q.category,
+          quote: q.quote,
+          subQuote: q.sub_quote || undefined,
+          authorOrSource: q.author_or_source || undefined,
+        }));
+      }
+    } catch {
+      // Safe fallback to curated default quotes
+    }
+
+    const activeContemplationQuote =
+      contemplationQuotes.find((q) => q.targetEmotion === latestFriction) ||
+      contemplationQuotes.find((q) => q.targetEmotion === 'Tenang') ||
+      contemplationQuotes[0];
+
+    const circadianEval = evaluateCircadianSchedule(
+      {
+        timezone: learner.timezone,
+        activeStartTime: learner.activeStartTime,
+        dndStartTime: learner.dndStartTime,
+        schedulerMode: learner.schedulerMode,
+      },
+      latestFriction
+    );
+
+    const circadian: CircadianRhythmStatus = {
+      ...fallback.circadian,
+      hermesStatus: circadianEval.status,
+      hermesStatusLabel:
+        circadianEval.status === 'quiet_hours'
+          ? 'Hermes: Jam Tenang'
+          : circadianEval.status === 'fatigued_hold'
+          ? 'Hermes: Rekomendasi Istirahat'
+          : 'Hermes: Siaga Belajar',
+      isQuietHours: circadianEval.isQuietHours,
+    };
 
     return {
       ...fallback,
@@ -354,6 +893,12 @@ export async function getHorizonDashboardData(
       memoryVault,
       compass,
       pipeline,
+      manifestation,
+      mentalStatus,
+      emotionalDynamics,
+      contemplationQuotes,
+      activeContemplationQuote,
+      circadian,
     };
   } catch {
     return fallback;
@@ -373,11 +918,16 @@ export async function recordReflection(
     throw new Error('Learner identity not found');
   }
 
+  let formattedNotes = (payload.reflectionNotes || '').trim();
+  if (payload.frictionState && !formattedNotes.includes(`[Kondisi: ${payload.frictionState}]`)) {
+    formattedNotes = `[Kondisi: ${payload.frictionState}] ${formattedNotes}`;
+  }
+
   const { data, error } = await supabase
     .from('reflections')
     .insert({
       learner_id: learnerId,
-      reflection_notes: payload.reflectionNotes,
+      reflection_notes: formattedNotes,
       difficulty_rating: payload.difficultyRating ?? 3,
       confidence_rating: payload.confidenceRating ?? 3,
       energy_level: payload.energyLevel ?? 4,
@@ -693,7 +1243,7 @@ export async function getVerifiedProofGallery(
       verifiedLabel: 'Verified Vision AI',
       imageUrl: item.media_url,
       insightText:
-        'Validasi: Artefak fisik dan pemahaman sokratis terkonfirmasi otentik oleh Agent Hermes.',
+        'Validasi: Artefak fisik dan pemahaman sokratis terkonfirmasi otentik oleh AI Sokratis.',
     };
   });
 }
@@ -712,31 +1262,27 @@ export async function activateBacklogTarget(
     'backlog-3': 'Desain Sistem Spaced Repetition Otomatis',
   };
 
+  let targetTitle = targetTitles[targetId];
+
+  if (!targetTitle) {
+    try {
+      const { data: topic } = await supabase
+        .from('topics')
+        .select('title, description')
+        .eq('id', targetId)
+        .maybeSingle();
+      if (topic?.title) targetTitle = topic.title;
+    } catch {
+      // ignore
+    }
+  }
+
+  if (!targetTitle) {
+    targetTitle = 'Target Mandiri Baru';
+  }
+
   const isUUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetId);
-  let targetTitle = targetTitles[targetId] || 'Target Mandiri Baru';
-
-  const learnerId = await getOrCreateLearnerId(authUserId, undefined, supabase);
-
-  if (!learnerId) {
-    return {
-      id: `mission-${Date.now()}`,
-      learner_id: 'default-learner',
-      title: `PROYEK: ${targetTitle}`,
-      description: 'Eksekusi fisik materi kurikulum dan buktikan via 3-Layer Proof.',
-      status: 'awaiting_proof',
-      mission_type: 'nglakoni_physical_proof',
-      created_at: new Date().toISOString(),
-    };
-  }
-
-  if (isUUID) {
-    const { data: topic } = await supabase
-      .from('topics')
-      .select('title, description')
-      .eq('id', targetId)
-      .single();
-    if (topic?.title) targetTitle = topic.title;
-  }
+  const learnerId = (await getOrCreateLearnerId(authUserId, undefined, supabase)) || 'default-learner';
 
   try {
     const { data: newMission, error } = await supabase
@@ -764,6 +1310,39 @@ export async function activateBacklogTarget(
       };
     }
 
+    // Synchronize to pipeline deals so it shows in Kanban Stage 03 Aksi Nyata
+    try {
+      const { data: defaultPipeline } = await supabase
+        .from('pipelines')
+        .select('id, account_id')
+        .limit(1)
+        .maybeSingle();
+
+      if (defaultPipeline) {
+        const { data: stage } = await supabase
+          .from('pipeline_stages')
+          .select('id')
+          .eq('pipeline_id', defaultPipeline.id)
+          .or('name.ilike.%aksi%,position.eq.2')
+          .limit(1)
+          .maybeSingle();
+
+        if (stage) {
+          await supabase.from('deals').insert({
+            pipeline_id: defaultPipeline.id,
+            stage_id: stage.id,
+            account_id: defaultPipeline.account_id,
+            user_id: authUserId,
+            title: `PROYEK: ${targetTitle}`,
+            value: 45,
+            status: 'open',
+          });
+        }
+      }
+    } catch (dealSyncErr) {
+      console.warn('[activateBacklogTarget] Deal sync note:', dealSyncErr);
+    }
+
     return newMission;
   } catch {
     return {
@@ -782,129 +1361,73 @@ export async function activateBacklogTarget(
 // Peta Langkah Belajar (Perencana Target Mandiri) Service Methods
 // =============================================================================
 
-export function getDefaultLearningPathsData(userName = 'Alif'): LearningPathsPageData {
+export function getDefaultLearningPathsData(userName = 'Pembelajar'): LearningPathsPageData {
   return {
     learnerName: userName,
-    activeTargetCount: 2,
-    streakDays: 14,
+    activeTargetCount: 0,
+    streakDays: 1,
     sprint: {
-      sprintNumber: 4,
-      sprintTitle: 'Target Utama Aktif (Sprint #04)',
-      lastUpdatedLabel: 'Siklus Mingguan • Diperbarui 32 menit lalu',
+      sprintNumber: 1,
+      sprintTitle: 'Target Utama Aktif (Sprint #01)',
+      lastUpdatedLabel: 'Siklus Pembelajaran Baru',
       targetGoal: {
-        id: 'target-sprint-4',
-        badge: 'Active Goal',
-        difficulty: 'Tingkat Menengah',
-        timeEstimate: '4-6 Jam Total',
-        title: 'Deploy Webhook Next.js ke VPS 4GB',
+        id: 'target-initial',
+        badge: 'Target Baru',
+        difficulty: 'Mulai Mandiri',
+        timeEstimate: 'Fleksibel',
+        title: 'Belum Ada Target Pembelajaran Aktif',
         description:
-          'Membangun jembatan serverless ingestion mandiri untuk menerima data webhook Meta WhatsApp dan menyimpannya secara atomik ke database Postgres.',
-        progressPercent: 60,
-        milestoneRatioLabel: '3 dari 5 milestone lolos uji',
+          'Rancang target kurikulum pertama Anda menggunakan AI Breakdown Generator di atas atau kirimkan topik belajar yang ingin Anda kuasai via chat WhatsApp.',
+        progressPercent: 0,
+        milestoneRatioLabel: '0 milestone dimulai',
       },
       modules: [
         {
-          id: 'mod-1',
+          id: 'mod-init-1',
           moduleNumber: '01',
           moduleType: 'course',
-          typeLabel: 'MODUL 01 • KURSUS',
-          title: 'Konsep Webhook & Arsitektur API Gateway',
+          typeLabel: 'MODUL 01 • SINTESIS KONSEP',
+          title: 'Pahami Prinsip Esensial Topik',
           description:
-            'Pemahaman verifikasi token signature HMAC SHA-256 dan siklus retry request HTTP idempotency berhasil diuji melalui simulasi kuis.',
-          status: 'completed',
-          statusLabel: 'Selesai (100%)',
-          durationLabel: 'Teori & Analogi (10 Menit)',
+            'Eksplorasi konsep dasar bersama AI Sokratis melalui dialog nalar reflektif.',
+          status: 'active',
+          statusLabel: 'Siap Dimulai',
+          durationLabel: '15 Menit Refleksi',
         },
         {
-          id: 'mod-2',
+          id: 'mod-init-2',
           moduleNumber: '02',
           moduleType: 'project',
-          typeLabel: 'MODUL 02 • PROYEK NYATA',
-          title: 'Deploy Webhook Next.js ke VPS via Docker Compose',
+          typeLabel: 'MODUL 02 • AKSI NYATA',
+          title: 'Praktik Lapangan (Nglakoni)',
           description:
-            'Konfigurasikan reverse proxy Nginx dan container isolated Docker untuk mengekspos endpoint POST secara publik ke Meta Developer Console tanpa crash.',
-          status: 'active',
-          statusLabel: 'Langkah Aktif Saat Ini',
-          durationLabel: 'Estimasi Waktu: 45 Menit Fokus Penuh',
-          checklist: [
-            {
-              id: 'chk-1',
-              text: 'Buat file Dockerfile multi-stage build untuk Next.js standalone',
-              isCompleted: true,
-            },
-            {
-              id: 'chk-2',
-              text: "Konfigurasi port mapping 3000:3000 & SSL Let's Encrypt",
-              isCompleted: true,
-            },
-            {
-              id: 'chk-3',
-              text: 'Jalankan docker compose up -d dan validasi payload masuk',
-              codeSnippet: 'docker compose up -d',
-              isCompleted: false,
-            },
-          ],
-          gaugePercent: 60,
-          gaugePhase: 'fase 2',
-          deadlineLabel: 'Batas Selesai: 18:00 WIB',
-          serverConnectionLabel: 'Terhubung ke Sandbox Server #01',
-        },
-        {
-          id: 'mod-3',
-          moduleNumber: '03',
-          moduleType: 'review',
-          typeLabel: 'MODUL 03 • REVIEW',
-          title: 'Active Recall & Memory Fog Test',
-          description:
-            'Terbuka otomatis setelah Proyek Module 2 diverifikasi foto aksi fisik dan tes curl respons 200 OK via bot WhatsApp.',
+            'Terapkan pemahaman dalam bentuk karya fisik atau proyek nyata setelah memahami konsep dasar.',
           status: 'locked',
           statusLabel: 'Terkunci',
-          prerequisiteLabel: 'Prasyarat Kuis WA',
-          waitingLabel: 'Menunggu Modul 02',
+          durationLabel: 'Aksi Nyata',
+          prerequisiteLabel: 'Prasyarat: Selesaikan Modul 01',
+          waitingLabel: 'Menunggu Modul 01 selesai',
+        },
+        {
+          id: 'mod-init-3',
+          moduleNumber: '03',
+          moduleType: 'review',
+          typeLabel: 'MODUL 03 • RETENSI NALAR',
+          title: 'Active Recall & Evaluasi',
+          description:
+            'Uji ingatan jangka panjang melalui kuis nalar Sokratis. Terbuka setelah Aksi Nyata terverifikasi.',
+          status: 'locked',
+          statusLabel: 'Terkunci',
+          durationLabel: 'Kuis Kilat',
+          prerequisiteLabel: 'Prasyarat: Selesaikan Modul 02',
+          waitingLabel: 'Menunggu Modul 02 selesai',
         },
       ],
     },
-    backlog: [
-      {
-        id: 'backlog-1',
-        statusTag: 'queue',
-        statusLabel: 'Antrean',
-        moduleCountLabel: '5 Modul Mikro',
-        title: 'Optimasi Vector RAG Supabase (pgvector)',
-        description:
-          'Penerapan Hybrid Search (Full-text BM25 + Vector Distance) untuk kueri dokumen multi-bahasa dengan latency < 80ms.',
-        categoryTag: 'AI Ready',
-        categoryIcon: 'brain',
-        ctaLabel: 'Mulai Sekarang',
-      },
-      {
-        id: 'backlog-2',
-        statusTag: 'queue',
-        statusLabel: 'Antrean',
-        moduleCountLabel: '4 Modul Mikro',
-        title: 'Arsitektur Multi-Provider LLM Gateway',
-        description:
-          'Membangun failover pipeline otomatis antara OpenAI, Claude, dan Groq untuk zero-downtime AI agent.',
-        categoryTag: 'Cloud Infra',
-        categoryIcon: 'network',
-        ctaLabel: 'Mulai Sekarang',
-      },
-      {
-        id: 'backlog-3',
-        statusTag: 'draft',
-        statusLabel: 'Draf Ide',
-        moduleCountLabel: '3 Modul Mikro',
-        title: 'Desain Sistem Spaced Repetition Otomatis',
-        description:
-          'Algoritma SuperMemo SM-2 sederhana yang diintegrasikan ke webhook WhatsApp untuk pengingat pagi hari.',
-        categoryTag: 'Perlu Draf',
-        categoryIcon: 'file-edit',
-        ctaLabel: 'Detail',
-      },
-    ],
+    backlog: [],
     mindfulQuote: {
       text: '“Ilmu iku kelakone kanthi laku — Pemahaman mendalam tidak lahir dari menimbun bacaan, melainkan dari mengeksekusi aksi nyata terkecil.”',
-      consistencyLabel: 'Konsistensi: 14 Hari Beruntun',
+      consistencyLabel: 'Konsistensi: Mulai Hari Ini',
     },
   };
 }
@@ -914,7 +1437,13 @@ export async function getLearningPathsData(
   userEmail: string | undefined,
   supabase: SupabaseClient
 ): Promise<LearningPathsPageData> {
-  const fallback = getDefaultLearningPathsData(userEmail ? userEmail.split('@')[0] : 'Alif');
+  const isAnonymousEmail =
+    userEmail?.startsWith('anon-') ||
+    userEmail?.startsWith('anon@') ||
+    userEmail?.endsWith('@nomadic-compass.internal');
+  const fallback = getDefaultLearningPathsData(
+    userEmail && !isAnonymousEmail ? userEmail.split('@')[0] : 'Pembelajar'
+  );
 
   try {
     const learnerId = await getOrCreateLearnerId(authUserId, userEmail, supabase);
@@ -932,25 +1461,47 @@ export async function getLearningPathsData(
       return fallback;
     }
 
-    // Merge active topics into backlog if available
+    const activeTopic = topicsData.find((t) => t.status === 'active') || topicsData[0];
+
+    // Use AI-generated modules if stored on the active topic, else use default modules
+    const sprintModules =
+      Array.isArray(activeTopic.ai_modules) && activeTopic.ai_modules.length > 0
+        ? (activeTopic.ai_modules as import('@/lib/horizon/types').LearningPathModule[])
+        : fallback.sprint.modules;
+
+    const customSprint: LearningPathSprint = {
+      ...fallback.sprint,
+      sprintTitle: `Target Aktif: ${activeTopic.title.split(' ').slice(0, 4).join(' ')}`,
+      lastUpdatedLabel: `Dibuat ${new Date(activeTopic.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'short' })}`,
+      targetGoal: {
+        ...fallback.sprint.targetGoal,
+        id: activeTopic.id,
+        title: activeTopic.title,
+        description: activeTopic.description || 'Target pembelajaran mandiri aktif.',
+      },
+      modules: sprintModules,
+    };
+
+    // Merge remaining topics into backlog
     const customBacklogs: LearningTargetBacklog[] = topicsData
-      .filter((t) => t.status === 'active' && t.id !== fallback.sprint.targetGoal.id)
+      .filter((t) => t.id !== activeTopic.id)
       .map((t, idx) => ({
         id: t.id,
         statusTag: idx % 2 === 0 ? 'queue' : 'draft',
         statusLabel: idx % 2 === 0 ? 'Antrean' : 'Draf Ide',
-        moduleCountLabel: 'Modul Mandiri',
+        moduleCountLabel: Array.isArray(t.ai_modules) ? `${t.ai_modules.length} Modul AI` : 'Modul Mandiri',
         title: t.title,
         description: t.description || t.desired_outcome || 'Topik mandiri yang dirancang via AI Sokratis.',
-        categoryTag: 'Eksplorasi AI',
+        categoryTag: Array.isArray(t.ai_modules) ? 'AI Generated' : 'Eksplorasi AI',
         categoryIcon: 'brain' as const,
         ctaLabel: 'Mulai Sekarang',
       }));
 
     return {
       ...fallback,
+      sprint: customSprint,
       activeTargetCount: topicsData.filter((t) => t.status === 'active').length || fallback.activeTargetCount,
-      backlog: customBacklogs.length > 0 ? customBacklogs : fallback.backlog,
+      backlog: customBacklogs,
     };
   } catch {
     return fallback;
@@ -959,7 +1510,12 @@ export async function getLearningPathsData(
 
 export async function createLearningTarget(
   authUserId: string,
-  payload: { title: string; description?: string; desiredOutcome?: string },
+  payload: {
+    title: string;
+    description?: string;
+    desiredOutcome?: string;
+    aiModules?: import('@/lib/horizon/types').LearningPathModule[];
+  },
   supabase: SupabaseClient
 ) {
   const learnerId = await getOrCreateLearnerId(authUserId, undefined, supabase);
@@ -975,6 +1531,7 @@ export async function createLearningTarget(
       description: payload.description || 'Target kurikulum dari AI Breakdown Generator',
       desired_outcome: payload.desiredOutcome || 'Aksi nyata tuntas terverifikasi',
       status: 'active',
+      ...(payload.aiModules ? { ai_modules: payload.aiModules } : {}),
     })
     .select()
     .single();
@@ -985,3 +1542,4 @@ export async function createLearningTarget(
 
   return data;
 }
+

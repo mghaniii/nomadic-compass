@@ -1,0 +1,1 @@
+"""Queue bridge boundary for the official NousResearch Hermes gateway."""

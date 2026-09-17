@@ -30,6 +30,7 @@ export interface JobRecord {
   completed_at: string | null;
   failed_at: string | null;
   error_details: Record<string, unknown> | null;
+  idempotency_key: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -40,6 +41,7 @@ export interface EnqueueJobOptions {
   payload: Record<string, unknown>;
   runAt?: Date | string;
   maxAttempts?: number;
+  idempotencyKey?: string;
 }
 
 export type OutboxStatus = 'pending' | 'processing' | 'published' | 'failed';

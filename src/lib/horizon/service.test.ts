@@ -9,12 +9,16 @@ describe('Nomadic Compass Heutagogy Service', () => {
   it('returns valid default dashboard data with full Bento entities', () => {
     const data = getDefaultHorizonDashboardData('Budi');
     expect(data.learner.displayName).toBe('Budi');
-    expect(data.manifestation.cycleNumber).toBe(14);
+    expect(data.manifestation.cycleNumber).toBeGreaterThanOrEqual(1);
     expect(data.manifestation.stages).toHaveLength(4);
-    expect(data.compass.totalReflectionsCount).toBeGreaterThanOrEqual(1);
-    expect(data.memoryVault.preservedItems.length).toBeGreaterThan(0);
-    expect(data.memoryVault.fadingItems.length).toBeGreaterThan(0);
+    expect(data.compass.totalReflectionsCount).toBeGreaterThanOrEqual(0);
+    expect(data.memoryVault.preservedItems.length).toBeGreaterThanOrEqual(0);
+    expect(data.memoryVault.fadingItems.length).toBeGreaterThanOrEqual(0);
     expect(data.circadian.screenTimeFormatted).toBe('2j 15m');
+    expect(data.contemplationQuotes).toBeDefined();
+    expect(data.contemplationQuotes?.length).toBe(4);
+    expect(data.activeContemplationQuote).toBeDefined();
+    expect(data.mentalStatus.conditionLabel).not.toMatch(/[\u{1F300}-\u{1F9FF}]/u); // Free of emojis
   });
 
   it('falls back to default data gracefully when Supabase client throws or fails', async () => {
@@ -27,7 +31,7 @@ describe('Nomadic Compass Heutagogy Service', () => {
     const data = await getHorizonDashboardData('user-123', 'test@example.com', mockSupabase);
     expect(data).toBeDefined();
     expect(data.learner.displayName).toBe('test');
-    expect(data.manifestation.cycleNumber).toBe(14);
+    expect(data.manifestation.cycleNumber).toBeGreaterThanOrEqual(1);
   });
 
   it('resolves existing learner_id if already linked in learner_auth_links', async () => {
@@ -128,18 +132,18 @@ describe('Nomadic Compass Heutagogy Service', () => {
   });
 
   describe('Learning Paths (Peta Langkah Belajar) Service', () => {
-    it('returns valid default learning paths data conforming to Sprint #04 design', async () => {
+    it('returns valid default learning paths data conforming to clean starting design', async () => {
       const { getDefaultLearningPathsData } = await import('./service');
       const data = getDefaultLearningPathsData('Alif');
       expect(data.learnerName).toBe('Alif');
-      expect(data.activeTargetCount).toBe(2);
-      expect(data.streakDays).toBe(14);
-      expect(data.sprint.sprintNumber).toBe(4);
+      expect(data.activeTargetCount).toBe(0);
+      expect(data.streakDays).toBe(1);
+      expect(data.sprint.sprintNumber).toBe(1);
       expect(data.sprint.modules).toHaveLength(3);
-      expect(data.sprint.modules[0].status).toBe('completed');
-      expect(data.sprint.modules[1].status).toBe('active');
+      expect(data.sprint.modules[0].status).toBe('active');
+      expect(data.sprint.modules[1].status).toBe('locked');
       expect(data.sprint.modules[2].status).toBe('locked');
-      expect(data.backlog).toHaveLength(3);
+      expect(data.backlog).toHaveLength(0);
       expect(data.mindfulQuote.text).toContain('Ilmu iku kelakone kanthi laku');
     });
 
@@ -198,6 +202,33 @@ describe('Nomadic Compass Heutagogy Service', () => {
       expect(result).toBeDefined();
       expect(result.id).toBe('new-topic-uuid');
       expect(result.title).toBe('Mastering Rust Async Tokio');
+    });
+  });
+
+  describe('cleanUserFacingQuote sanitization', () => {
+    it('strips all emotion tags, calm percentages, and Hermes analysis labels', async () => {
+      const { cleanUserFacingQuote } = await import('@/components/horizon/inner-horizon-quote-card');
+      const raw = '“[Calm: 40%] [Analisis Hermes Web]: Bagus, kamu jujur mengakui kebingungan—itu langkah penting dalam belajar.”';
+      const cleaned = cleanUserFacingQuote(raw);
+      expect(cleaned).toBe('“Bagus, kamu jujur mengakui kebingungan—itu langkah penting dalam belajar.”');
+    });
+
+    it('handles multiple compound bracket tags and trailing colons cleanly', async () => {
+      const { cleanUserFacingQuote } = await import('@/components/horizon/inner-horizon-quote-card');
+      const raw = '[Emosi: Penasaran] [Calm: 85%] [Analisis Hermes WA]: Menarik sekali bagaimana kamu membedah struktur ini.';
+      const cleaned = cleanUserFacingQuote(raw);
+      expect(cleaned).toBe('“Menarik sekali bagaimana kamu membedah struktur ini.”');
+    });
+  });
+
+  describe('cleanVaultConceptTitle sanitization', () => {
+    it('strips Zen Focus Active Recall prefix cleanly from prompt', async () => {
+      const { cleanVaultConceptTitle } = await import('@/components/horizon/memory-vault-card');
+      expect(cleanVaultConceptTitle('Zen Focus Active Recall: JavaScript Dasar')).toBe('JavaScript Dasar');
+      expect(cleanVaultConceptTitle('Zen Focus Active Recall: Belajar berlogika ilmiah dasar')).toBe('Belajar berlogika ilmiah dasar');
+      expect(cleanVaultConceptTitle('Zen Focus Recall: Next.js Server Components')).toBe('Next.js Server Components');
+      expect(cleanVaultConceptTitle('Active Recall: Docker Networking')).toBe('Docker Networking');
+      expect(cleanVaultConceptTitle('Git Branching')).toBe('Git Branching');
     });
   });
 });

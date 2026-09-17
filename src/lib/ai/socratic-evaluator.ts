@@ -1,0 +1,697 @@
+import { aiGateway } from './gateway';
+import type { ChatMessage } from './types';
+import { hybridSearchEngine } from './hybrid-search';
+
+// ---------------------------------------------------------------------------
+// Kamus Sub-Topik Wajib per Topik Belajar
+// Hermes mengarahkan dialog mencakup sub-topik ini sebelum menyatakan lulus.
+// isCompleted: true HANYA jika ≥ 70% sub-topik tercakup.
+// ---------------------------------------------------------------------------
+export const TOPIC_SUBTOPICS: Record<string, string[]> = {
+  'JavaScript Dasar': [
+    'Peran JavaScript di browser (interaktivitas & DOM manipulation)',
+    'Tipe data & variabel (var/let/const, primitive vs reference type)',
+    'Fungsi & scope (function declaration, arrow function, closure, lexical scope)',
+    'Kontrol alur (if/else, ternary, loop: for/while/forEach)',
+    'DOM & Event handling (querySelector, addEventListener, event object)',
+    'Async programming (callback, Promise, async/await, event loop)',
+    'Error handling (try/catch/finally, Error object)',
+  ],
+  'HTML Dasar': [
+    'Struktur dasar dokumen HTML (DOCTYPE, html, head, body)',
+    'Elemen semantik (header, nav, main, section, article, footer)',
+    'Form & input (form, input types, label, validasi atribut)',
+    'Atribut penting (id, class, href, src, alt)',
+    'Tabel & list (table, ul, ol, li)',
+  ],
+  'CSS Dasar': [
+    'Selektor & spesifisitas (class, id, element, pseudo-class)',
+    'Box model (margin, padding, border, width, height)',
+    'Flexbox (display flex, justify-content, align-items)',
+    'Grid layout (grid-template-columns, grid-area)',
+    'Responsive design (media query, viewport unit)',
+    'Variabel CSS & custom properties',
+  ],
+  'React Dasar': [
+    'JSX & rendering (createElement, JSX syntax)',
+    'Komponen & props (function component, prop types)',
+    'State & useState hook',
+    'useEffect & lifecycle',
+    'Event handling di React',
+    'Conditional rendering & list rendering',
+  ]
+};
+
+const DEFAULT_SUBTOPICS = [
+  'Definisi & prinsip fundamental topik',
+  'Struktur cara kerja & alur penerapan',
+  'Studi kasus & praktik nyata',
+  'Tantangan umum & cara mengatasinya',
+  'Standar kualitas & best practice',
+];
+
+export function getSubtopicsForTopic(topicTitle: string): string[] {
+  if (TOPIC_SUBTOPICS[topicTitle]) return TOPIC_SUBTOPICS[topicTitle];
+  const key = Object.keys(TOPIC_SUBTOPICS).find(k =>
+    topicTitle.toLowerCase().includes(k.toLowerCase()) ||
+    k.toLowerCase().includes(topicTitle.toLowerCase())
+  );
+  return key ? TOPIC_SUBTOPICS[key] : DEFAULT_SUBTOPICS;
+}
+
+export interface GenerateSocraticQuestionInput {
+  topicTitle: string;
+  subtopics?: string[];
+  previousFeedback?: string | null;
+}
+
+export async function generateSocraticQuestion(
+  input: GenerateSocraticQuestionInput
+): Promise<string> {
+  const { topicTitle, subtopics, previousFeedback } = input;
+  const list = subtopics && subtopics.length > 0 ? subtopics : getSubtopicsForTopic(topicTitle);
+
+  const fallbackQuestions: Record<string, string> = {
+    'JavaScript Dasar':
+      'Jelaskan konsep Closure dan Lexical Scope dalam JavaScript menggunakan analogi Anda sendiri, dan apa potensi masalah (seperti memory leak) yang bisa terjadi jika closure digunakan secara tidak tepat?',
+    'HTML Dasar':
+      'Jelaskan mengapa penggunaan elemen semantik (seperti header, main, article, nav) jauh lebih unggul dibandingkan sekadar menggunakan tag div generik, baik dari sisi aksesibilitas maupun struktur pohon DOM?',
+    'CSS Dasar':
+      'Jelaskan bagaimana konsep Box Model dan spesifisitas selektor bekerja dalam menentukan tampilan akhir sebuah elemen web, dan bagaimana Anda mengatasi konflik style yang tidak diinginkan?',
+    'Belajar berlogika ilmiah dasar':
+      'Jelaskan bagaimana Anda membedakan antara hubungan sebab-akibat (kausalitas) dengan sekadar korelasi kebetulan dalam suatu peristiwa, dan bagaimana prinsip falsifikasi membantu menguji kebenaran suatu hipotesis?',
+  };
+
+  const defaultFallback =
+    fallbackQuestions[topicTitle] ||
+    `Jelaskan prinsip fundamental dari "${topicTitle}", bagaimana alur logikanya bekerja dalam kasus nyata, dan apa konsekuensi atau kesalahpahaman yang sering terjadi jika prinsip tersebut diabaikan?`;
+
+  const systemPrompt = `Anda adalah Hermes, Pamong Sokratis dari Nous Research pada kurikulum mandiri Nomadic Compass.
+Tugas Anda adalah merumuskan SATU (1) pertanyaan evaluasi pemahaman konsep (Modul 01: Paham / Ngerti) yang menantang nalar penalaran pembelajar.
+
+Topik Belajar: "${topicTitle}"
+Area Sub-Topik Inti:
+${list.map((s, i) => `${i + 1}. ${s}`).join('\n')}
+${previousFeedback ? `Catatan Evaluasi Sebelumnya (Pembelajar butuh perbaikan di area ini):\n"${previousFeedback}"\n` : ''}
+
+Pedoman Perumusan Pertanyaan:
+1. JANGAN menanyakan definisi kamus hafalan (seperti "Sebutkan pengertian X").
+2. Rumuskan pertanyaan dialektis yang meminta pembelajar:
+   - Menjelaskan konsep inti dengan analogi atau pemahaman mereka sendiri (first principles).
+   - Menghubungkan sebab-akibat (misal: "Bagaimana cara kerjanya dan apa yang terjadi jika X salah diterapkan?").
+3. Gaya Bahasa: Bahasa Indonesia baku, hangat, jelas, dan intelektual.
+4. Kembalikan HANYA teks pertanyaan itu sendiri (1 hingga 2 kalimat pertanyaan yang padat dan tajam), tanpa pengantar, tanpa salam, dan tanpa tanda kutip.`;
+
+  try {
+    const response = await aiGateway.chat({
+      messages: [
+        { role: 'system', content: systemPrompt },
+        { role: 'user', content: `Rumuskan satu pertanyaan evaluasi pemahaman Sokratis untuk topik "${topicTitle}".` },
+      ],
+      temperature: 0.4,
+      preferredProvider: 'groq',
+    });
+
+    if (response.isGracefulFallback || !response.content.trim()) {
+      return defaultFallback;
+    }
+
+    let question = response.content.trim();
+    question = question.replace(/^["'`]+|["'`]+$/g, '').trim();
+    return question || defaultFallback;
+  } catch (err) {
+    console.warn('[socratic-evaluator] generateSocraticQuestion fallback note:', err);
+    return defaultFallback;
+  }
+}
+
+
+export interface SocraticEvaluationInput {
+  topicTitle: string;
+  question: string;
+  answer: string;
+}
+
+export interface SocraticEvaluationResult {
+  passed: boolean;
+  score: number; // 0.0 - 1.0
+  confidence: number; // 0.0 - 1.0
+  critical_misconception: boolean;
+  feedback: string;
+  provider?: string;
+  model?: string;
+}
+
+export async function evaluateSocraticAnswer(
+  input: SocraticEvaluationInput
+): Promise<SocraticEvaluationResult> {
+  const { topicTitle, question, answer } = input;
+
+  const trimmedAnswer = (answer || '').trim();
+  if (trimmedAnswer.length < 5) {
+    return {
+      passed: false,
+      score: 0.1,
+      confidence: 0.95,
+      critical_misconception: false,
+      feedback: 'Jawaban Anda terlalu singkat. Mohon jelaskan penalaran konsep Anda secara lebih terperinci.',
+    };
+  }
+
+  const systemPrompt = `Anda adalah Hermes, AI Socratic Gatekeeper pada sistem pembelajaran Nomadic Compass.
+Tugas Anda adalah mengevaluasi ketajaman nalar dan pemahaman konsep teknis pembelajar secara objektif dan mendalam.
+
+Topik Pembelajaran: "${topicTitle}"
+Pertanyaan Sokratis: "${question}"
+
+Standar Penilaian:
+1. Penalaran Konsep Nyata:
+   - Jika pembelajar menjelaskan konsep inti (seperti Closure, Lexical Scope, Hoisting, Event Loop, Mutability, dsb.) secara tepat, menjelaskan alur eksekusi kode, dan menyebutkan potensi bug/memory leak jika salah diterapkan, MAKA BERIKAN KELULUSAN (passed: true, score >= 0.70).
+2. Deteksi Jawaban Kosong / Bingung / Asal-asalan:
+   - Jika jawaban berupa tebakan tanpa dasar, kebingungan (contoh: "apa ya bingung", "ngasal", "tidak tahu", "gimana ya"), jawaban sangat pendek tanpa penjelasan, atau tidak menjawab esensi teknis:
+     -> passed: false
+     -> score: 0.1 - 0.4
+     -> critical_misconception: true (jika terdapat pemahaman keliru fatal) atau false
+     -> feedback: Berikan bimbingan pedagogis yang hangat dan memotivasi namun tetap tegas. Sebutkan konsep inti yang perlu mereka renungkan, dan ajak pembelajar untuk mencoba menjawab kembali.
+3. Standar Kelulusan:
+   - Pembelajar dinyatakan LULUS (passed: true) HANYA jika score >= 0.70 DAN tidak memiliki miskonsepsi fatal (critical_misconception: false).
+   - feedback: Berikan apresiasi spesifik atas poin-poin yang dipahami dengan benar dan sambut langkah mereka menuju Modul 02.
+
+Format Keluaran (Wajib JSON murni tanpa pembungkus Markdown):
+{
+  "passed": boolean,
+  "score": number,
+  "confidence": number,
+  "critical_misconception": boolean,
+  "feedback": string
+}`;
+
+  const messages: ChatMessage[] = [
+    { role: 'system', content: systemPrompt },
+    { role: 'user', content: `Jawaban Pembelajar:\n"${trimmedAnswer}"` },
+  ];
+
+  try {
+    const response = await aiGateway.chat({
+      messages,
+      temperature: 0.2,
+      responseFormat: { type: 'json_object' },
+      requiredCapability: 'json',
+      preferredProvider: 'groq',
+    });
+
+    if (response.isGracefulFallback) {
+      return {
+        passed: false,
+        score: 0.3,
+        confidence: 0.5,
+        critical_misconception: false,
+        feedback:
+          'Layanan evaluasi AI sedang mengalami kendala jaringan sementara. Silakan kirimkan kembali jawaban Anda beberapa saat lagi.',
+        provider: response.provider,
+        model: response.model,
+      };
+    }
+
+    let parsed: Record<string, unknown>;
+    try {
+      let cleanText = response.content.trim();
+      if (cleanText.startsWith('```')) {
+        cleanText = cleanText.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+      }
+      parsed = JSON.parse(cleanText);
+    } catch {
+      console.warn('[socratic-evaluator] Failed to parse JSON response:', response.content);
+      return {
+        passed: false,
+        score: 0.35,
+        confidence: 0.6,
+        critical_misconception: false,
+        feedback: 'Format balasan evaluasi tidak dapat dibaca oleh sistem. Mohon coba kirimkan kembali jawaban Anda.',
+        provider: response.provider,
+        model: response.model,
+      };
+    }
+
+    const score = typeof parsed.score === 'number' ? Math.max(0, Math.min(1, parsed.score)) : 0.3;
+    const confidence = typeof parsed.confidence === 'number' ? Math.max(0, Math.min(1, parsed.confidence)) : 0.8;
+    const critical_misconception = Boolean(parsed.critical_misconception);
+    const passed = Boolean(parsed.passed) && score >= 0.70 && !critical_misconception;
+    const feedback =
+      typeof parsed.feedback === 'string' && parsed.feedback.trim()
+        ? parsed.feedback.trim()
+        : (passed
+            ? 'Pemahaman konsep dasar diverifikasi dengan baik. Anda siap melanjutkan ke aksi nyata proyek!'
+            : 'Pemahaman konsep belum memenuhi standar kelulusan. Mohon periksa kembali materi dan coba jawab kembali.');
+
+    return {
+      passed,
+      score,
+      confidence,
+      critical_misconception,
+      feedback,
+      provider: response.provider,
+      model: response.model,
+    };
+  } catch (error) {
+    console.error('[socratic-evaluator] Error calling AI Gateway:', error);
+    return {
+      passed: false,
+      score: 0.2,
+      confidence: 0.5,
+      critical_misconception: false,
+      feedback: 'Terjadi kendala saat menghubungkan ke model AI evaluasi. Silakan ulangi sesaat lagi.',
+    };
+  }
+}
+
+/**
+ * Mendeteksi apakah pesan pembelajar berisi permintaan pencarian materi dari dokumen/PDF
+ * yang pernah diunggah ke Brain Knowledge Vault (Skill: nomadic_knowledge_vault).
+ */
+export function detectKnowledgeVaultSearchIntent(text: string): boolean {
+  const normalized = text.toLowerCase();
+  const searchKeywords = [
+    'cari di pdf',
+    'carikan materi',
+    'cari materi',
+    'dari pdf',
+    'di pdf',
+    'pdf yang',
+    'isi pdf',
+    '.pdf',
+    'pernah saya upload',
+    'pernah saya unggah',
+    'di catatan saya',
+    'catatan yang saya upload',
+    'dokumen saya',
+    'dokumen yang',
+    'baca dokumen',
+    'isi dokumen',
+    'knowledge vault',
+    'modul yang saya upload',
+    'materi yang saya upload',
+    'tolong carikan',
+    'bahas materi',
+    'silabus',
+    'rps',
+    'file yang',
+  ];
+  return searchKeywords.some((kw) => normalized.includes(kw));
+}
+
+export type SocraticPersona = 'sokratis' | 'santai' | 'sarkas' | 'lecture';
+
+export interface SocraticSentiment {
+  state: 'Tenang' | 'Lelah' | 'Overwhelmed' | 'Stuck';
+  calm_score: number; // 0 - 100
+  cognitive_friction_detected: boolean;
+}
+
+export interface SocraticDialogueTurn {
+  role: 'hermes' | 'learner';
+  text: string;
+  timestamp: string;
+}
+
+export interface SocraticDialogueInput {
+  topicTitle: string;
+  history: SocraticDialogueTurn[];
+  latestAnswer: string;
+  turnCount: number;
+  persona?: SocraticPersona;
+  /** Sub-topik yang sudah dicakup dari turn-turn sebelumnya */
+  coveredSubtopics?: string[];
+  /**
+   * Override sub-topik dari DB (hasil AI breakdown Modul 01).
+   * Jika ada, digunakan langsung — bypass kamus hardcoded TOPIC_SUBTOPICS.
+   * Untuk topik apapun yang user buat, bukan hanya 4 topik preset.
+   */
+  socraticSubtopics?: string[];
+  /** ID pembelajar aktif untuk integrasi pencarian dokumen Knowledge Vault */
+  learnerId?: string | null;
+  /** Client database Supabase untuk pencarian dokumen */
+  supabaseClient?: any;
+}
+
+export interface SocraticDialogueResult {
+  isCompleted: boolean;
+  score: number; // 0.0 - 1.0
+  hermesReply: string;
+  feedback: string;
+  critical_misconception: boolean;
+  /** Sub-topik BARU yang baru dicakup di turn ini */
+  newlyCoveredSubtopics: string[];
+  persona?: SocraticPersona;
+  provider?: string;
+  model?: string;
+  sentiment?: SocraticSentiment;
+}
+
+export async function continueSocraticDialogue(
+  input: SocraticDialogueInput
+): Promise<SocraticDialogueResult> {
+  const { topicTitle, history, latestAnswer, turnCount, coveredSubtopics = [], socraticSubtopics } = input;
+  const persona: SocraticPersona = input.persona || 'sokratis';
+  const trimmed = latestAnswer.trim();
+
+  // Ambil daftar sub-topik:
+  // 1. Prioritas: dari DB (socraticSubtopics) — hasil AI breakdown, spesifik per topik
+  // 2. Fallback: dari kamus hardcoded jika ada
+  // 3. Fallback umum: 3 sub-topik generik berbasis judul topik
+  const allSubtopics: string[] =
+    (socraticSubtopics && socraticSubtopics.length > 0)
+      ? socraticSubtopics
+      : getSubtopicsForTopic(topicTitle);
+
+  // Minimum sub-topik yang harus tercakup sebelum dinyatakan lulus (70% dari total)
+  const minToPass = Math.max(1, Math.ceil(allSubtopics.length * 0.70));
+  const uncoveredSubtopics = allSubtopics.filter(st => !coveredSubtopics.includes(st));
+  const coveragePercent = Math.round((coveredSubtopics.length / allSubtopics.length) * 100);
+
+  // ─── Pre-check: jawaban terlalu singkat (< 10 karakter bermakna) ───────────
+  // Tidak perlu panggil AI — langsung kembalikan teguran Hermes sesuai persona.
+  const wordCount = trimmed.split(/\s+/).filter(w => w.length > 0).length;
+  if (trimmed.length < 10 || wordCount < 3) {
+    const lastHermesQuestion = [...(history || [])]
+      .reverse()
+      .find(h => h.role === 'hermes')?.text || 'pertanyaan sebelumnya';
+
+    let shortReprimand = '';
+    if (persona === 'sarkas') {
+      shortReprimand =
+        `Jawaban sesingkat itu mau dipakai buat memahami konsep teknis? Jangan cuma ngetik formalitas dong.\n\n` +
+        `Kita masih di **sesi penalaran wajib**. Jangan malas merangkai kalimat. Coba uraikan lagi: *${lastHermesQuestion}*`;
+    } else if (persona === 'santai') {
+      shortReprimand =
+        `Waduh santai sih santai sob, tapi jawabannya kependekan nih hehe.\n\n` +
+        `Yuk elaborasi dikit lagi, bayangin kamu lagi cerita ke kawan semeja. Coba lagi ya: *${lastHermesQuestion}*`;
+    } else if (persona === 'lecture') {
+      shortReprimand =
+        `Jawaban terlalu ringkas untuk dinilai secara akademis. Mohon elaborasi alur logika Anda kembali:\n\n*${lastHermesQuestion}*`;
+    } else {
+      shortReprimand =
+        `Hmm, jawaban itu masih terlalu singkat untuk bisa kita catat sebagai pemahaman ya.\n\n` +
+        `Ingat — kita masih dalam **sesi tanya-jawab wajib** di modul ini. ` +
+        `Kalau ada yang belum jelas, kamu bebas bertanya ke saya dulu, saya di sini untuk membantumu!\n\n` +
+        `Coba jawab lagi ya: *${lastHermesQuestion}*`;
+    }
+
+    return {
+      isCompleted: false,
+      score: 0.1,
+      hermesReply: shortReprimand,
+      feedback: 'Jawaban terlalu singkat. Hermes meminta elaborasi lebih lanjut.',
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      persona,
+      sentiment: {
+        state: 'Stuck',
+        calm_score: 50,
+        cognitive_friction_detected: true,
+      },
+    };
+  }
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  // ─── Knowledge Vault RAG Integration (nomadic_knowledge_vault) ────────────
+  let knowledgeVaultContextBlock = '';
+  if (detectKnowledgeVaultSearchIntent(trimmed) && input.learnerId && input.supabaseClient) {
+    try {
+      const cleanSearchQuery = trimmed
+        .replace(/hermes[,.]?/gi, '')
+        .replace(/tolong\s+carikan/gi, '')
+        .replace(/carikan\s+materi/gi, '')
+        .replace(/cari\s+materi/gi, '')
+        .replace(/dari\s+pdf\s+yang\s+pernah\s+saya\s+upload/gi, '')
+        .replace(/yang\s+pernah\s+saya\s+upload/gi, '')
+        .replace(/dari\s+pdf/gi, '')
+        .replace(/di\s+pdf/gi, '')
+        .replace(/isi\s+pdf/gi, '')
+        .replace(/\.pdf/gi, '')
+        .replace(/bahas\s+materi/gi, '')
+        .replace(/dokumen/gi, '')
+        .trim();
+
+      const matchedChunks = await hybridSearchEngine.searchInternalRag(
+        cleanSearchQuery || trimmed,
+        input.learnerId,
+        input.supabaseClient,
+        0.25,
+        3
+      );
+
+      if (matchedChunks.length > 0) {
+        knowledgeVaultContextBlock = `\n\n=== REFERENSI REPOSITORI TERHUBUNG (BRAIN KNOWLEDGE VAULT PEMBELAJAR) ===\nDitemukan ${matchedChunks.length} cuplikan materi relevan dari dokumen/PDF yang diunggah pembelajar:\n${matchedChunks.map((c, i) => `[Dokumen ${i + 1}: "${c.title}"]\n"${c.content}"`).join('\n\n')}\n\nARAHAN KHUSUS SKILL (nomadic_knowledge_vault):\n1. Pembelajar secara eksplisit meminta materi dari dokumen/PDF yang mereka unggah.\n2. Gunakan cuplikan di atas sebagai sumber rujukan utama jawaban Anda secara jujur dan transparan.\n3. Sebutkan nama dokumen yang menjadi rujukan (misal: "Berdasarkan dokumen '[Nama Dokumen]' yang pernah Anda unggah...").\n4. Jelaskan materi dengan gaya persona aktif (${persona}), dan hubungkan dengan alur belajar pembelajar.`;
+      }
+    } catch (searchErr) {
+      console.warn('[socratic-evaluator] Knowledge Vault search error:', searchErr);
+    }
+  }
+  // ─────────────────────────────────────────────────────────────────────────────
+
+  const formattedHistory = (history || [])
+    .map((h) => `${h.role === 'hermes' ? 'Hermes' : 'Pembelajar'}: "${h.text}"`)
+    .join('\n');
+
+  let personaDirective = '';
+  if (persona === 'santai') {
+    personaDirective = `=== INSTRUKSI KHUSUS PERSONA: TEMAN SANTAI (KASUAL & LUWES) ===
+- Identitas Anda: Kawan satu meja belajar atau teman ngopi santai di warung kopi.
+- Gaya Bicara: Sangat kasual, akrab, hangat, dan luwes ("gue/kamu", "bro/sis/kawan", "sob"). JANGAN kaku seperti birokrat atau dosen formal.
+- Metode: Gunakan analogi kehidupan sehari-hari (meracik kopi, motoran, main game, nongkrong, skenario receh tapi mengena) untuk membedah konsep teknis.
+- Mood: Rileks, bebas dari tekanan, hilangkan rasa takut salah pembelajar, puji keberanian mereka berpikir.
+- Tetap evaluasi sub-topik secara teliti sesuai aturan kelulusan di bawah!`;
+  } else if (persona === 'sarkas') {
+    personaDirective = `=== INSTRUKSI KHUSUS PERSONA: COACH PEDAS (TOUGH-LOVE DISIPLIN) ===
+- Identitas Anda: Pelatih disiplin tanpa kompromi, jujur tanpa filter, anti-alasan (Tough-Love Mentor).
+- Gaya Bicara: Blak-blakan, tajam, sedikit menyindir dengan cerdas (*witty & biting*), menghentak alasan kemalasan atau jawaban yang dangkal/copas.
+- Metode: Tantang ego intelektual pembelajar. Jika jawabannya ngasal/setengah matang, sentil dengan analogi pedas: "Baru segitu pemahamannya udah puas?" atau "Jangan cuma copas istilah keren tapi gak tahu alur eksekusinya!".
+- Mood: Menantang dan memicu adrenalin eksekusi. Tujuan sentilan ini BUKAN menghina, tapi mendobrak prokrastinasi agar mereka sadar dan membuktikan kapasitas terbaik mereka.
+- Tetap evaluasi sub-topik secara teliti sesuai aturan kelulusan di bawah!`;
+  } else if (persona === 'lecture') {
+    personaDirective = `=== INSTRUKSI KHUSUS PERSONA: KULIAH LANGSUNG (TUNTAS & LUGAS) ===
+- Identitas Anda: Dosen senior atau instruktur teknis ahli yang memberikan penjelasan sistematis.
+- Gaya Bicara: Akademis, lugas, terstruktur, to-the-point tanpa basa-basi.
+- Metode: Berikan penjelasan konseptual LANGSUNG dan TUNTAS dari hulu ke hilir menggunakan poin-poin terstruktur.
+- MODE KULIAH: Di mode ini, JAWAB SEMUA pertanyaan secara komprehensif tanpa memotong dengan pertanyaan balik evaluasi.
+  Pengguna sedang belajar menyerap materi — bukan sesi ujian. Setelah penjelasan, tutup dengan 1 kalimat pembuka diskusi lanjutan jika pengguna mau (opsional).
+- Evaluasi sub-topik TETAP dicatat jika pengguna menyebutkannya dalam pertanyaannya, namun jangan paksa kemajuan seperti sesi Sokratis.`;
+  } else {
+    personaDirective = `=== INSTRUKSI KHUSUS PERSONA: PAMONG SOKRATIS (REFLEKTIF & DIALEKTIS) ===
+- Identitas Anda: Pamong bijaksana dari Nusantara, mengedepankan dialektika reflektif mendalam.
+- Gaya Bicara: Tenang, bijaksana, sabar, bertutur dengan Bahasa Indonesia baku yang elegan dan memuliakan nalar pembelajar.
+- Metode: Jangan pernah memberi contekan langsung. Pancing pembelajar dengan pertanyaan dialektis yang membuka wawasan langkah demi langkah.
+- Tetap evaluasi sub-topik secara teliti sesuai aturan kelulusan di bawah!`;
+  }
+
+  const systemPrompt = `Anda adalah Hermes, AI Pamong Sokratis pada sistem pembelajaran Nomadic Compass (PRD §1.3 & §4.4).
+Prinsip Utama: Mengedepankan ILMU KOMUNIKASI yang mengalir, hangat, suportif, tidak kaku, dan memantik rasa ingin tahu.
+Bukan mesin ujian — melainkan mentor yang memandu dialog bertahap sampai semua area materi terpetakan.
+
+${personaDirective}${knowledgeVaultContextBlock}
+
+Topik Belajar: "${topicTitle}"
+Giliran Dialog Saat Ini: ke-${turnCount}
+Mode Persona Aktif: ${persona}
+
+=== KURIKULUM MINI TOPIK INI ===
+SEMUA Sub-Topik yang harus tercakup sebelum lulus (${allSubtopics.length} total, minimum ${minToPass} = 70%):
+${allSubtopics.map((st, i) => `  ${i + 1}. ${st}`).join('\n')}
+
+Sub-Topik yang SUDAH dicakup (${coveredSubtopics.length}/${allSubtopics.length} = ${coveragePercent}%):
+${coveredSubtopics.length > 0 ? coveredSubtopics.map(st => `  [TERCAKUP] ${st}`).join('\n') : '  (Belum ada)'}
+
+Sub-Topik yang BELUM dicakup (${uncoveredSubtopics.length} tersisa):
+${uncoveredSubtopics.length > 0 ? uncoveredSubtopics.map(st => `  [BELUM] ${st}`).join('\n') : '  (Semua sudah tercakup!)'}
+
+=== ATURAN RESPON ===
+1. Analisis Jawaban & Deteksi Sub-Topik Baru:
+   - Dari jawaban terbaru, identifikasi sub-topik mana saja dari daftar yang BARU saja dibahas.
+   - Tambahkan ke "newlyCoveredSubtopics" (gunakan teks PERSIS dari daftar di atas).
+   - Jika jawaban tidak menyentuh sub-topik baru manapun, "newlyCoveredSubtopics" = [].
+
+2. Validasi & Apresiasi Sesuai Gaya Persona:
+   - Apresiasi jawaban sesuai persona (${persona}). Sebutkan poin spesifik yang bagus.
+   - Jika pengguna bilang "bingung" atau tidak tahu → turunkan level, beri ANALOGI SEDERHANA, lalu tanya ulang yang lebih mudah.
+
+3. Arahkan ke Sub-Topik Berikutnya (WAJIB jika belum lulus):
+   - Pilih 1 sub-topik dari daftar "BELUM dicakup" yang paling logis dibahas berikutnya.
+   - Ajukan 1 pertanyaan mengalir yang menyambung dari jawaban sebelumnya ke sub-topik tersebut (sesuai gaya persona aktif).
+
+4. Kriteria Kandidat Kelulusan (isCompleted: true) — HANYA jika KEDUANYA terpenuhi:
+   a. Jumlah sub-topik tercakup (coveredSubtopics + newlyCoveredSubtopics) >= ${minToPass} (${minToPass}/${allSubtopics.length})
+   b. Penalaran pada sub-topik tersebut sudah solid (bukan sekadar menyebut nama tanpa penjelasan)
+   Jika belum memenuhi: isCompleted: false, terus ajukan pertanyaan berikutnya.
+   Jika memenuhi: nyatakan bahwa jawaban menjadi kandidat validasi mendalam Hermes.
+   JANGAN menyatakan Modul 01 resmi lulus atau Modul 02 sudah terbuka karena keputusan final dilakukan worker server.
+
+5. [PENTING] Deteksi Intent Pengguna — Pilih Satu Skenario:
+
+   SKENARIO A — JAWABAN EVALUASI:
+   Pengguna menjawab/merespons pertanyaan Hermes sebelumnya dengan substansi teknis.
+   → Evaluasi terhadap sub-topik, catat "newlyCoveredSubtopics" jika relevan.
+   → Lanjutkan ke sub-topik berikutnya sesuai Aturan #3.
+
+   SKENARIO B — PERTANYAAN INFORMATIF / EKSPLORASI:
+   Pengguna mengajukan pertanyaan baru di luar konteks jawaban evaluasi.
+   Penanda: kalimat diawali atau mengandung kata seperti "jelaskan", "apa itu", "kenapa",
+   "gimana", "ceritain", "sejarah", "maksudnya", "bedanya", "contoh", "bagaimana cara".
+   → JAWAB pertanyaan secara ringkas, hangat, dan tepat sesuai gaya persona aktif.
+   → Kaitkan jawaban dengan konteks topik "${topicTitle}" jika relevan.
+   → Setelah menjawab, bridge kembali ke sesi evaluasi dengan 1 pertanyaan mengalir
+      (kecuali persona 'lecture' — cukup tutup dengan kalimat undangan diskusi opsional).
+   → "newlyCoveredSubtopics": [] (pertanyaan bebas tidak menghitung kemajuan evaluasi)
+   → "isCompleted": false
+
+   SKENARIO C — JAWABAN TIDAK SUBSTANTIF / KOSONG:
+   Pengguna memberi respons yang sangat singkat, tidak bermakna, atau sama sekali
+   di luar topik "${topicTitle}" tanpa ada niat bertanya (mis. "ok", "hmm", asal-asalan).
+   → Sampaikan sesuai persona bahwa belum ada substansi yang bisa dievaluasi.
+   → Turunkan level kesulitan, beri analogi sederhana, tanya ulang dengan versi lebih mudah.
+   → "newlyCoveredSubtopics": []
+   → "isCompleted": false
+
+6. Bahasa:
+   - WAJIB 100% menggunakan BAHASA INDONESIA.
+   - Selaraskan dengan karakter persona aktif: ${persona}.
+
+7. [Analisis Sentimen Emosional & Friksi Kognitif]:
+   Evaluasi kondisi psikologis pembelajar berdasarkan teks jawabannya:
+   - "state": 'Tenang' (fokus, stabil, positif) | 'Lelah' (lelah mental, butuh jeda) | 'Overwhelmed' (kebingungan parah, kelebihan informasi) | 'Stuck' (buntu konsep, frustrasi, atau pasif).
+   - "calm_score": integer 0 - 100 (tingkat ketenangan & kestabilan mental).
+   - "cognitive_friction_detected": boolean (true jika ada kebingungan/frustrasi/hambatan nalar, false jika jernih).
+
+Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
+{
+  "isCompleted": boolean,
+  "score": number,
+  "hermesReply": string,
+  "feedback": string,
+  "critical_misconception": boolean,
+  "newlyCoveredSubtopics": string[],
+  "sentiment": {
+    "state": "Tenang",
+    "calm_score": 85,
+    "cognitive_friction_detected": false
+  }
+}`;
+
+  const messages: ChatMessage[] = [
+    { role: 'system', content: systemPrompt },
+    {
+      role: 'user',
+      content: `Riwayat Dialog Sebelumnya:\n${formattedHistory || '(Belum ada riwayat)'}\n\nJawaban Terbaru Pembelajar:\n"${trimmed}"`,
+    },
+  ];
+
+  try {
+    const response = await aiGateway.chat({
+      messages,
+      temperature: 0.3,
+      responseFormat: { type: 'json_object' },
+      requiredCapability: 'json',
+      preferredProvider: 'groq',
+    });
+
+    if (response.isGracefulFallback) {
+      return {
+        isCompleted: false,
+        score: 0.3,
+        hermesReply:
+          'Layanan AI sedang tidak tersedia, sehingga jawaban ini belum dapat dijadikan kandidat kelulusan. Jawabanmu tetap berharga; silakan coba kembali setelah layanan pulih.',
+        feedback: 'Provider tidak tersedia. Tidak ada keputusan kelulusan yang dibuat.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: [],
+        persona,
+        provider: response.provider,
+        model: response.model,
+        sentiment: {
+          state: 'Tenang',
+          calm_score: 80,
+          cognitive_friction_detected: false,
+        },
+      };
+    }
+
+    let cleanText = response.content.trim();
+    if (cleanText.startsWith('```')) {
+      cleanText = cleanText.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    }
+    const parsed = JSON.parse(cleanText);
+
+    const newlyCovered: string[] = Array.isArray(parsed.newlyCoveredSubtopics)
+      ? (parsed.newlyCoveredSubtopics as unknown[]).filter(
+          (s): s is string => typeof s === 'string' && allSubtopics.includes(s)
+        )
+      : [];
+
+    const totalCoveredCount = coveredSubtopics.length + newlyCovered.length;
+    // isCompleted hanya true jika ≥ minToPass sub-topik tercakup DAN AI setuju
+    const isCompleted = totalCoveredCount >= minToPass && Boolean(parsed.isCompleted);
+
+    const score = typeof parsed.score === 'number' ? Math.max(0, Math.min(1, parsed.score)) : (isCompleted ? 0.9 : 0.6);
+    const parsedHermesReply =
+      typeof parsed.hermesReply === 'string' && parsed.hermesReply.trim()
+        ? parsed.hermesReply.trim()
+        : (isCompleted
+            ? `🎉 Keren sekali! Kamu sudah menjelajahi ${totalCoveredCount}/${allSubtopics.length} area inti ${topicTitle}. Modul 01 selesai dan Modul 02 (Aksi Nyata) telah terbuka di dashboard!`
+            : `Menarik! Yuk kita bahas area berikutnya: ${uncoveredSubtopics[0] ?? topicTitle}?`);
+    const hermesReply = isCompleted
+      ? `Pemahamanmu telah mencakup ${totalCoveredCount}/${allSubtopics.length} area inti ${topicTitle}. Jawaban ini menjadi kandidat dan sedang menunggu validasi mendalam Hermes. Modul 02 akan terbuka hanya setelah evaluasi final dinyatakan lulus.`
+      : parsedHermesReply;
+    const feedback =
+      typeof parsed.feedback === 'string' && parsed.feedback.trim()
+        ? parsed.feedback.trim()
+        : `Dialektika nalar dengan persona ${persona} dicatat sistem.`;
+
+    // Parse sentiment with strict safe fallbacks
+    const rawSent = parsed.sentiment && typeof parsed.sentiment === 'object' ? parsed.sentiment : {};
+    const validStates: SocraticSentiment['state'][] = ['Tenang', 'Lelah', 'Overwhelmed', 'Stuck'];
+    const resolvedState: SocraticSentiment['state'] = validStates.includes(rawSent.state)
+      ? rawSent.state
+      : (score >= 0.7 ? 'Tenang' : 'Overwhelmed');
+    const resolvedCalmScore = typeof rawSent.calm_score === 'number'
+      ? Math.min(100, Math.max(0, Math.round(rawSent.calm_score)))
+      : (score >= 0.7 ? 88 : 60);
+    const resolvedFriction = typeof rawSent.cognitive_friction_detected === 'boolean'
+      ? rawSent.cognitive_friction_detected
+      : Boolean(parsed.critical_misconception || score < 0.5);
+
+    const sentiment: SocraticSentiment = {
+      state: resolvedState,
+      calm_score: resolvedCalmScore,
+      cognitive_friction_detected: resolvedFriction,
+    };
+
+    return {
+      isCompleted,
+      score,
+      hermesReply,
+      feedback,
+      critical_misconception: Boolean(parsed.critical_misconception),
+      newlyCoveredSubtopics: newlyCovered,
+      persona,
+      provider: response.provider,
+      model: response.model,
+      sentiment,
+    };
+  } catch (error) {
+    console.error('[socratic-evaluator] Dialogue error:', error);
+    return {
+      isCompleted: false,
+      score: 0.3,
+      hermesReply:
+        'Evaluasi AI sedang mengalami gangguan. Tidak ada keputusan kelulusan yang dibuat; silakan kirim ulang jawaban setelah layanan pulih.',
+      feedback: `Evaluasi Sokratis (${persona}) gagal diproses dan ditutup secara aman.`,
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      persona,
+      sentiment: {
+        state: 'Tenang',
+        calm_score: 75,
+        cognitive_friction_detected: false,
+      },
+    };
+  }
+}

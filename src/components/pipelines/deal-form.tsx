@@ -1,10 +1,9 @@
-"use client";
+'use client';
 
-import { useState, useEffect } from "react";
-import Link from "next/link";
-import { createClient } from "@/lib/supabase/client";
-import { useAuth } from "@/hooks/use-auth";
-import { CURRENCIES } from "@/lib/currency";
+import React, { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
+import { useAuth } from '@/hooks/use-auth';
 import type {
   Contact,
   Conversation,
@@ -12,26 +11,35 @@ import type {
   DealStatus,
   PipelineStage,
   Profile,
-} from "@/types";
+} from '@/types';
 import {
   Sheet,
   SheetContent,
   SheetHeader,
   SheetTitle,
-} from "@/components/ui/sheet";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
+} from '@/components/ui/sheet';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import {
   Check,
   X,
   Trash2,
   MessageSquare,
-  DollarSign,
+  Clock,
+  Calendar,
+  Sparkles,
+  Zap,
+  BookOpen,
+  BellRing,
   Loader2,
-} from "lucide-react";
-import { toast } from "sonner";
+  HelpCircle,
+} from 'lucide-react';
+import { toast } from 'sonner';
+import { cn } from '@/lib/utils';
+
+export type MissionCategoryType = 'study' | 'action' | 'reminder';
 
 interface DealFormProps {
   open: boolean;
@@ -53,177 +61,217 @@ export function DealForm({
   onSaved,
 }: DealFormProps) {
   const supabase = createClient();
-  const { accountId, defaultCurrency } = useAuth();
+  const { accountId } = useAuth();
 
-  const [title, setTitle] = useState("");
-  const [value, setValue] = useState("");
-  const [currency, setCurrency] = useState(defaultCurrency);
-  const [contactId, setContactId] = useState("");
-  const [stageId, setStageId] = useState("");
-  const [assignedTo, setAssignedTo] = useState("");
-  const [expectedCloseDate, setExpectedCloseDate] = useState("");
-  const [notes, setNotes] = useState("");
+  const [title, setTitle] = useState('');
+  const [category, setCategory] = useState<MissionCategoryType>('action');
+  const [focusMinutes, setFocusMinutes] = useState<number>(45);
+  const [stageId, setStageId] = useState('');
+  const [dueDate, setDueDate] = useState('');
+  const [dueTime, setDueTime] = useState('');
+  const [notes, setNotes] = useState('');
+  const [motivationText, setMotivationText] = useState('');
+  const [sendWhatsApp, setSendWhatsApp] = useState(true);
+  const [phoneNumber, setPhoneNumber] = useState('');
 
-  const [contacts, setContacts] = useState<Contact[]>([]);
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [linkedConversation, setLinkedConversation] =
-    useState<Conversation | null>(null);
-
+  const [generatingMotivation, setGeneratingMotivation] = useState(false);
   const [saving, setSaving] = useState(false);
   const [statusAction, setStatusAction] = useState<DealStatus | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  // Reset the form fields every time the sheet opens or its input
-  // props change. This is a legitimate prop-driven sync; the rule is
-  // over-cautious here, hence the block-level disable.
-  /* eslint-disable react-hooks/set-state-in-effect */
+  // Sync state when opening sheet or editing deal
   useEffect(() => {
     if (!open) return;
     setConfirmDelete(false);
+
     if (deal) {
-      setTitle(deal.title);
-      setValue(String(deal.value ?? ""));
-      setCurrency(deal.currency || defaultCurrency);
-      // contact_id is nullable when the contact has been deleted
-      // (migration 004: ON DELETE SET NULL). "" means "no selection".
-      setContactId(deal.contact_id ?? "");
-      setStageId(deal.stage_id);
-      setAssignedTo(deal.assigned_to ?? "");
-      setExpectedCloseDate(deal.expected_close_date ?? "");
-      setNotes(deal.notes ?? "");
+      setTitle(deal.title || '');
+      setFocusMinutes(deal.value && deal.value > 0 ? deal.value : 45);
+      setStageId(deal.stage_id || defaultStageId || stages[0]?.id || '');
+      setDueDate(deal.expected_close_date || '');
+
+      // Parse metadata from notes if present
+      const rawNotes = deal.notes || '';
+      if (rawNotes.includes('[Kategori: reminder]')) {
+        setCategory('reminder');
+      } else if (rawNotes.includes('[Kategori: study]')) {
+        setCategory('study');
+      } else {
+        setCategory('action');
+      }
+
+      // Extract motivation if saved
+      const motMatch = rawNotes.match(/\[Motivasi Hermes:\s*([^\]]+)\]/);
+      if (motMatch && motMatch[1]) {
+        setMotivationText(motMatch[1]);
+      } else {
+        setMotivationText('');
+      }
+
+      // Cleaned user notes
+      const cleanNotes = rawNotes
+        .replace(/\[Kategori:\s*[^\]]+\]/g, '')
+        .replace(/\[Motivasi Hermes:\s*[^\]]+\]/g, '')
+        .trim();
+      setNotes(cleanNotes);
     } else {
-      setTitle("");
-      setValue("");
-      setCurrency(defaultCurrency);
-      setContactId("");
-      setStageId(defaultStageId || stages[0]?.id || "");
-      setAssignedTo("");
-      setExpectedCloseDate("");
-      setNotes("");
+      setTitle('');
+      setCategory('action');
+      setFocusMinutes(45);
+      setStageId(defaultStageId || stages[0]?.id || '');
+      setDueDate('');
+      setDueTime('');
+      setNotes('');
+      setMotivationText('');
+      setSendWhatsApp(true);
     }
-  }, [open, deal, defaultStageId, stages, defaultCurrency]);
-  /* eslint-enable react-hooks/set-state-in-effect */
+  }, [open, deal, defaultStageId, stages]);
 
-  // Load supporting data once the sheet is open
-  useEffect(() => {
-    if (!open) return;
-    let cancelled = false;
-    (async () => {
-      const [c, p] = await Promise.all([
-        supabase.from("contacts").select("*").order("name"),
-        supabase.from("profiles").select("*").order("full_name"),
-      ]);
-      if (cancelled) return;
-      setContacts((c.data ?? []) as Contact[]);
-      setProfiles((p.data ?? []) as Profile[]);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, supabase]);
-
-  // Fetch linked conversation for the selected contact (newest open one).
-  // Clearing on no-selection is sync with prop state; the populated
-  // case runs setLinkedConversation inside the async fetch callback.
-  useEffect(() => {
-    if (!open || !contactId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setLinkedConversation(null);
+  // Generate contextual AI motivation via Hermes Agent
+  const handleGenerateMotivation = async () => {
+    if (!title.trim()) {
+      toast.error('Ketikkan judul misi terlebih dahulu agar Hermes dapat meracik motivasi yang relevan.');
       return;
     }
-    let cancelled = false;
-    (async () => {
-      const { data } = await supabase
-        .from("conversations")
-        .select("*")
-        .eq("contact_id", contactId)
-        .order("last_message_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      if (cancelled) return;
-      setLinkedConversation((data as Conversation | null) ?? null);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [open, contactId, supabase]);
+
+    setGeneratingMotivation(true);
+    try {
+      const res = await fetch('/api/horizon/whatsapp/send-mission', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'generate-motivation',
+          missionTitle: title.trim(),
+          category,
+          notes,
+        }),
+      });
+
+      const data = await res.json();
+      if (data.success && data.motivation) {
+        setMotivationText(data.motivation);
+        toast.success('Pesan semangat Hermes berhasil diracik!');
+      } else {
+        toast.error(data.error || 'Gagal meracik motivasi AI');
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Koneksi terputus saat meracik motivasi');
+    } finally {
+      setGeneratingMotivation(false);
+    }
+  };
 
   async function handleSave() {
-    if (!title.trim() || !contactId || !stageId) {
-      toast.error("Title, contact, and stage are required");
+    if (!title.trim() || !stageId) {
+      toast.error('Judul misi dan tahap alur belajar wajib diisi.');
       return;
     }
     setSaving(true);
 
-    const payload = {
-      title: title.trim(),
-      value: parseFloat(value) || 0,
-      currency,
-      contact_id: contactId,
-      pipeline_id: pipelineId,
-      stage_id: stageId,
-      assigned_to: assignedTo || null,
-      notes: notes.trim() || null,
-      expected_close_date: expectedCloseDate || null,
-    };
+    try {
+      // 1. Prepare combined notes string with category and motivation metadata
+      let enrichedNotes = notes.trim();
+      enrichedNotes += `\n[Kategori: ${category}]`;
+      if (motivationText.trim()) {
+        enrichedNotes += `\n[Motivasi Hermes: ${motivationText.trim()}]`;
+      }
 
-    if (deal) {
-      const { error } = await supabase
-        .from("deals")
-        .update(payload)
-        .eq("id", deal.id);
-      if (error) {
-        toast.error("Failed to save deal");
-        setSaving(false);
-        return;
+      const payload: Record<string, any> = {
+        title: title.trim(),
+        value: category === 'reminder' ? 0 : focusMinutes,
+        stage_id: stageId,
+        notes: enrichedNotes.trim() || null,
+        expected_close_date: dueDate || null,
+        pipeline_id: pipelineId,
+      };
+
+      let savedDealId = deal?.id;
+
+      if (deal) {
+        const { error } = await supabase
+          .from('deals')
+          .update(payload)
+          .eq('id', deal.id);
+        if (error) throw error;
+      } else {
+        const { data: { session } } = await supabase.auth.getSession();
+        const user = session?.user;
+        if (!user || !accountId) {
+          throw new Error('Sesi pengguna tidak valid');
+        }
+
+        const { data: newDeal, error } = await supabase
+          .from('deals')
+          .insert({
+            ...payload,
+            user_id: user.id,
+            account_id: accountId,
+          })
+          .select('id')
+          .single();
+
+        if (error) throw error;
+        savedDealId = newDeal?.id;
       }
-    } else {
-      const {
-        data: { session },
-      } = await supabase.auth.getSession();
-      const user = session?.user;
-      if (!user) {
-        toast.error("Not signed in");
-        setSaving(false);
-        return;
+
+      // 2. Proactive WhatsApp dispatch if enabled
+      if (sendWhatsApp) {
+        try {
+          const res = await fetch('/api/horizon/whatsapp/send-mission', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              dealId: savedDealId,
+              missionTitle: title.trim(),
+              category,
+              focusMinutes: category === 'reminder' ? 0 : focusMinutes,
+              notes,
+              dueDate,
+              dueTime,
+              motivationText: motivationText.trim(),
+              phoneNumber: phoneNumber.trim() || undefined,
+            }),
+          });
+
+          const waData = await res.json();
+          if (waData.delivered) {
+            toast.success('⚡ Misi disimpan & pengingat WhatsApp berhasil dikirim oleh Hermes Agent!');
+          } else if (waData.needsPhoneNumber) {
+            toast.info('Misi disimpan. Hubungkan nomor WhatsApp Anda di profil untuk menerima pengingat otomatis.');
+          } else {
+            toast.success('Misi berhasil disimpan.');
+          }
+        } catch (waErr) {
+          console.warn('[deal-form] WhatsApp send notice:', waErr);
+          toast.success('Misi berhasil disimpan.');
+        }
+      } else {
+        toast.success(deal ? 'Misi berhasil diperbarui.' : 'Misi baru berhasil dibuat.');
       }
-      if (!accountId) {
-        toast.error("Your profile is not linked to an account.");
-        setSaving(false);
-        return;
-      }
-      const { error } = await supabase
-        .from("deals")
-        .insert({ ...payload, user_id: user.id, account_id: accountId, status: "open" });
-      if (error) {
-        toast.error("Failed to create deal");
-        setSaving(false);
-        return;
-      }
+
+      onOpenChange(false);
+      onSaved();
+    } catch (err: any) {
+      toast.error(err.message || 'Gagal menyimpan misi');
+    } finally {
+      setSaving(false);
     }
-
-    setSaving(false);
-    toast.success(deal ? "Deal updated" : "Deal created");
-    onOpenChange(false);
-    onSaved();
   }
 
   async function handleStatusChange(status: DealStatus) {
     if (!deal) return;
     setStatusAction(status);
     const { error } = await supabase
-      .from("deals")
+      .from('deals')
       .update({ status })
-      .eq("id", deal.id);
+      .eq('id', deal.id);
     setStatusAction(null);
     if (error) {
-      toast.error("Failed to update deal status");
+      toast.error('Gagal memperbarui status');
       return;
     }
-    toast.success(
-      status === "won" ? "Marked as won" : status === "lost" ? "Marked as lost" : "Deal reopened",
-    );
+    toast.success(status === 'won' ? 'Misi ditandai selesai & terverifikasi!' : 'Status misi diperbarui');
     onOpenChange(false);
     onSaved();
   }
@@ -231,13 +279,13 @@ export function DealForm({
   async function handleDelete() {
     if (!deal) return;
     setDeleting(true);
-    const { error } = await supabase.from("deals").delete().eq("id", deal.id);
+    const { error } = await supabase.from('deals').delete().eq('id', deal.id);
     setDeleting(false);
     if (error) {
-      toast.error("Failed to delete deal");
+      toast.error('Gagal menghapus misi');
       return;
     }
-    toast.success("Deal deleted");
+    toast.success('Misi berhasil dihapus');
     setConfirmDelete(false);
     onOpenChange(false);
     onSaved();
@@ -247,93 +295,200 @@ export function DealForm({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="bg-popover border-border text-popover-foreground sm:max-w-lg w-full p-0"
+        className="bg-white border-l border-[#ebe8e1] text-[#16282d] sm:max-w-xl w-full p-0 shadow-2xl"
       >
         <div className="flex h-full flex-col">
-          <SheetHeader className="border-b border-[#ebe8e1] p-4">
-            <SheetTitle className="text-[#16282d] font-semibold text-base">
-              {deal ? "Edit Misi Belajar" : "Rancang Misi Belajar Baru"}
+          {/* Header */}
+          <SheetHeader className="border-b border-[#ebe8e1] p-5 bg-[#faf8f5]">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-[#2d6a4f] uppercase tracking-wider">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Personal Learning Command Center</span>
+            </div>
+            <SheetTitle className="text-[#16282d] font-bold text-base mt-0.5">
+              {deal ? 'Edit Misi Pembelajaran' : 'Rancang Misi & Agenda Baru'}
             </SheetTitle>
           </SheetHeader>
 
-          <div className="flex-1 overflow-y-auto p-4 space-y-4">
-            <div className="grid gap-2">
-              <Label className="text-[#424849] text-xs font-semibold">Judul Misi Belajar</Label>
+          {/* Form Content */}
+          <div className="flex-1 overflow-y-auto p-5 space-y-5 dialectic-scrollbar">
+            {/* 1. Category Selector (3 Options) */}
+            <div className="space-y-2">
+              <Label className="text-xs font-bold text-[#16282d]">
+                Pilih Kategori Misi
+              </Label>
+              <div className="grid grid-cols-3 gap-2">
+                {/* Option 1: Study */}
+                <button
+                  type="button"
+                  onClick={() => setCategory('study')}
+                  className={cn(
+                    'p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5',
+                    category === 'study'
+                      ? 'bg-[#2d6a4f]/10 border-[#2d6a4f] shadow-xs ring-1 ring-[#2d6a4f]/30'
+                      : 'bg-[#faf8f5] border-[#ebe8e1] hover:bg-white hover:border-[#2d6a4f]/40'
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f]">
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Belajar</span>
+                  </div>
+                  <p className="text-[10px] text-[#16282d]/60 leading-snug">
+                    Konsep, Sokratis, dan Active Recall
+                  </p>
+                </button>
+
+                {/* Option 2: Action */}
+                <button
+                  type="button"
+                  onClick={() => setCategory('action')}
+                  className={cn(
+                    'p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5',
+                    category === 'action'
+                      ? 'bg-[#d97706]/10 border-[#d97706] shadow-xs ring-1 ring-[#d97706]/30'
+                      : 'bg-[#faf8f5] border-[#ebe8e1] hover:bg-white hover:border-[#d97706]/40'
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#d97706]">
+                    <Zap className="w-3.5 h-3.5" />
+                    <span>Bertindak</span>
+                  </div>
+                  <p className="text-[10px] text-[#16282d]/60 leading-snug">
+                    Aksi Nyata & Karya Proyek Fisik
+                  </p>
+                </button>
+
+                {/* Option 3: Reminder */}
+                <button
+                  type="button"
+                  onClick={() => setCategory('reminder')}
+                  className={cn(
+                    'p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5',
+                    category === 'reminder'
+                      ? 'bg-[#4338ca]/10 border-[#4338ca] shadow-xs ring-1 ring-[#4338ca]/30'
+                      : 'bg-[#faf8f5] border-[#ebe8e1] hover:bg-white hover:border-[#4338ca]/40'
+                  )}
+                >
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#4338ca]">
+                    <BellRing className="w-3.5 h-3.5" />
+                    <span>Pengingat</span>
+                  </div>
+                  <p className="text-[10px] text-[#16282d]/60 leading-snug">
+                    Agenda Fleksibel & Tugas Kuliah
+                  </p>
+                </button>
+              </div>
+            </div>
+
+            {/* 2. Mission Title */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-[#16282d]">
+                {category === 'reminder' ? 'Judul Agenda / Tugas Pengingat' : 'Judul Misi Pembelajaran'}
+              </Label>
               <Input
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Contoh: Deploy Webhook Next.js ke VPS 4GB"
-                className="border-[#e5e2db] bg-[#f6f3ec] text-[#16282d] text-sm"
+                placeholder={
+                  category === 'reminder'
+                    ? 'Contoh: Ke dosen pembimbing besok jam 11, Selesaikan tugas kalkulus jam 3 sore'
+                    : category === 'action'
+                    ? 'Contoh: Implementasikan antrean Redis & uji idempotency key'
+                    : 'Contoh: Pahami perbedaan lexical scope dan closure di JavaScript'
+                }
+                className="border-[#ebe8e1] bg-[#faf8f5] text-xs sm:text-sm text-[#16282d] rounded-xl focus-visible:ring-1 focus-visible:ring-[#2d6a4f]"
               />
             </div>
 
-            <div className="grid gap-2">
-              <Label className="text-[#424849] text-xs font-semibold">Pembelajar / Rekan Diskusi</Label>
-              <select
-                value={contactId}
-                onChange={(e) => setContactId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[#e5e2db] bg-[#f6f3ec] px-2.5 text-sm text-[#16282d] outline-none focus:border-[#496457]"
-              >
-                <option value="">Pembelajar Mandiri (Default)</option>
-                {contacts.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name || c.phone}
-                  </option>
-                ))}
-              </select>
-
-              {linkedConversation && (
-                <Link
-                  href="/inbox"
-                  className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md bg-[#cbead9]/60 px-2 py-1 text-xs text-[#496457] font-medium hover:bg-[#cbead9]"
-                >
-                  <MessageSquare className="h-3 w-3" />
-                  Buka Dialog Sokratis
-                </Link>
-              )}
-            </div>
-
-            <div className="grid grid-cols-[1fr_120px] gap-3">
-              <div className="grid gap-2">
-                <Label className="text-[#424849] text-xs font-semibold">Estimasi Menit Fokus</Label>
-                <Input
-                  type="number"
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  placeholder="45"
-                  className="border-[#e5e2db] bg-[#f6f3ec] text-[#16282d] text-sm"
-                />
+            {/* 3. Schedule & Focus Time (Conditional: reminder doesn't require focus minutes) */}
+            {category === 'reminder' ? (
+              <div className="rounded-2xl border border-[#4338ca]/20 bg-[#4338ca]/5 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <Label className="text-xs font-bold text-[#4338ca] flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5" />
+                    <span>Jadwal & Waktu Pengingat Agenda</span>
+                  </Label>
+                  <span className="text-[10px] text-[#4338ca]/80 font-medium">
+                    Tanpa durasi fokus — fokus pada agenda
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-[#16282d]/70 font-semibold">Tanggal Agenda:</span>
+                    <Input
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                      className="border-[#ebe8e1] bg-white text-xs text-[#16282d] rounded-xl h-9"
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="text-[10px] text-[#16282d]/70 font-semibold">Jam Pelaksanaan:</span>
+                    <Input
+                      type="time"
+                      value={dueTime}
+                      onChange={(e) => setDueTime(e.target.value)}
+                      placeholder="11:00"
+                      className="border-[#ebe8e1] bg-white text-xs text-[#16282d] rounded-xl h-9"
+                    />
+                  </div>
+                </div>
               </div>
-              <div className="grid gap-2">
-                <Label className="text-[#424849] text-xs font-semibold">Satuan</Label>
-                <select
-                  value={currency}
-                  onChange={(e) => setCurrency(e.target.value)}
-                  className="h-9 w-full rounded-lg border border-[#e5e2db] bg-[#f6f3ec] px-2.5 text-sm text-[#16282d] outline-none focus:border-[#496457]"
-                >
-                  <option value="IDR">Menit</option>
-                  <option value="USD">Jam</option>
-                  <option value="XP">Poin XP</option>
-                </select>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {/* Date & Time */}
+                <div className="space-y-1.5">
+                  <Label className="text-xs font-bold text-[#16282d] flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                    <span>Target Tanggal Selesai</span>
+                  </Label>
+                  <Input
+                    type="date"
+                    value={dueDate}
+                    onChange={(e) => setDueDate(e.target.value)}
+                    className="border-[#ebe8e1] bg-[#faf8f5] text-xs text-[#16282d] rounded-xl h-9"
+                  />
+                </div>
+
+                {/* Focus Minutes Chips */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <Label className="text-xs font-bold text-[#16282d] flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                      <span>Durasi Menit Fokus</span>
+                    </Label>
+                    <span className="text-[10px] font-mono font-bold text-[#2d6a4f]">
+                      {focusMinutes} Menit
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    {[25, 45, 60, 90].map((mins) => (
+                      <button
+                        key={mins}
+                        type="button"
+                        onClick={() => setFocusMinutes(mins)}
+                        className={cn(
+                          'flex-1 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors',
+                          focusMinutes === mins
+                            ? 'bg-[#16282d] text-white border-[#16282d]'
+                            : 'bg-[#faf8f5] text-[#16282d]/70 border-[#ebe8e1] hover:bg-white'
+                        )}
+                      >
+                        {mins}m
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-            </div>
+            )}
 
-            <div className="grid gap-2">
-              <Label className="text-[#424849] text-xs font-semibold">Target Penyelesaian</Label>
-              <Input
-                type="date"
-                value={expectedCloseDate}
-                onChange={(e) => setExpectedCloseDate(e.target.value)}
-                className="border-[#e5e2db] bg-[#f6f3ec] text-[#16282d] text-sm"
-              />
-            </div>
-
-            <div className="grid gap-2">
-              <Label className="text-[#424849] text-xs font-semibold">Tahap Manifestasi Tri-Nga</Label>
+            {/* 4. Stage Selector */}
+            <div className="space-y-1.5">
+              <Label className="text-xs font-bold text-[#16282d]">
+                Tahap Siklus Tri-Nga
+              </Label>
               <select
                 value={stageId}
                 onChange={(e) => setStageId(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[#e5e2db] bg-[#f6f3ec] px-2.5 text-sm text-[#16282d] outline-none focus:border-[#496457]"
+                className="h-10 w-full rounded-xl border border-[#ebe8e1] bg-[#faf8f5] px-3 text-xs font-medium text-[#16282d] outline-none focus:border-[#2d6a4f]"
               >
                 {stages.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -343,135 +498,195 @@ export function DealForm({
               </select>
             </div>
 
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">Assigned To</Label>
-              <select
-                value={assignedTo}
-                onChange={(e) => setAssignedTo(e.target.value)}
-                className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground outline-none focus:border-primary"
-              >
-                <option value="">Unassigned</option>
-                {profiles.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.full_name || p.email}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {/* 5. Notes & AI Motivation Box */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-bold text-[#16282d]">
+                  Panduan & Catatan Eksekusi
+                </Label>
+                <button
+                  type="button"
+                  onClick={handleGenerateMotivation}
+                  disabled={generatingMotivation || !title.trim()}
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2d6a4f] bg-[#2d6a4f]/10 hover:bg-[#2d6a4f]/20 px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40"
+                >
+                  {generatingMotivation ? (
+                    <>
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                      <span>Meracik Motivasi...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles className="w-3 h-3 text-[#2d6a4f]" />
+                      <span>✨ Buat Motivasi Hermes</span>
+                    </>
+                  )}
+                </button>
+              </div>
 
-            <div className="grid gap-2">
-              <Label className="text-muted-foreground">Notes</Label>
               <Textarea
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="Add notes..."
-                className="min-h-[100px] border-border bg-muted text-foreground"
+                rows={3}
+                placeholder="Tuliskan catatan atau instruksi spesifik yang ingin diingat..."
+                className="border-[#ebe8e1] bg-[#faf8f5] text-xs sm:text-sm text-[#16282d] rounded-xl focus-visible:ring-1 focus-visible:ring-[#2d6a4f]"
               />
+
+              {/* Motivation Preview Banner */}
+              {motivationText && (
+                <div className="p-3 rounded-xl border border-[#2d6a4f]/25 bg-[#cbead9]/20 space-y-1 animate-in fade-in duration-200">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#2d6a4f] uppercase tracking-wider">
+                    <Sparkles className="w-3 h-3 text-[#2d6a4f]" />
+                    <span>Pesan Semangat Pamong Hermes (AI):</span>
+                  </div>
+                  <p className="text-xs text-[#16282d]/85 italic leading-relaxed">
+                    &ldquo;{motivationText}&rdquo;
+                  </p>
+                </div>
+              )}
             </div>
 
+            {/* 6. WhatsApp Proactive Reminder Option */}
+            <div className="p-3.5 rounded-2xl border border-[#ebe8e1] bg-[#faf8f5] space-y-3">
+              <label className="flex items-start gap-2.5 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={sendWhatsApp}
+                  onChange={(e) => setSendWhatsApp(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-[#ebe8e1] text-[#2d6a4f] focus:ring-[#2d6a4f]"
+                />
+                <div>
+                  <span className="text-xs font-bold text-[#16282d] flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                    Tembakkan Pengingat Proaktif ke WhatsApp
+                  </span>
+                  <p className="text-[11px] text-[#16282d]/65 mt-0.5 leading-relaxed">
+                    Hermes Agent akan otomatis mengirim pesan WA lengkap dengan jadwal, durasi fokus, dan pesan motivasi.
+                  </p>
+                </div>
+              </label>
+
+              {sendWhatsApp && (
+                <div className="pt-2 border-t border-[#ebe8e1]/60">
+                  <Label className="text-[11px] font-semibold text-[#16282d]/70 block mb-1">
+                    Nomor WhatsApp Penerima (Opsional jika sudah ada di profil):
+                  </Label>
+                  <Input
+                    type="tel"
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value)}
+                    placeholder="Contoh: 08123456789 atau 628123456789"
+                    className="border-[#ebe8e1] bg-white text-xs text-[#16282d] rounded-xl h-8"
+                  />
+                </div>
+              )}
+            </div>
+
+            {/* 7. Status Actions if editing existing deal */}
             {deal && (
-              <div className="space-y-2 rounded-lg border border-border bg-muted/50 p-3">
-                <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-                  Status
+              <div className="space-y-2 rounded-xl border border-[#ebe8e1] bg-[#faf8f5] p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#16282d]/50">
+                  Status Penyelesaian
                 </p>
                 <div className="flex gap-2">
                   <Button
                     type="button"
-                    onClick={() => handleStatusChange("won")}
-                    disabled={!!statusAction || deal.status === "won"}
-                    className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
+                    onClick={() => handleStatusChange('won')}
+                    disabled={!!statusAction || deal.status === 'won'}
+                    className="flex-1 bg-[#2d6a4f] text-white hover:bg-[#1b4332] text-xs font-bold rounded-xl"
                   >
-                    {statusAction === "won" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                    {statusAction === 'won' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <>
-                        <Check className="mr-1 h-4 w-4" />
-                        Mark as Won
+                        <Check className="mr-1 h-3.5 w-3.5" />
+                        Tandai Selesai
                       </>
                     )}
                   </Button>
                   <Button
                     type="button"
-                    onClick={() => handleStatusChange("lost")}
-                    disabled={!!statusAction || deal.status === "lost"}
-                    className="flex-1 bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+                    onClick={() => handleStatusChange('lost')}
+                    disabled={!!statusAction || deal.status === 'lost'}
+                    className="flex-1 bg-rose-600 text-white hover:bg-rose-700 text-xs font-bold rounded-xl"
                   >
-                    {statusAction === "lost" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" />
+                    {statusAction === 'lost' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     ) : (
                       <>
-                        <X className="mr-1 h-4 w-4" />
-                        Mark as Lost
+                        <X className="mr-1 h-3.5 w-3.5" />
+                        Tandai Dibatalkan
                       </>
                     )}
                   </Button>
                 </div>
-                {deal.status && deal.status !== "open" && (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => handleStatusChange("open")}
-                    disabled={!!statusAction}
-                    className="w-full text-muted-foreground hover:text-foreground"
-                  >
-                    Reopen deal
-                  </Button>
-                )}
               </div>
             )}
           </div>
 
-          <div className="border-t border-border/50 bg-popover/80 p-4">
+          {/* Footer CTA */}
+          <div className="border-t border-[#ebe8e1] bg-white p-4">
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 onClick={() => onOpenChange(false)}
-                className="flex-1 border-border bg-transparent text-muted-foreground hover:bg-muted"
+                className="flex-1 border-[#ebe8e1] text-xs font-semibold text-[#16282d]/70 hover:bg-[#faf8f5] rounded-xl"
               >
-                Cancel
+                Batal
               </Button>
               <Button
                 onClick={handleSave}
-                disabled={saving || !title.trim() || !contactId || !stageId}
-                className="flex-1 bg-primary text-primary-foreground hover:bg-primary/90"
+                disabled={saving || !title.trim() || !stageId}
+                className="flex-1 bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-xl shadow-xs"
               >
-                {saving ? "Saving..." : deal ? "Save Changes" : "Create Deal"}
+                {saving ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    <span>Menyimpan Misi...</span>
+                  </>
+                ) : deal ? (
+                  'Simpan Perubahan'
+                ) : (
+                  'Simpan Misi & Kirim Pengingat'
+                )}
               </Button>
             </div>
 
-            {deal &&
-              (confirmDelete ? (
-                <div className="mt-3 flex items-center justify-between gap-2 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs">
-                  <span className="text-red-300">Delete this deal?</span>
-                  <div className="flex gap-1">
-                    <button
-                      type="button"
-                      onClick={() => setConfirmDelete(false)}
-                      disabled={deleting}
-                      className="rounded px-2 py-1 text-muted-foreground hover:bg-muted"
-                    >
-                      Cancel
-                    </button>
-                    <button
-                      type="button"
-                      onClick={handleDelete}
-                      disabled={deleting}
-                      className="rounded bg-red-600 px-2 py-1 font-medium text-white hover:bg-red-700 disabled:opacity-50"
-                    >
-                      {deleting ? "Deleting..." : "Confirm"}
-                    </button>
+            {deal && (
+              <div className="mt-2.5 text-center">
+                {confirmDelete ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs">
+                    <span className="text-rose-800 text-[11px]">Hapus misi ini?</span>
+                    <div className="flex gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDelete(false)}
+                        className="text-[11px] text-[#16282d]/60 px-2 py-0.5 rounded"
+                      >
+                        Batal
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleDelete}
+                        disabled={deleting}
+                        className="bg-rose-600 text-white text-[11px] font-bold px-2 py-0.5 rounded"
+                      >
+                        {deleting ? 'Menghapus...' : 'Ya, Hapus'}
+                      </button>
+                    </div>
                   </div>
-                </div>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="mt-3 flex w-full items-center justify-center gap-1 text-xs text-red-400 hover:text-red-300"
-                >
-                  <Trash2 className="h-3 w-3" />
-                  Delete Deal
-                </button>
-              ))}
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setConfirmDelete(true)}
+                    className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                    <span>Hapus Misi</span>
+                  </button>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </SheetContent>

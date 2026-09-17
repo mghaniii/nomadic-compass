@@ -47,9 +47,29 @@ describe('Durable Job Queue (queue.ts)', () => {
         task_type: 'process_inbound_webhook',
         status: 'queued',
         max_attempts: 3,
+        idempotency_key: null,
       })
     );
     expect(result.id).toBe('job-123');
+  });
+
+  it('persists an explicit idempotency key for durable business effects', async () => {
+    const singleMock = vi.fn().mockResolvedValue({ data: { id: 'job-idempotent' }, error: null });
+    const insertMock = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({ single: singleMock }),
+    });
+    const fromMock = vi.fn().mockReturnValue({ insert: insertMock });
+
+    await enqueueJob({ from: fromMock } as unknown as SupabaseClient, {
+      queueName: 'nglakoni',
+      taskType: 'socratic-deep-evaluation',
+      payload: { attemptId: 'attempt-1', dialogueVersion: 2 },
+      idempotencyKey: 'socratic-deep:attempt-1:2',
+    });
+
+    expect(insertMock).toHaveBeenCalledWith(
+      expect.objectContaining({ idempotency_key: 'socratic-deep:attempt-1:2' })
+    );
   });
 
   it('calls claim_jobs RPC with correct parameters', async () => {

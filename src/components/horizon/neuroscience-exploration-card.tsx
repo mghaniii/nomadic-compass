@@ -1,13 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useState, memo } from "react";
+import Image from "next/image";
 import { ArrowRight, Sparkles, Check, ChevronDown, ChevronUp, BookOpen } from "lucide-react";
 
 interface ExplorationProps {
   onViewArchive?: () => void;
 }
 
-export function NeuroscienceExplorationCard({ onViewArchive }: ExplorationProps) {
+export const NeuroscienceExplorationCard = memo(function NeuroscienceExplorationCard({ onViewArchive }: ExplorationProps) {
   const [showSummary, setShowSummary] = useState(false);
   const [imgError, setImgError] = useState(false);
 
@@ -33,10 +34,13 @@ export function NeuroscienceExplorationCard({ onViewArchive }: ExplorationProps)
         <div className="rounded-lg bg-[#f6f3ec] p-2 flex gap-2.5 items-center group hover:bg-[#f0eee6] transition-all border border-[#f0eee6]">
           <div className="w-14 h-14 rounded overflow-hidden shrink-0 bg-[#ebe8e1] relative flex items-center justify-center">
             {!imgError ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <Image
                 src="https://lh3.googleusercontent.com/aida-public/AB6AXuA2Ke-Sb3DFjOoEMAWv3qf8L7_Qbxl2KAWBD673GuzwTKgZ952A00j0FyTJoFnkgtEzPyJCArc5GZqQm3UlxRDtOIa1RSwwq2jtKo2v0ld7TjQy3S21wTSd7gZIzKeLKnH-YgIj-I5GnxakKKxzNMjOf5t9uu_6MWJ2qvCgoARbvinbvTm8AzjAl9Jm5Y6XdOHxzHksdnYI6V9VU2-zhBB6X3ECPg8CFbjZyIfp7XzUv_V1UgqvtU7h2w"
                 alt="Zen garden with stones and water"
+                width={56}
+                height={56}
+                sizes="56px"
+                loading="lazy"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                 onError={() => setImgError(true)}
               />
@@ -111,4 +115,4 @@ export function NeuroscienceExplorationCard({ onViewArchive }: ExplorationProps)
       </div>
     </div>
   );
-}
+});

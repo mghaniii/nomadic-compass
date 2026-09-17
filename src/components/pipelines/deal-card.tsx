@@ -1,7 +1,19 @@
-"use client";
+'use client';
 
-import type { Deal, PipelineStage } from "@/types";
-import { Calendar, Clock, Layers, ShieldCheck, User } from "lucide-react";
+import React from 'react';
+import type { Deal, PipelineStage } from '@/types';
+import {
+  Calendar,
+  Clock,
+  Layers,
+  ShieldCheck,
+  Zap,
+  BookOpen,
+  BellRing,
+  Sparkles,
+  MessageSquare,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface DealCardProps {
   deal: Deal;
@@ -12,16 +24,16 @@ interface DealCardProps {
 }
 
 function formatDate(dateStr: string) {
-  return new Date(dateStr).toLocaleDateString("id-ID", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
+  return new Date(dateStr).toLocaleDateString('id-ID', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
   });
 }
 
 function initials(name?: string, fallback?: string) {
-  const source = (name || fallback || "?").trim();
-  if (!source) return "?";
+  const source = (name || fallback || '?').trim();
+  if (!source) return '?';
   return source.charAt(0).toUpperCase();
 }
 
@@ -32,30 +44,39 @@ export function DealCard({
   onVerifyProof,
   isOverlay,
 }: DealCardProps) {
-  const contactLabel = deal.contact?.name || deal.contact?.phone || "Pembelajar Mandiri";
-  const assigneeLabel = deal.assignee?.full_name || null;
+  const contactLabel = deal.contact?.name || deal.contact?.phone || 'Pembelajar Mandiri';
 
   const isStageAksi =
-    stage?.name?.toLowerCase().includes("aksi") ||
-    stage?.name?.toLowerCase().includes("nglakoni") ||
+    stage?.name?.toLowerCase().includes('aksi') ||
+    stage?.name?.toLowerCase().includes('nglakoni') ||
     stage?.position === 2;
 
   const isStageKarya =
-    stage?.name?.toLowerCase().includes("karya") ||
-    stage?.name?.toLowerCase().includes("terverifikasi") ||
+    stage?.name?.toLowerCase().includes('karya') ||
+    stage?.name?.toLowerCase().includes('terverifikasi') ||
     stage?.position === 3 ||
-    deal.status === "won";
+    deal.status === 'won';
 
   const isStageRenung =
-    stage?.name?.toLowerCase().includes("renung") ||
-    stage?.name?.toLowerCase().includes("ngroso") ||
+    stage?.name?.toLowerCase().includes('renung') ||
+    stage?.name?.toLowerCase().includes('ngroso') ||
     stage?.position === 1;
 
-  // Format focus minutes / points instead of financial currency
+  // Detect Heutagogic Category
+  const rawNotes = deal.notes || '';
+  const isCategoryReminder = rawNotes.includes('[Kategori: reminder]');
+  const isCategoryAction = rawNotes.includes('[Kategori: action]') || isStageAksi;
+  const isCategoryStudy = rawNotes.includes('[Kategori: study]') || (!isCategoryReminder && !isCategoryAction);
+
+  // Extract Motivation Quote from Hermes
+  const motMatch = rawNotes.match(/\[Motivasi Hermes:\s*([^\]]+)\]/);
+  const motivationQuote = motMatch ? motMatch[1] : null;
+
+  // Format focus minutes
   const focusTimeLabel =
     deal.value && deal.value > 0
       ? `${deal.value} Menit Fokus`
-      : "45 Menit Fokus";
+      : '45 Menit Fokus';
 
   return (
     <div
@@ -64,83 +85,115 @@ export function DealCard({
         e.stopPropagation();
         onEdit(deal);
       }}
-      className={`group relative w-full cursor-pointer rounded-xl border border-[#ebe8e1] bg-[#ffffff] pl-4 pr-3.5 py-3.5 text-left shadow-2xs transition-all ${
+      className={cn(
+        'group relative w-full cursor-pointer rounded-2xl border border-[#ebe8e1] bg-white pl-4 pr-3.5 py-3.5 text-left shadow-2xs transition-all space-y-2.5',
         isOverlay
-          ? "shadow-xl border-[#496457]"
-          : "hover:-translate-y-0.5 hover:border-[#cbead9] hover:bg-[#ffffff] hover:shadow-md"
-      }`}
+          ? 'shadow-xl border-[#2d6a4f]'
+          : 'hover:-translate-y-0.5 hover:border-[#cbead9] hover:shadow-md'
+      )}
     >
-      {/* 4px left accent bar using stage color */}
+      {/* 4px Left Accent Bar */}
       <span
         aria-hidden
-        className="absolute left-0 top-0 h-full w-1 rounded-l-xl"
-        style={{ backgroundColor: stage?.color ?? "#496457" }}
+        className="absolute left-0 top-0 h-full w-1 rounded-l-2xl"
+        style={{
+          backgroundColor: isCategoryReminder
+            ? '#4338ca'
+            : isCategoryAction
+            ? '#d97706'
+            : stage?.color ?? '#2d6a4f',
+        }}
       />
 
-      {/* Header row with Title and Stage Status */}
-      <div className="flex items-start justify-between gap-2">
-        <h4 className="flex-1 text-[13px] font-semibold leading-snug text-[#16282d] break-words">
-          {deal.title}
-        </h4>
+      {/* Category & Status Header Badges */}
+      <div className="flex items-center justify-between gap-1.5 flex-wrap">
+        {/* Category Pill */}
+        {isCategoryReminder ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#4338ca]/10 px-2 py-0.5 text-[9px] font-bold text-[#4338ca] border border-[#4338ca]/20">
+            <BellRing className="w-2.5 h-2.5" />
+            <span>Pengingat Agenda</span>
+          </span>
+        ) : isCategoryAction ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#d97706]/10 px-2 py-0.5 text-[9px] font-bold text-[#d97706] border border-[#d97706]/20">
+            <Zap className="w-2.5 h-2.5" />
+            <span>Aksi Nyata</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#2d6a4f]/10 px-2 py-0.5 text-[9px] font-bold text-[#2d6a4f] border border-[#2d6a4f]/20">
+            <BookOpen className="w-2.5 h-2.5" />
+            <span>Misi Belajar</span>
+          </span>
+        )}
 
+        {/* Stage Status Pill */}
         {isStageKarya ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#cbead9] px-2 py-0.5 text-[10px] font-semibold text-[#4f6a5d] border border-[#afcdbd]">
-            <ShieldCheck className="h-3 w-3 text-[#496457]" />
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#cbead9] px-2 py-0.5 text-[9px] font-bold text-[#2d6a4f] border border-[#afcdbd]">
+            <ShieldCheck className="h-3 w-3 text-[#2d6a4f]" />
             Terverifikasi
           </span>
         ) : isStageAksi ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ffdbd0] px-2 py-0.5 text-[10px] font-semibold text-[#793019]">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#793019] animate-pulse" />
-            Aksi Nyata
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#d97706]/15 px-2 py-0.5 text-[9px] font-bold text-[#d97706]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#d97706] animate-pulse" />
+            Nglakoni
           </span>
         ) : isStageRenung ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ebe8e1] px-2 py-0.5 text-[10px] font-medium text-[#424849]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#ebe8e1] px-2 py-0.5 text-[9px] font-medium text-[#424849]">
             Refleksi
           </span>
         ) : (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#f0eee6] px-2 py-0.5 text-[10px] font-medium text-[#73787a]">
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#f0eee6] px-2 py-0.5 text-[9px] font-medium text-[#73787a]">
             Paham
           </span>
         )}
       </div>
 
-      {/* Contact / Learner partner */}
-      <div className="mt-2.5 flex items-center gap-1.5">
-        <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#f6f3ec] border border-[#e5e2db] text-[10px] font-semibold text-[#16282d]">
-          {initials(deal.contact?.name, deal.contact?.phone)}
-        </span>
-        <span className="truncate text-xs text-[#424849] font-medium">
-          {contactLabel}
-        </span>
-      </div>
+      {/* Mission Title */}
+      <h4 className="text-xs sm:text-[13px] font-bold leading-snug text-[#16282d] break-words group-hover:text-[#2d6a4f] transition-colors">
+        {deal.title}
+      </h4>
 
-      {/* Focus duration and schedule */}
-      <div className="mt-2.5 flex items-center justify-between text-xs pt-2 border-t border-[#f0eee6]">
-        <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#496457]">
-          <Clock className="h-3 w-3" />
-          {focusTimeLabel}
-        </span>
+      {/* Motivation Snippet (if generated by Hermes) */}
+      {motivationQuote && (
+        <div className="rounded-xl bg-[#cbead9]/25 border border-[#2d6a4f]/15 p-2 text-[10px] text-[#16282d]/80 leading-relaxed italic line-clamp-2">
+          <span className="font-bold text-[#2d6a4f] not-italic mr-1">💡 Hermes:</span>
+          &ldquo;{motivationQuote}&rdquo;
+        </div>
+      )}
+
+      {/* Learner & Schedule Footer */}
+      <div className="pt-2 border-t border-[#f0eee6] flex items-center justify-between text-xs">
+        {isCategoryReminder ? (
+          <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#4338ca]">
+            <BellRing className="h-3 w-3 text-[#4338ca]" />
+            <span>Pengingat Agenda</span>
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-[#2d6a4f]">
+            <Clock className="h-3 w-3" />
+            {focusTimeLabel}
+          </span>
+        )}
 
         {deal.expected_close_date && (
-          <span className="flex items-center gap-1 text-[10px] text-[#73787a]">
+          <span className="flex items-center gap-1 text-[10px] font-mono text-[#73787a]">
             <Calendar className="h-3 w-3" />
             {formatDate(deal.expected_close_date)}
           </span>
         )}
       </div>
 
-      {/* Action: 3-Layer Proof Trigger for Stage 03 */}
+      {/* Action Trigger for 3-Layer Proof on Stage 03 */}
       {isStageAksi && onVerifyProof && (
-        <div className="mt-3 pt-2 border-t border-[#f0eee6]">
+        <div className="pt-1.5 border-t border-[#f0eee6]">
           <button
             type="button"
             onClick={(e) => {
               e.stopPropagation();
               onVerifyProof(deal);
             }}
-            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#16282d] text-white hover:bg-[#2c3e43] text-[11px] font-semibold shadow-2xs transition-colors"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#16282d] text-white hover:bg-[#2c3e43] text-[10px] font-bold shadow-2xs transition-all"
           >
-            <Layers className="h-3.5 w-3.5 text-[#cbead9]" />
+            <Layers className="h-3 w-3 text-[#cbead9]" />
             <span>Uji Bukti (3-Layer Proof)</span>
           </button>
         </div>

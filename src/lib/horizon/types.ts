@@ -67,6 +67,7 @@ export interface RecallVaultItem {
   category: 'preserved' | 'fading';
   prompt?: string;
   rubric?: string;
+  topicId?: string | null;
 }
 
 export interface MemoryVaultSummary {
@@ -84,6 +85,9 @@ export interface CircadianRhythmStatus {
   pomodoroCadence: string;
   breakTimeLeft: string;
   breakExerciseAdvice: string;
+  hermesStatus?: 'active' | 'quiet_hours' | 'fatigued_hold';
+  hermesStatusLabel?: string;
+  isQuietHours?: boolean;
 }
 
 export interface NeuroscienceArchiveItem {
@@ -95,6 +99,37 @@ export interface NeuroscienceArchiveItem {
   imageUrl?: string;
 }
 
+export type EmotionalFrictionState = 'Tenang' | 'Lelah' | 'Overwhelmed' | 'Stuck';
+
+export interface EmotionalDynamicsPoint {
+  id: string;
+  createdAt: string;
+  energyLevel: number;
+  confidenceRating: number;
+  difficultyRating: number;
+  emotion: EmotionalFrictionState;
+  noteSnippet: string;
+  calmScore?: number;
+  source?: 'whatsapp_hermes' | 'web_hermes' | 'manual';
+}
+
+export interface MentalHealthStatus {
+  conditionLabel: string;
+  frictionState: EmotionalFrictionState;
+  energyLevel: number;
+  isReadyForAction: boolean;
+  lastReflectedAt: string | null;
+}
+
+export interface ContemplationQuote {
+  id?: string;
+  targetEmotion: EmotionalFrictionState | 'Universal';
+  category: string;
+  quote: string;
+  subQuote?: string;
+  authorOrSource?: string;
+}
+
 export interface HorizonDashboardData {
   learner: LearnerProfile;
   manifestation: ManifestationCycle;
@@ -103,6 +138,10 @@ export interface HorizonDashboardData {
   memoryVault: MemoryVaultSummary;
   circadian: CircadianRhythmStatus;
   neuroscience: NeuroscienceArchiveItem;
+  mentalStatus: MentalHealthStatus;
+  emotionalDynamics: EmotionalDynamicsPoint[];
+  contemplationQuotes?: ContemplationQuote[];
+  activeContemplationQuote?: ContemplationQuote;
 }
 
 export interface SubmitReflectionPayload {
@@ -111,6 +150,7 @@ export interface SubmitReflectionPayload {
   confidenceRating?: number;
   energyLevel?: number;
   topicId?: string;
+  frictionState?: EmotionalFrictionState;
 }
 
 export interface SubmitRecallAnswerPayload {
@@ -143,6 +183,31 @@ export interface LearningPathChecklistItem {
   isCompleted?: boolean;
 }
 
+export interface ModuleEvaluationData {
+  id?: string;
+  question?: string;
+  answer?: string;
+  feedback?: string;
+  score?: number;
+  completedAt?: string;
+  dialogueHistory?: Array<{
+    role: 'hermes' | 'learner';
+    text: string;
+    timestamp?: string;
+  }>;
+}
+
+export interface ModuleProofData {
+  id?: string;
+  imageUrl?: string;
+  rubricScore?: number;
+  ocrDetectedText?: string;
+  socraticQuestion?: string;
+  socraticAnswer?: string;
+  completedAt?: string;
+  status?: string;
+}
+
 export interface LearningPathModule {
   id: string;
   moduleNumber: string;
@@ -153,6 +218,7 @@ export interface LearningPathModule {
   status: 'completed' | 'active' | 'locked';
   statusLabel: string;
   durationLabel?: string;
+  subtopics?: string[];
   checklist?: LearningPathChecklistItem[];
   gaugePercent?: number;
   gaugePhase?: string;
@@ -160,6 +226,8 @@ export interface LearningPathModule {
   serverConnectionLabel?: string;
   prerequisiteLabel?: string;
   waitingLabel?: string;
+  evaluationData?: ModuleEvaluationData;
+  proofData?: ModuleProofData;
 }
 
 export interface LearningPathSprint {
@@ -191,14 +259,23 @@ export interface LearningTargetBacklog {
   ctaLabel: string;
 }
 
+export interface ArchivedTargetItem {
+  id: string;
+  title: string;
+  description: string;
+  updatedAt?: string;
+}
+
 export interface LearningPathsPageData {
   learnerName: string;
   activeTargetCount: number;
   streakDays: number;
   sprint: LearningPathSprint;
   backlog: LearningTargetBacklog[];
+  archived?: ArchivedTargetItem[];
   mindfulQuote: {
     text: string;
     consistencyLabel: string;
   };
 }
+

@@ -348,17 +348,24 @@ export function Sidebar({ open = false, onClose, compact = false }: SidebarProps
                   />
                 ) : null}
                 <AvatarFallback className="bg-[#16282d] text-xs font-semibold text-white">
-                  {profile?.full_name?.charAt(0)?.toUpperCase() ??
-                    profile?.email?.charAt(0)?.toUpperCase() ??
-                    "A"}
+                  {(
+                    profile?.full_name?.charAt(0) ||
+                    (!profile?.email?.startsWith("anon-") ? profile?.email?.charAt(0) : "") ||
+                    "P"
+                  ).toUpperCase()}
                 </AvatarFallback>
               </Avatar>
               <div className={cn("min-w-0 flex-1", compact && "lg:hidden")}>
                 <p className="truncate text-xs font-semibold text-[#16282d]">
-                  {profile?.full_name ?? "Alif Ramadhan"}
+                  {profile?.full_name?.trim() || "Pembelajar Mandiri"}
                 </p>
                 <p className="truncate text-[11px] text-stone-500">
-                  {profile?.email ?? ""}
+                  {(!profile?.email ||
+                    profile.email.startsWith("anon-") ||
+                    profile.email.startsWith("anon@") ||
+                    profile.email.endsWith("@nomadic-compass.internal"))
+                    ? "Sesi Mandiri"
+                    : profile.email}
                 </p>
               </div>
             </DropdownMenuTrigger>

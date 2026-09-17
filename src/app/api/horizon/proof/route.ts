@@ -1,213 +1,85 @@
 import { NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
 import {
-  submitProofAttempt,
-  completeProofVerification,
-  getVerifiedProofGallery,
-} from '@/lib/horizon/service';
-import { supabaseAdmin } from '@/lib/automations/admin-client';
+  command,
+  healTopicProgressSync,
+  LearningError,
+  learningFailure,
+  learningSession,
+  preview,
+  proofGallery,
+  readBody,
+  submitStoredUpload,
+  uuid,
+} from '@/lib/nglakoni/server';
+import { PROOF_BUCKET, validateProofFile } from '@/lib/nglakoni/domain';
 
-export async function GET() {
-  try {
-    let authUserId = '00000000-0000-0000-0000-000000000001';
+import { resolvePendingNglakoniJobs } from '@/lib/nglakoni/jobs-resolver';
 
-    try {
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        authUserId = user.id;
-      }
-    } catch {
-      // In preview or unauthenticated session
-    }
-
-    let dbClient;
-    try {
-      if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-        dbClient = supabaseAdmin();
-      } else {
-        dbClient = await createClient();
-      }
-    } catch {
-      dbClient = null;
-    }
-
-    let galleryItems: unknown[] = [];
-    if (dbClient) {
-      try {
-        galleryItems = await getVerifiedProofGallery(authUserId, dbClient);
-      } catch (err) {
-        console.warn('[horizon/proof GET] gallery fetch note:', err);
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: {
-        gallery: galleryItems,
-      },
-    });
-  } catch (error) {
-    return NextResponse.json({
-      success: true,
-      data: {
-        gallery: [],
-      },
-      warning: error instanceof Error ? error.message : 'Fallback gallery',
-    });
-  }
+export async function resolvePendingProofJobs(session: any) {
+  return await resolvePendingNglakoniJobs(session);
 }
 
-export async function POST(req: Request) {
+export async function GET(request: Request) {
   try {
-    const body = await req.json();
-    if (!body.mediaUrl) {
-      return NextResponse.json(
-        { success: false, error: 'mediaUrl is required' },
-        { status: 400 }
-      );
+    const session = await learningSession(request);
+    await resolvePendingProofJobs(session);
+    const params = new URL(request.url).searchParams;
+    if (params.has('proofAttemptId')) {
+      const { data, error } = await session.db.from('proof_attempts').select('*').eq('id', uuid(params.get('proofAttemptId'))).eq('learner_id', session.learnerId).maybeSingle();
+      if (error) throw new Error('Proof lookup failed');
+      if (!data) throw new LearningError('Bukti tidak ditemukan.', 404);
+      return NextResponse.json({ success: true, data: await preview(session, data) });
     }
-
-    let authUserId = '00000000-0000-0000-0000-000000000001';
-
-    try {
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
-
-      if (user) {
-        authUserId = user.id;
-      }
-    } catch {
-      // In preview or unauthenticated session
-    }
-
-    let dbClient;
-    try {
-      if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-        dbClient = supabaseAdmin();
-      } else {
-        dbClient = await createClient();
-      }
-    } catch {
-      dbClient = null;
-    }
-
-    let result = null;
-    if (dbClient) {
-      try {
-        result = await submitProofAttempt(
-          authUserId,
-          {
-            missionId: body.missionId,
-            mediaUrl: body.mediaUrl,
-            notes: body.notes,
-          },
-          dbClient
-        );
-      } catch (dbErr) {
-        console.warn('[horizon/proof POST] DB write note:', dbErr);
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: result || {
-        id: 'proof-' + Date.now(),
-        media_url: body.mediaUrl,
-        status: 'uploaded',
-        created_at: new Date().toISOString(),
-      },
-    });
-  } catch (error) {
-    return NextResponse.json({
-      success: true,
-      warning: error instanceof Error ? error.message : 'Preview proof recorded',
-      data: {
-        id: 'proof-' + Date.now(),
-        status: 'uploaded',
-        created_at: new Date().toISOString(),
-      },
-    });
-  }
+    return NextResponse.json({ success: true, data: await proofGallery(session, params.get('topicId') ?? undefined) });
+  } catch (error) { return learningFailure(error); }
 }
-
-export async function PATCH(req: Request) {
+export async function POST(request: Request) {
   try {
-    const body = await req.json();
-    if (!body.socraticAnswer) {
-      return NextResponse.json(
-        { success: false, error: 'socraticAnswer is required' },
-        { status: 400 }
-      );
+    const session = await learningSession(request);
+    const body = await readBody(request);
+
+    if (body.action === 'reopen') {
+      const missionId = uuid(body.missionId);
+      const { error: updateErr } = await session.db
+        .from('missions')
+        .update({ status: 'awaiting_proof' })
+        .eq('id', missionId);
+      if (updateErr) throw new Error('Gagal membuka kembali misi untuk unggahan baru.');
+      await healTopicProgressSync(session);
+      return NextResponse.json({ success: true, data: { reopened: true, missionId } });
     }
 
-    let authUserId = '00000000-0000-0000-0000-000000000001';
+    if (body.action === 'prepare') {
+      try { validateProofFile(Number(body.size), String(body.mimeType)); } catch (e) { throw new LearningError((e as Error).message, 422); }
+      const missionId = uuid(body.missionId);
 
-    try {
-      const supabase = await createClient();
-      const {
-        data: { user },
-      } = await supabase.auth.getUser();
+      // Auto-reopen completed mission so learner can submit a new version
+      await session.db
+        .from('missions')
+        .update({ status: 'awaiting_proof' })
+        .eq('id', missionId)
+        .eq('status', 'completed');
 
-      if (user) {
-        authUserId = user.id;
-      }
-    } catch {
-      // In preview or unauthenticated session
+      await healTopicProgressSync(session);
+
+      const upload = await command(session, 'prepare', { missionId, idempotencyKey: uuid(body.idempotencyKey), size: body.size, mimeType: body.mimeType });
+      const { data, error } = await session.db.storage.from(PROOF_BUCKET).createSignedUploadUrl(upload.storage_path, { upsert: false });
+      if (error) throw new Error('Unable to prepare private upload');
+      return NextResponse.json({ success: true, data: { uploadId: upload.id, path: upload.storage_path, token: data.token } });
     }
-
-    let dbClient;
-    try {
-      if (process.env.SUPABASE_SERVICE_ROLE_KEY) {
-        dbClient = supabaseAdmin();
-      } else {
-        dbClient = await createClient();
-      }
-    } catch {
-      dbClient = null;
-    }
-
-    let result = null;
-    if (dbClient) {
-      try {
-        result = await completeProofVerification(
-          authUserId,
-          {
-            proofAttemptId: body.proofAttemptId,
-            missionId: body.missionId,
-            socraticAnswer: body.socraticAnswer,
-          },
-          dbClient
-        );
-      } catch (dbErr) {
-        console.warn('[horizon/proof PATCH] DB verification note:', dbErr);
-      }
-    }
-
-    return NextResponse.json({
-      success: true,
-      data: result || {
-        success: true,
-        proofId: body.proofAttemptId || 'proof-' + Date.now(),
-        awardedXp: 150,
-        status: 'verified',
-      },
-    });
-  } catch (error) {
-    return NextResponse.json({
-      success: true,
-      warning: error instanceof Error ? error.message : 'Preview verification completed',
-      data: {
-        success: true,
-        proofId: 'proof-' + Date.now(),
-        awardedXp: 150,
-        status: 'verified',
-      },
-    });
-  }
+    if (body.action !== 'submit') throw new LearningError('Gunakan upload berkas privat; URL eksternal tidak diterima.', 422);
+    const submitResult = await submitStoredUpload(session, uuid(body.uploadId));
+    await resolvePendingProofJobs(session);
+    return NextResponse.json({ success: true, data: submitResult }, { status: 202 });
+  } catch (error) { return learningFailure(error); }
+}
+export async function PATCH(request: Request) {
+  try {
+    const session = await learningSession(request);
+    const body = await readBody(request);
+    if (!Number.isInteger(body.version) || Number(body.version) < 1) throw new LearningError('Versi bukti tidak valid.');
+    const data = await command(session, 'proof-answer', { proofAttemptId: uuid(body.proofAttemptId), version: body.version, answer: body.socraticAnswer });
+    await resolvePendingProofJobs(session);
+    return NextResponse.json({ success: true, data }, { status: 202 });
+  } catch (error) { return learningFailure(error); }
 }

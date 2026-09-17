@@ -15,6 +15,7 @@ export async function enqueueJob(
     payload,
     runAt = new Date().toISOString(),
     maxAttempts = 3,
+    idempotencyKey,
   } = options;
 
   const runAtIso = runAt instanceof Date ? runAt.toISOString() : runAt;
@@ -29,6 +30,7 @@ export async function enqueueJob(
       run_at: runAtIso,
       max_attempts: maxAttempts,
       attempts: 0,
+      idempotency_key: idempotencyKey ?? null,
     })
     .select('*')
     .single();

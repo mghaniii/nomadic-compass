@@ -15,10 +15,12 @@
  */
 
 import { AzureOpenAI } from "openai";
+import { globalQuotaGuard } from "./quota-guard";
 
 export const AZURE_EMBEDDING_DIMENSIONS = 1536;
 export const DEFAULT_AZURE_EMBEDDING_MODEL = "text-embedding-3-small";
 export const DEFAULT_AZURE_API_VERSION = "2024-02-01";
+export const MAX_EMBEDDING_INPUT_CHARS = 2000; // ~500 tokens, standard semantic chunk/query ceiling
 
 export class AzureEmbeddingError extends Error {
   public readonly code?: string;
@@ -168,25 +170,46 @@ export function validateEmbeddingVector(vector: number[]): void {
 }
 
 /**
- * Sanitizes input string for embedding: trims whitespace and replaces newlines.
+ * Sanitizes input string for embedding: trims whitespace, replaces newlines,
+ * and enforces maximum character ceiling to prevent cost explosions.
  */
-export function sanitizeInputText(text: string): string {
+export function sanitizeInputText(
+  text: string,
+  maxChars = MAX_EMBEDDING_INPUT_CHARS
+): string {
   const cleaned = text.replace(/\r\n/g, "\n").trim();
   if (!cleaned) {
     throw new AzureEmbeddingError("Input teks untuk embedding tidak boleh kosong.", "EMPTY_INPUT", 400);
+  }
+  if (cleaned.length > maxChars) {
+    throw new AzureEmbeddingError(
+      `Input teks untuk embedding terlalu panjang (${cleaned.length} karakter, maksimal ${maxChars} karakter).`,
+      "INPUT_TOO_LONG",
+      400
+    );
   }
   return cleaned;
 }
 
 /**
  * Generates a 1536D embedding vector for a single text input.
- * Strict dimension validation is enforced (PRD §3.1.1).
+ * Strict dimension validation and daily quota budget are enforced (PRD §3.1.1 & §3.1.5).
  */
 export async function generateEmbedding(
   text: string,
   options: AzureEmbeddingOptions = {}
 ): Promise<number[]> {
   const sanitized = sanitizeInputText(text);
+  const estimatedTokens = Math.max(1, Math.ceil(sanitized.length / 4));
+
+  if (!globalQuotaGuard.checkEmbeddingQuota(estimatedTokens)) {
+    throw new AzureEmbeddingError(
+      "Kuota harian Azure OpenAI Embedding telah tercapai. Permintaan dibatasi untuk menjaga keamanan biaya.",
+      "QUOTA_EXCEEDED",
+      429
+    );
+  }
+
   const client = getAzureEmbeddingClient();
   const config = getAzureEmbeddingConfig();
 
@@ -215,6 +238,11 @@ export async function generateEmbedding(
     }
 
     validateEmbeddingVector(embedding);
+
+    // Track consumed token budget
+    const consumedTokens = (response as unknown as { usage?: { total_tokens?: number } }).usage?.total_tokens ?? estimatedTokens;
+    globalQuotaGuard.consumeEmbeddingQuota(consumedTokens);
+
     return embedding;
   } catch (err: unknown) {
     if (err instanceof AzureEmbeddingError) {
@@ -243,6 +271,19 @@ export async function generateBatchEmbeddings(
   }
 
   const sanitizedTexts = texts.map((t) => sanitizeInputText(t));
+  const totalEstimatedTokens = sanitizedTexts.reduce(
+    (sum, t) => sum + Math.max(1, Math.ceil(t.length / 4)),
+    0
+  );
+
+  if (!globalQuotaGuard.checkEmbeddingQuota(totalEstimatedTokens)) {
+    throw new AzureEmbeddingError(
+      "Kuota harian Azure OpenAI Embedding tidak mencukupi untuk memproses batch dokumen ini.",
+      "QUOTA_EXCEEDED",
+      429
+    );
+  }
+
   const batchSize = Math.max(1, Math.min(options.batchSize ?? 16, 64));
   const client = getAzureEmbeddingClient();
   const config = getAzureEmbeddingConfig();
@@ -277,6 +318,11 @@ export async function generateBatchEmbeddings(
         validateEmbeddingVector(item.embedding);
         allEmbeddings.push(item.embedding);
       }
+
+      // Track consumed token budget per batch
+      const batchEstimated = chunk.reduce((sum, t) => sum + Math.max(1, Math.ceil(t.length / 4)), 0);
+      const batchConsumed = (response as unknown as { usage?: { total_tokens?: number } }).usage?.total_tokens ?? batchEstimated;
+      globalQuotaGuard.consumeEmbeddingQuota(batchConsumed);
     } catch (err: unknown) {
       if (err instanceof AzureEmbeddingError) {
         throw err;

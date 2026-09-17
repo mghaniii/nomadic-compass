@@ -1,127 +1,40 @@
-"use client";
+'use client';
 
-import { CheckCircle2, Camera, Lock } from "lucide-react";
+import { CheckCircle2, Circle } from 'lucide-react';
+import type { Step } from '@/lib/nglakoni/domain';
 
 interface NglakoniExecutionFlowProps {
-  currentStep?: 1 | 2 | 3 | 4;
+  currentStep: Step;
+  missionTitle?: string;
+  completedSteps: Step[];
 }
-
-export function NglakoniExecutionFlow({
-  currentStep = 3,
-}: NglakoniExecutionFlowProps) {
-  return (
-    <section className="bg-white p-5 rounded-2xl border border-[#ebe8e1] shadow-2xs flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2 text-xs">
-          <span className="font-semibold uppercase tracking-wider text-[#73787a]">
-            Metodologi
-          </span>
-          <span className="text-[#c2c7c9]">•</span>
-          <span className="font-bold text-[#16282d] text-sm sm:text-base">
-            Alur Manifestasi Nglakoni
-          </span>
-        </div>
-        <span className="text-[11px] font-semibold text-[#496457] bg-[#cbead9]/70 px-2 py-0.5 rounded-md">
-          Siklus #04
-        </span>
-      </div>
-
-      {/* Steps Grid */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        {/* Step 1: Paham (Done) */}
-        <div className="bg-[#f6f3ec]/80 border border-[#ebe8e1] p-3 rounded-xl flex flex-col justify-between gap-1 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#496457] tracking-wider uppercase">
-              01 Paham
-            </span>
-            <CheckCircle2 className="h-4 w-4 text-[#496457]" />
-          </div>
-          <span className="text-xs sm:text-sm font-semibold text-[#16282d] truncate">
-            Dialektika
-          </span>
-          <span className="text-[11px] text-[#73787a] truncate">
-            Sokratis WA
-          </span>
-        </div>
-
-        {/* Step 2: Refleksi (Done) */}
-        <div className="bg-[#f6f3ec]/80 border border-[#ebe8e1] p-3 rounded-xl flex flex-col justify-between gap-1 transition-all">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#496457] tracking-wider uppercase">
-              02 Refleksi
-            </span>
-            <CheckCircle2 className="h-4 w-4 text-[#496457]" />
-          </div>
-          <span className="text-xs sm:text-sm font-semibold text-[#16282d] truncate">
-            Sirkadian
-          </span>
-          <span className="text-[11px] text-[#73787a] truncate">
-            Check-in Tenang
-          </span>
-        </div>
-
-        {/* Step 3: Aksi Fisik (Active Pulse) */}
-        <div
-          className={`p-3 rounded-xl flex flex-col justify-between gap-1 relative overflow-hidden transition-all ${
-            currentStep >= 3
-              ? "bg-gradient-to-b from-[#cbead9]/30 to-white border-2 border-[#496457] shadow-sm"
-              : "bg-[#f6f3ec]/80 border border-[#ebe8e1]"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-[#496457] tracking-wider uppercase flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-[#496457] animate-pulse" />
-              03 Aksi Fisik
-            </span>
-            <Camera className="h-3.5 w-3.5 text-[#496457]" />
-          </div>
-          <span className="text-xs sm:text-sm font-bold text-[#16282d] truncate">
-            Upload Bukti
-          </span>
-          <span className="text-[11px] font-semibold text-[#496457] truncate">
-            Tahap Aktif
-          </span>
-        </div>
-
-        {/* Step 4: Karya Nyata (Locked / Unlocked) */}
-        <div
-          className={`p-3 rounded-xl flex flex-col justify-between gap-1 transition-all ${
-            currentStep === 4
-              ? "bg-gradient-to-b from-[#cbead9]/30 to-white border-2 border-[#496457] shadow-sm"
-              : "bg-[#ebe8e1]/60 border border-[#e5e2db] opacity-75"
-          }`}
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-[#73787a] tracking-wider uppercase">
-              04 Karya
-            </span>
-            {currentStep === 4 ? (
-              <CheckCircle2 className="h-4 w-4 text-[#496457]" />
-            ) : (
-              <Lock className="h-3.5 w-3.5 text-[#73787a]" />
-            )}
-          </div>
-          <span className="text-xs sm:text-sm font-medium text-[#73787a] truncate">
-            Pencairan
-          </span>
-          <span className="text-[11px] text-[#73787a] truncate">
-            +350 XP Lencana
-          </span>
-        </div>
-      </div>
-
-      {/* Micro Step Progress Bar */}
-      <div className="w-full h-1.5 bg-[#e5e2db] rounded-full overflow-hidden flex">
-        <div
-          className={`h-full bg-[#496457] transition-all duration-500 ${
-            currentStep === 4 ? "w-full" : "w-2/4"
-          }`}
-        />
-        {currentStep === 3 && (
-          <div className="h-full bg-[#496457]/40 w-1/4 animate-pulse" />
-        )}
-      </div>
-    </section>
-  );
+export function NglakoniExecutionFlow({ currentStep, missionTitle, completedSteps }: NglakoniExecutionFlowProps) {
+  const steps = [
+    { id: 1 as const, name: '01 Paham', detail: 'Evaluasi Modul 01' },
+    { id: 2 as const, name: '02 Refleksi', detail: 'Refleksi Topik' },
+    { id: 3 as const, name: '03 Aksi Fisik', detail: 'Bukti Tersimpan' },
+    { id: 4 as const, name: '04 Karya', detail: 'Verifikasi Server' },
+  ];
+  const count = steps.filter(step => completedSteps.includes(step.id)).length;
+  return <section className="flex flex-col gap-4 rounded-2xl border border-[#ebe8e1] bg-white p-5 shadow-xs">
+    <div className="flex justify-between gap-3">
+      <h2 className="font-semibold text-[#16282d]">Alur Manifestasi Nglakoni</h2>
+      <span className="text-xs text-[#496457]">{count === 4 ? 'Siklus Selesai' : `${count}/4 selesai`}</span>
+    </div>
+    {missionTitle && <p className="rounded-lg bg-[#f6f3ec] p-3 text-sm">Misi Aktif: <strong>{missionTitle}</strong></p>}
+    <ol className="grid grid-cols-2 gap-3 md:grid-cols-4">
+      {steps.map(step => {
+        const done = completedSteps.includes(step.id);
+        return <li key={step.id} aria-current={!done && currentStep === step.id ? 'step' : undefined}
+          className={`rounded-xl border p-3 ${done ? 'border-[#cbead9] bg-[#cbead9]/30' : currentStep === step.id ? 'border-[#496457] bg-white' : 'border-[#ebe8e1] bg-[#f6f3ec]'}`}>
+          <div className="mb-2 flex items-center justify-between text-xs font-bold text-[#496457]">{step.name}{done ? <CheckCircle2 className="h-4 w-4" /> : <Circle className="h-4 w-4" />}</div>
+          <p className="text-xs">{step.detail}</p>
+          <p className="mt-1 text-xs text-[#73787a]">{done ? 'Selesai' : currentStep === step.id ? 'Tahap Aktif' : 'Belum Selesai'}</p>
+        </li>;
+      })}
+    </ol>
+    <div role="progressbar" aria-label="Progres Tri-Nga" aria-valuemin={0} aria-valuemax={100} aria-valuenow={count * 25} className="h-1.5 overflow-hidden rounded-full bg-[#e5e2db]">
+      <div className="h-full bg-[#496457] transition-all" style={{ width: `${count * 25}%` }} />
+    </div>
+  </section>;
 }

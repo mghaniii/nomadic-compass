@@ -22,11 +22,14 @@ export interface QuotaLimits {
 
 export class QuotaGuard {
   private readonly usage: Map<AiProvider, DailyUsage> = new Map();
+  private embeddingUsage: DailyUsage = { date: "", requests: 0, tokens: 0 };
   private readonly defaultLimits: Record<AiProvider, number> = {
     cloudflare: 10_000, // Workers AI free tier generous allowance
     gemini: 1_500,      // Gemini API free tier RPD
     groq: 14_400,       // Groq free tier limit
+    xkiro: 10_000,      // xkiro free tier allowance
   };
+  private readonly defaultEmbeddingTokenLimit = 100_000; // 100k tokens/day (~$0.002 on Azure)
 
   private getTodayUtc(): string {
     return new Date().toISOString().slice(0, 10);
@@ -40,6 +43,14 @@ export class QuotaGuard {
       this.usage.set(provider, current);
     }
     return current;
+  }
+
+  private getEmbeddingUsageInternal(): DailyUsage {
+    const today = this.getTodayUtc();
+    if (this.embeddingUsage.date !== today) {
+      this.embeddingUsage = { date: today, requests: 0, tokens: 0 };
+    }
+    return this.embeddingUsage;
   }
 
   /**
@@ -56,6 +67,18 @@ export class QuotaGuard {
   }
 
   /**
+   * Get configured daily token limit for Azure OpenAI Embedding
+   */
+  public getEmbeddingDailyLimit(): number {
+    const envVal = process.env.AI_DAILY_LIMIT_AZURE_EMBEDDING;
+    if (envVal) {
+      const parsed = parseInt(envVal, 10);
+      if (!isNaN(parsed) && parsed > 0) return parsed;
+    }
+    return this.defaultEmbeddingTokenLimit;
+  }
+
+  /**
    * Check whether a provider is still within its daily free quota.
    */
   public checkQuota(provider: AiProvider): boolean {
@@ -65,10 +88,28 @@ export class QuotaGuard {
   }
 
   /**
+   * Check whether Azure OpenAI Embedding is within its daily token budget.
+   */
+  public checkEmbeddingQuota(estimatedTokens = 0): boolean {
+    const usage = this.getEmbeddingUsageInternal();
+    const limit = this.getEmbeddingDailyLimit();
+    return (usage.tokens + Math.max(0, estimatedTokens)) <= limit;
+  }
+
+  /**
    * Consume quota when a request succeeds.
    */
   public consumeQuota(provider: AiProvider, tokens = 0): void {
     const usage = this.getUsageInternal(provider);
+    usage.requests += 1;
+    usage.tokens += Math.max(0, tokens);
+  }
+
+  /**
+   * Consume token budget for Azure OpenAI Embedding.
+   */
+  public consumeEmbeddingQuota(tokens = 0): void {
+    const usage = this.getEmbeddingUsageInternal();
     usage.requests += 1;
     usage.tokens += Math.max(0, tokens);
   }
@@ -89,6 +130,21 @@ export class QuotaGuard {
   }
 
   /**
+   * Return current token usage status for Azure OpenAI Embedding
+   */
+  public getEmbeddingUsage(): { date: string; requests: number; tokens: number; limit: number; remainingTokens: number } {
+    const usage = this.getEmbeddingUsageInternal();
+    const limit = this.getEmbeddingDailyLimit();
+    return {
+      date: usage.date,
+      requests: usage.requests,
+      tokens: usage.tokens,
+      limit,
+      remainingTokens: Math.max(0, limit - usage.tokens),
+    };
+  }
+
+  /**
    * Cost Control Rule: ALLOW_PAID_LLM_FALLBACK is FALSE by default.
    * Never switch to paid billing unless explicitly enabled in configuration.
    */
@@ -104,7 +160,12 @@ export class QuotaGuard {
       this.usage.delete(provider);
     } else {
       this.usage.clear();
+      this.embeddingUsage = { date: "", requests: 0, tokens: 0 };
     }
+  }
+
+  public resetEmbedding(): void {
+    this.embeddingUsage = { date: "", requests: 0, tokens: 0 };
   }
 }
 

@@ -1,28 +1,26 @@
-"use client";
+'use client';
 
-import { useState, useRef } from "react";
+import { useEffect, useRef, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { Button } from '@/components/ui/button';
 import {
-  Terminal,
-  Camera,
-  FolderOpen,
-  Image as ImageIcon,
-  Check,
+  Upload,
   CheckCircle2,
-  X,
-  Rocket,
-  MessageSquare,
-  ArrowRight,
-  Sparkles,
-  Loader2,
+  Check,
   AlertCircle,
-  HelpCircle,
-} from "lucide-react";
-import { toast } from "sonner";
+  MessageSquare,
+  FileImage,
+  Loader2,
+  Sparkles,
+  ArrowRight,
+  ShieldAlert,
+} from 'lucide-react';
+import { PROOF_BUCKET, validateProofFile, type ProofAttempt } from '@/lib/nglakoni/domain';
 
 export interface VerifiedActionEntry {
   id: string;
   title: string;
-  category: "sketch" | "terminal" | "essay";
+  category: 'sketch' | 'terminal' | 'essay';
   categoryLabel: string;
   xp: number;
   date: string;
@@ -33,510 +31,692 @@ export interface VerifiedActionEntry {
 }
 
 interface NglakoniProofUploaderProps {
-  onProofVerified?: (entry: VerifiedActionEntry) => void;
-  onAdvanceStep?: () => void;
+  missionId: string;
+  missionTitle: string;
+  canUpload: boolean;
+  proof: ProofAttempt | null;
+  onChanged: () => void;
 }
 
-type ProofState =
-  | "WAITING_PROOF"
-  | "ANALYZING_VISION"
-  | "SOCRATIC_CHALLENGE"
-  | "VERIFIED_COMPLETED"
-  | "REJECTED_RETRY";
+async function request(body: unknown, method = 'POST') {
+  const response = await fetch('/api/horizon/proof', {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  const json = await response.json();
+  if (!response.ok || !json.success) {
+    throw new Error(json.error || 'Bukti gagal diproses.');
+  }
+  return json.data;
+}
 
 export function NglakoniProofUploader({
-  onProofVerified,
-  onAdvanceStep,
+  missionId,
+  missionTitle,
+  canUpload,
+  proof,
+  onChanged,
 }: NglakoniProofUploaderProps) {
-  const [proofState, setProofState] = useState<ProofState>("WAITING_PROOF");
-  const [attachedFile, setAttachedFile] = useState<{
-    name: string;
-    size: string;
-    timestamp: string;
-    previewUrl?: string;
-  } | null>({
-    name: "terminal_docker_compose_vps.png",
-    size: "2.4 MB",
-    timestamp: "Ditangkap 12 menit yang lalu",
-    previewUrl:
-      "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=600&auto=format&fit=crop&q=80",
-  });
-
+  const [file, setFile] = useState<File | null>(null);
+  const [localPreview, setLocalPreview] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
   const [isDragOver, setIsDragOver] = useState(false);
-  const [socraticAnswer, setSocraticAnswer] = useState("");
-  const [analysisStep, setAnalysisStep] = useState<1 | 2>(1);
+  const [isReuploading, setIsReuploading] = useState(false);
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const objectUrl = useRef<string | null>(null);
+  const prepared = useRef<{ uploadId: string; path: string; token: string } | null>(null);
+  const uploadKey = useRef<string | null>(null);
+  const uploaded = useRef(false);
 
-  const handleFileDrop = (e: React.DragEvent) => {
-    e.preventDefault();
-    setIsDragOver(false);
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      const file = e.dataTransfer.files[0];
-      setAttachedFile({
-        name: file.name,
-        size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        timestamp: "Baru saja diunggah",
-        previewUrl: URL.createObjectURL(file),
-      });
-      toast.success(`Berkas ${file.name} berhasil dimuat.`);
-    }
-  };
-
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files[0]) {
-      const file = e.target.files[0];
-      setAttachedFile({
-        name: file.name,
-        size: `${(file.size / (1024 * 1024)).toFixed(1)} MB`,
-        timestamp: "Baru saja dipilih",
-        previewUrl: URL.createObjectURL(file),
-      });
-      toast.success(`Berkas ${file.name} berhasil dipilih.`);
-    }
-  };
-
-  const [currentProofId, setCurrentProofId] = useState<string | null>(null);
-  const [submitting, setSubmitting] = useState<boolean>(false);
-
-  const handleStartVerification = async () => {
-    if (!attachedFile) {
-      toast.error("Silakan unggah atau pilih berkas foto bukti fisik terlebih dahulu.");
-      return;
-    }
-
-    setProofState("ANALYZING_VISION");
-    setAnalysisStep(1);
-
-    // Call real POST /api/horizon/proof to persist proof attempt to database
-    try {
-      const res = await fetch("/api/horizon/proof", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          mediaUrl:
-            attachedFile.previewUrl ||
-            "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c",
-          notes: "PROYEK: Deploy Webhook Next.js ke VPS 4GB",
-        }),
-      });
-      const json = await res.json();
-      if (json.data?.id) {
-        setCurrentProofId(json.data.id);
-      }
-    } catch (err) {
-      console.warn("[proof-uploader] Background sync note:", err);
-    }
-
-    // Simulate Layer 1 (Multi-modal Vision AI & OCR Pre-Filter)
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    setAnalysisStep(2);
-
-    // Simulate Layer 2 (Structured Rubric Evaluation)
-    await new Promise((resolve) => setTimeout(resolve, 900));
-
-    // Transition to Layer 3 (Socratic Cross-Examination)
-    setProofState("SOCRATIC_CHALLENGE");
-    toast.info("Layer 1 & 2 lolos uji! Selesaikan pertanyaan Sokratis dari Agent Hermes.");
-  };
-
-  const handleSocraticSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!socraticAnswer.trim()) {
-      toast.error("Silakan tulis jawaban refleksi Anda.");
-      return;
-    }
-
-    setSubmitting(true);
-    // Call real PATCH /api/horizon/proof to complete verification & award XP in Supabase
-    try {
-      const res = await fetch("/api/horizon/proof", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          proofAttemptId: currentProofId,
-          socraticAnswer: socraticAnswer.trim(),
-        }),
-      });
-      await res.json();
-    } catch (err) {
-      console.warn("[proof-uploader] Socratic submission note:", err);
-    } finally {
-      setSubmitting(false);
-    }
-
-    setProofState("VERIFIED_COMPLETED");
-    if (onAdvanceStep) onAdvanceStep();
-
-    const newEntry: VerifiedActionEntry = {
-      id: currentProofId || `proof-${Date.now()}`,
-      title: "Deploy Webhook Next.js ke VPS 4GB (Live Terminal)",
-      category: "terminal",
-      categoryLabel: "Server Terminal",
-      xp: 150,
-      date: "Hari Ini, " + new Date().toLocaleDateString("id-ID", { day: "numeric", month: "short" }),
-      verifiedLabel: "Verified Vision AI & Socratic",
-      terminalCode: [
-        "$ docker ps",
-        "Up 4 hours • 0.0.0.0:3000",
-        "status: healthy (SSL Let's Encrypt)",
-      ],
-      insightText:
-        "Validasi Sukses: Topologi Nginx reverse proxy & Docker Compose terkonfirmasi aktif, jawaban sokratis terverifikasi otentik.",
+  useEffect(() => {
+    const preventGlobalDrop = (e: DragEvent) => {
+      e.preventDefault();
     };
+    window.addEventListener('dragover', preventGlobalDrop);
+    window.addEventListener('drop', preventGlobalDrop);
+    return () => {
+      window.removeEventListener('dragover', preventGlobalDrop);
+      window.removeEventListener('drop', preventGlobalDrop);
+      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    };
+  }, []);
 
-    if (onProofVerified) {
-      onProofVerified(newEntry);
+  function handleFileSelect(value: File | undefined) {
+    if (!value || busy) return;
+    try {
+      validateProofFile(value.size, value.type);
+      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+      objectUrl.current = URL.createObjectURL(value);
+      setLocalPreview(objectUrl.current);
+      setFile(value);
+      setError('');
+      prepared.current = null;
+      uploadKey.current = crypto.randomUUID();
+      uploaded.current = false;
+    } catch (e) {
+      setError((e as Error).message);
     }
+  }
 
-    // Broadcast across app for dashboard and gallery reactivity
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(
-        new CustomEvent("horizon-proof-verified", { detail: newEntry })
+  async function handleStartReupload() {
+    setBusy(true);
+    setError('');
+    try {
+      await request({ action: 'reopen', missionId });
+      setIsReuploading(true);
+      setFile(null);
+      setLocalPreview('');
+      prepared.current = null;
+      uploadKey.current = crypto.randomUUID();
+      uploaded.current = false;
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleUpload() {
+    if (!file || (!canUpload && !isReuploading)) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (!prepared.current) {
+        prepared.current = await request({
+          action: 'prepare',
+          missionId,
+          idempotencyKey: uploadKey.current,
+          size: file.size,
+          mimeType: file.type,
+        });
+      }
+      const permit = prepared.current!;
+      if (!uploaded.current) {
+        const { error: uploadError } = await createClient()
+          .storage.from(PROOF_BUCKET)
+          .uploadToSignedUrl(permit.path, permit.token, file, { contentType: file.type });
+        if (uploadError && !['409', '400'].includes(String(uploadError.statusCode))) {
+          throw new Error('Gagal mengunggah berkas ke penyimpanan cloud. Silakan coba lagi.');
+        }
+        uploaded.current = true;
+      }
+      await request({ action: 'submit', uploadId: permit.uploadId });
+      setFile(null);
+      setIsReuploading(false);
+      onChanged();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleSocraticSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!proof) return;
+    setBusy(true);
+    setError('');
+    try {
+      await request(
+        {
+          proofAttemptId: proof.id,
+          version: proof.version,
+          socraticAnswer: answer,
+        },
+        'PATCH'
       );
+      setAnswer('');
+      onChanged();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusy(false);
     }
+  }
 
-    toast.success("Bukti karya fisik terverifikasi! +150 XP Nglakoni dicairkan.");
-  };
+  const isScanning = proof && ['uploaded', 'scanning', 'vision_processing'].includes(proof.status);
+  const isAwaitingAnswer = proof?.status === 'awaiting_answer' && !proof.socratic_answer;
+  const isEvaluatingAnswer = proof?.status === 'awaiting_answer' && !!proof.socratic_answer;
+  const isPending = isScanning || isEvaluatingAnswer;
+  const isVerified = proof?.status === 'verified' && proof.verifier_version === 'nglakoni-v1';
+  const isRejected = proof?.status === 'rejected';
+
+  const previewImage = localPreview || (isReuploading ? '' : proof?.previewUrl);
 
   return (
-    <section className="bg-white p-6 sm:p-7 rounded-2xl border border-[#ebe8e1] shadow-2xs flex flex-col gap-6">
-      {/* Target Challenge Header */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#2c3e43] text-white text-xs font-semibold shadow-2xs">
-            <Terminal className="h-3.5 w-3.5 text-[#cbead9]" />
-            <span>Proyek Aktif #04 • Kemandirian Infrastruktur</span>
-          </div>
-          <span className="text-xs font-medium text-[#73787a]">
-            Target Verifikasi: Hari Ini
-          </span>
-        </div>
-        <h2 className="text-xl sm:text-2xl font-bold text-[#16282d] tracking-tight">
-          PROYEK: Deploy Webhook Next.js ke VPS 4GB
-        </h2>
-        <p className="text-xs sm:text-sm text-[#424849] leading-relaxed">
-          Ambil foto sketsa kertas arsitektur jaringanmu atau tangkapan layar terminal VPS yang sedang berjalan untuk memvalidasi pemahaman nyata di luar layar.
-        </p>
-      </div>
-
-      {/* Drag-and-Drop Box */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          setIsDragOver(true);
-        }}
-        onDragLeave={() => setIsDragOver(false)}
-        onDrop={handleFileDrop}
-        onClick={() => fileInputRef.current?.click()}
-        className={`p-6 rounded-2xl border-2 border-dashed transition-all cursor-pointer flex flex-col items-center justify-center text-center gap-3 ${
-          isDragOver
-            ? "border-[#496457] bg-[#cbead9]/20"
-            : "border-[#ebe8e1] bg-[#f6f3ec]/60 hover:bg-[#f6f3ec] hover:border-[#496457]/50"
-        }`}
-      >
-        <input
-          type="file"
-          ref={fileInputRef}
-          onChange={handleFileSelect}
-          accept="image/png,image/jpeg,image/webp"
-          className="hidden"
-        />
-        <div className="w-12 h-12 rounded-2xl bg-white border border-[#ebe8e1] flex items-center justify-center text-[#16282d] shadow-2xs">
-          <Camera className="h-6 w-6 text-[#496457]" />
-        </div>
-        <div className="flex flex-col gap-1">
-          <span className="text-sm font-bold text-[#16282d] flex items-center justify-center gap-1.5">
-            Seret atau Unggah Foto Bukti Fisik / Screenshot di Sini
-          </span>
-          <span className="text-xs text-[#73787a] max-w-md">
-            Dokumentasikan artefak nyata: catatan pena di kertas HVS, sketsa papan tulis, atau sesi terminal SSH aktif.
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center justify-center gap-2 mt-1">
-          <span className="text-[11px] bg-[#ebe8e1]/80 px-2.5 py-0.5 rounded-md text-[#73787a] font-medium">
-            JPG, PNG, WebP (Maks 10MB)
-          </span>
-          <span className="text-[11px] bg-[#ebe8e1]/80 px-2.5 py-0.5 rounded-md text-[#73787a] font-medium">
-            Resolusi Min 1080p
-          </span>
-        </div>
-        <button
-          type="button"
-          className="mt-2 px-4 py-2 rounded-xl bg-white border border-[#ebe8e1] text-[#16282d] text-xs font-semibold shadow-2xs hover:bg-[#ebe8e1]/60 transition-colors flex items-center gap-2"
-        >
-          <FolderOpen className="h-4 w-4 text-[#496457]" />
-          <span>Pilih Berkas dari Perangkat</span>
-        </button>
-      </div>
-
-      {/* Active Attached Preview */}
-      {attachedFile && (
-        <div className="bg-[#f6f3ec]/90 border border-[#ebe8e1] p-3.5 rounded-xl flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-[#2c3e43] text-[#cbead9] flex items-center justify-center shrink-0 shadow-2xs">
-              <ImageIcon className="h-5 w-5" />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="text-xs font-bold text-[#16282d] truncate">
-                {attachedFile.name}
-              </span>
-              <span className="text-[11px] text-[#73787a]">
-                {attachedFile.size} • {attachedFile.timestamp}
-              </span>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="inline-flex items-center gap-1.5 text-[11px] bg-[#cbead9] text-[#496457] font-bold px-2.5 py-1 rounded-full">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#496457]" />
-              <span>Siap Uji Vision</span>
+    <section className="flex flex-col gap-5 rounded-2xl border border-[#ebe8e1] bg-white p-5 sm:p-6 shadow-xs">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#ebe8e1] pb-4">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#496457]">
+              Validasi Karya Fisik
             </span>
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                setAttachedFile(null);
-              }}
-              className="w-7 h-7 rounded-lg flex items-center justify-center text-[#73787a] hover:text-[#ba1a1a] hover:bg-white transition-colors"
-              title="Hapus Berkas"
-            >
-              <X className="h-4 w-4" />
-            </button>
+            <span className="text-[#73787a] text-xs">•</span>
+            <span className="text-xs text-[#424849] font-medium truncate max-w-xs">
+              {missionTitle}
+            </span>
+          </div>
+          <h2 className="text-lg font-bold text-[#16282d] tracking-tight">
+            Bukti Aksi Nyata & 3-Layer Safeguard
+          </h2>
+        </div>
+
+        {isVerified && !isReuploading && (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cbead9]/80 px-3 py-1 text-xs font-bold text-[#496457] border border-[#496457]/20 self-start sm:self-center">
+            <CheckCircle2 className="h-3.5 w-3.5" />
+            Terverifikasi +150 XP
+          </span>
+        )}
+      </div>
+
+      {/* Error Alert */}
+      {error && (
+        <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+          <span>{error}</span>
+        </div>
+      )}
+
+      {/* 3-Layer Safeguard Progress Visualizer */}
+      <div className="flex flex-col gap-2.5">
+        <span className="text-xs font-bold uppercase tracking-wider text-[#73787a]">
+          Proses Verifikasi 3 Lapis
+        </span>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          {/* Layer 1: Validasi Media & OCR Visual */}
+          <div
+            className={`flex flex-col gap-1.5 rounded-xl border p-3.5 transition-all ${
+              isVerified || isAwaitingAnswer || isEvaluatingAnswer
+                ? 'border-[#cbead9] bg-[#cbead9]/20'
+                : isScanning
+                ? 'border-[#496457] bg-[#f6f3ec]'
+                : canUpload || isReuploading
+                ? 'border-[#ebe8e1] bg-white'
+                : 'border-[#ebe8e1] bg-[#f6f3ec]/60 opacity-70'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#16282d]">Layer 1: OCR Media</span>
+              <div
+                className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+                  isVerified || isAwaitingAnswer || isEvaluatingAnswer
+                    ? 'bg-[#496457] text-white'
+                    : isScanning
+                    ? 'bg-[#496457] text-white animate-pulse'
+                    : 'bg-[#e5e2db] text-[#73787a]'
+                }`}
+              >
+                {isVerified || isAwaitingAnswer || isEvaluatingAnswer ? (
+                  <Check className="h-3 w-3" />
+                ) : isScanning ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  '1'
+                )}
+              </div>
+            </div>
+            <p className="text-[11px] text-[#73787a] leading-relaxed">
+              {isVerified || isAwaitingAnswer || isEvaluatingAnswer
+                ? 'Lolos: Media fisik dan teks terekstraksi.'
+                : isScanning
+                ? 'Memindai media & ekstraksi konten...'
+                : 'Ekstraksi media foto, sketsa, atau terminal.'}
+            </p>
+          </div>
+
+          {/* Layer 2: Rubrik Evaluasi Kualitas Praktik */}
+          <div
+            className={`flex flex-col gap-1.5 rounded-xl border p-3.5 transition-all ${
+              isVerified || isAwaitingAnswer || isEvaluatingAnswer
+                ? 'border-[#cbead9] bg-[#cbead9]/20'
+                : isRejected
+                ? 'border-red-200 bg-red-50/50'
+                : isScanning
+                ? 'border-[#496457]/40 bg-[#f6f3ec]'
+                : 'border-[#ebe8e1] bg-[#f6f3ec]/60 opacity-70'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#16282d]">Layer 2: Rubrik Praktik</span>
+              <div
+                className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+                  isVerified
+                    ? 'bg-[#496457] text-white'
+                    : isRejected
+                    ? 'bg-red-500 text-white'
+                    : isAwaitingAnswer || isEvaluatingAnswer
+                    ? 'bg-[#496457] text-white'
+                    : isScanning
+                    ? 'bg-[#e5e2db] text-[#73787a]'
+                    : 'bg-[#e5e2db] text-[#73787a]'
+                }`}
+              >
+                {isVerified || isAwaitingAnswer || isEvaluatingAnswer ? (
+                  <Check className="h-3 w-3" />
+                ) : isRejected ? (
+                  <ShieldAlert className="h-3 w-3" />
+                ) : (
+                  '2'
+                )}
+              </div>
+            </div>
+            <p className="text-[11px] text-[#73787a] leading-relaxed">
+              {isVerified
+                ? 'Lolos: Rubrik kualitas karya terpenuhi.'
+                : isRejected
+                ? 'Perlu perbaikan sesuai catatan rubrik.'
+                : isAwaitingAnswer || isEvaluatingAnswer
+                ? 'Lolos: Analisis rubrik awal valid.'
+                : isScanning
+                ? 'Mengevaluasi kesesuaian rubrik...'
+                : 'Pencocokan kriteria materi topik.'}
+            </p>
+          </div>
+
+          {/* Layer 3: Pertanyaan Konfirmasi Sokratis */}
+          <div
+            className={`flex flex-col gap-1.5 rounded-xl border p-3.5 transition-all ${
+              isVerified
+                ? 'border-[#cbead9] bg-[#cbead9]/20'
+                : isAwaitingAnswer
+                ? 'border-[#496457] bg-white ring-1 ring-[#496457]'
+                : isEvaluatingAnswer
+                ? 'border-[#496457] bg-[#f6f3ec]'
+                : 'border-[#ebe8e1] bg-[#f6f3ec]/60 opacity-70'
+            }`}
+          >
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-bold text-[#16282d]">Layer 3: Sokratis Hermes</span>
+              <div
+                className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
+                  isVerified
+                    ? 'bg-[#496457] text-white'
+                    : isAwaitingAnswer
+                    ? 'bg-[#2c3e43] text-white animate-pulse'
+                    : isEvaluatingAnswer
+                    ? 'bg-[#496457] text-white animate-spin'
+                    : 'bg-[#e5e2db] text-[#73787a]'
+                }`}
+              >
+                {isVerified ? (
+                  <Check className="h-3 w-3" />
+                ) : isEvaluatingAnswer ? (
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                ) : (
+                  '3'
+                )}
+              </div>
+            </div>
+            <p className="text-[11px] text-[#73787a] leading-relaxed">
+              {isVerified
+                ? 'Lolos: Pemahaman karya teruji otentik.'
+                : isAwaitingAnswer
+                ? 'Jawab pertanyaan verifikasi di bawah.'
+                : isEvaluatingAnswer
+                ? 'Mengevaluasi respon konfirmasi...'
+                : 'Konfirmasi pemahaman dialektika.'}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Prerequisite Guidance (when locked) */}
+      {!canUpload && !isVerified && !isReuploading && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900">
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+          <div className="flex flex-col gap-1">
+            <span className="font-semibold">Prasyarat Unggah Belum Selesai</span>
+            <p className="text-[11px] text-amber-800 leading-relaxed">
+              Selesaikan evaluasi <strong>01 • Uji Pemahaman Sokratis</strong> dan simpan{' '}
+              <strong>02 • Refleksi Topik</strong> di atas untuk membuka pintu unggah bukti aksi fisik.
+            </p>
           </div>
         </div>
       )}
 
-      {/* 3-Layer Proof Safeguard Architecture */}
-      <div className="flex flex-col gap-3 pt-1">
-        <div className="flex items-center justify-between">
-          <span className="text-xs uppercase tracking-wider text-[#73787a] font-bold">
-            Tiga Lapis Pengaman Bukti (3-Layer Safeguard)
-          </span>
-          <span className="text-xs text-[#496457] font-semibold">
-            Integritas Otentik
-          </span>
+      {/* Image Preview Container */}
+      {previewImage && (
+        <div className="overflow-hidden rounded-xl border border-[#ebe8e1] bg-[#f6f3ec]/40 p-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={previewImage}
+            alt="Pratinjau Bukti Fisik"
+            className="max-h-72 w-full rounded-lg object-contain bg-white shadow-2xs"
+          />
         </div>
+      )}
 
-        <div className="flex flex-col gap-2.5">
-          {/* Layer 1 */}
-          <div
-            className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
-              proofState === "ANALYZING_VISION" && analysisStep === 1
-                ? "bg-[#cbead9]/30 border-[#496457]"
-                : proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED"
-                ? "bg-[#f6f3ec]/80 border-[#cbead9]"
-                : "bg-[#f6f3ec]/60 border-[#ebe8e1]"
-            }`}
-          >
-            <div
-              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-xs font-bold mt-0.5 ${
-                proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED"
-                  ? "bg-[#496457] text-white"
-                  : proofState === "ANALYZING_VISION" && analysisStep === 1
-                  ? "bg-[#496457] text-white animate-pulse"
-                  : "bg-[#e5e2db] text-[#73787a]"
-              }`}
-            >
-              {proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED" ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                "1"
-              )}
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-bold text-[#16282d]">
-                Layer 1: Multi-modal Vision AI & OCR Pre-Filter
-              </span>
-              <p className="text-[11px] text-[#496457] font-medium">
-                {proofState === "ANALYZING_VISION" && analysisStep === 1
-                  ? "Memindai foto artefak visual & mengekstraksi teks via OCR..."
-                  : proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED"
-                  ? "Lolos: Teks terminal Docker Compose & port teridentifikasi akurat."
-                  : "Siap Menerima Gambar & Ekstraksi Teks Terminal/Sketsa."}
-              </p>
-            </div>
-          </div>
-
-          {/* Layer 2 */}
-          <div
-            className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
-              proofState === "ANALYZING_VISION" && analysisStep === 2
-                ? "bg-[#cbead9]/30 border-[#496457]"
-                : proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED"
-                ? "bg-[#f6f3ec]/80 border-[#cbead9]"
-                : "bg-[#f6f3ec]/60 border-[#ebe8e1]"
-            }`}
-          >
-            <div
-              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-xs font-bold mt-0.5 ${
-                proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED"
-                  ? "bg-[#496457] text-white"
-                  : proofState === "ANALYZING_VISION" && analysisStep === 2
-                  ? "bg-[#496457] text-white animate-pulse"
-                  : "bg-[#e5e2db] text-[#73787a]"
-              }`}
-            >
-              {proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED" ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                "2"
-              )}
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-bold text-[#16282d]">
-                Layer 2: Rubrik Evaluasi Kualitas Praktik
-              </span>
-              <p className="text-[11px] text-[#73787a]">
-                {proofState === "ANALYZING_VISION" && analysisStep === 2
-                  ? "Mencocokkan bukti dengan rubrik kelayakan proyek (Skor > 70%)..."
-                  : proofState === "SOCRATIC_CHALLENGE" || proofState === "VERIFIED_COMPLETED"
-                  ? "Lolos: Rubrik Skor 92% (Topologi VPS terverifikasi sesuai spesifikasi)."
-                  : "Menunggu Unggahan & Analisis Struktur Portofolio."}
-              </p>
-            </div>
-          </div>
-
-          {/* Layer 3 */}
-          <div
-            className={`p-3.5 rounded-xl border transition-all flex items-start gap-3 ${
-              proofState === "SOCRATIC_CHALLENGE"
-                ? "bg-[#cbead9]/30 border-[#496457]"
-                : proofState === "VERIFIED_COMPLETED"
-                ? "bg-[#f6f3ec]/80 border-[#cbead9]"
-                : "bg-[#f6f3ec]/60 border-[#ebe8e1]"
-            }`}
-          >
-            <div
-              className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-xs font-bold mt-0.5 ${
-                proofState === "VERIFIED_COMPLETED"
-                  ? "bg-[#496457] text-white"
-                  : proofState === "SOCRATIC_CHALLENGE"
-                  ? "bg-[#2c3e43] text-white animate-pulse"
-                  : "bg-[#e5e2db] text-[#73787a]"
-              }`}
-            >
-              {proofState === "VERIFIED_COMPLETED" ? (
-                <Check className="h-3.5 w-3.5" />
-              ) : (
-                "3"
-              )}
-            </div>
-            <div className="flex flex-col">
-              <span className="text-xs font-bold text-[#16282d]">
-                Layer 3: Pertanyaan Konfirmasi Sokratis WA
-              </span>
-              <p className="text-[11px] text-[#73787a]">
-                {proofState === "SOCRATIC_CHALLENGE"
-                  ? "Uji silang dialektika aktif: Jawab pertanyaan refleksi di bawah atau via WhatsApp."
-                  : proofState === "VERIFIED_COMPLETED"
-                  ? "Lolos: Pemahaman sokratis terkonfirmasi otentik oleh Agent Hermes."
-                  : "Menunggu Layer 2 Selesai • Diskusi 2 Menit Bersama Hermes."}
-              </p>
-            </div>
+      {/* Pending / Evaluating Status Indicator */}
+      {isPending && (
+        <div className="flex items-center gap-3 rounded-xl border border-[#cbead9] bg-[#cbead9]/30 p-4 text-xs text-[#16282d]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#496457] shrink-0" />
+          <div className="flex flex-col gap-0.5">
+            <span className="font-semibold">
+              {isScanning
+                ? 'Memproses Bukti di Server...'
+                : 'Mengevaluasi Jawaban Sokratis...'}
+            </span>
+            <p className="text-[11px] text-[#496457]">
+              Sistem sedang menganalisis bukti dengan model penglihatan dan rubrik evaluasi mandiri.
+            </p>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Interactive Socratic Challenge Box */}
-      {proofState === "SOCRATIC_CHALLENGE" && (
-        <form
-          onSubmit={handleSocraticSubmit}
-          className="p-4 rounded-xl border border-[#2c3e43]/30 bg-[#2c3e43]/5 space-y-3"
-        >
+      {/* Rejection / Feedback Notice */}
+      {proof?.rejection_reason && (
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+          <div className="flex flex-col gap-1">
+            <span className="font-semibold">Catatan Evaluasi / Rekomendasi Perbaikan:</span>
+            <p className="text-[11px] leading-relaxed text-amber-800">
+              {proof.rejection_reason}
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Interactive Socratic Challenge Dialog Box */}
+      {isAwaitingAnswer && (
+        <form onSubmit={handleSocraticSubmit} className="flex flex-col gap-3 rounded-xl border border-[#496457]/30 bg-[#f6f3ec] p-4 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-[#2c3e43] uppercase tracking-wider flex items-center gap-1.5">
+            <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2c3e43]">
               <MessageSquare className="h-4 w-4 text-[#496457]" />
-              Pertanyaan Uji Silang Sokratis Hermes
+              Pertanyaan Uji Silang Hermes
             </span>
-            <span className="text-[11px] bg-[#cbead9] text-[#496457] px-2 py-0.5 rounded font-semibold">
-              Tersinkron dengan WA
+            <span className="rounded-full bg-[#cbead9] px-2 py-0.5 text-[10px] font-semibold text-[#496457]">
+              Konfirmasi Karya
             </span>
           </div>
-          <p className="text-xs text-[#16282d] font-medium leading-relaxed bg-white/80 p-3 rounded-lg border border-[#ebe8e1]">
-            &ldquo;Foto sketsa arsitektur terminalmu terbaca dengan baik. Pada diagram terlihat kamu menggunakan port 8000 untuk FastAPI dan Nginx reverse proxy. Mengapa kamu memilih Docker Compose daripada menjalankan aplikasi langsung di host VPS?&rdquo;
-          </p>
-          <div>
+
+          <div className="rounded-lg border border-[#ebe8e1] bg-white p-3.5 text-xs font-medium text-[#16282d] leading-relaxed shadow-2xs">
+            &ldquo;{proof.socratic_question || 'Jelaskan bagaimana karya ini membuktikan penguasaan konsep Anda?'}&rdquo;
+          </div>
+
+          <div className="flex flex-col gap-1.5">
+            <label htmlFor="proof-answer" className="text-xs font-semibold text-[#16282d]">
+              Jawaban Konfirmasi Anda:
+            </label>
             <textarea
-              rows={2}
-              value={socraticAnswer}
-              onChange={(e) => setSocraticAnswer(e.target.value)}
-              placeholder="Tuliskan alasan teknis Anda di sini untuk memvalidasi pemahaman nyata..."
-              className="w-full rounded-xl border border-[#ebe8e1] bg-white p-2.5 text-xs text-[#16282d] focus:outline-none focus:ring-1 focus:ring-[#496457]"
+              key={proof.id}
+              id="proof-answer"
               required
+              minLength={10}
+              maxLength={8000}
+              value={answer}
+              onChange={e => setAnswer(e.target.value)}
+              placeholder="Tuliskan penjelasan teknis Anda secara lugas dan jujur..."
+              className="min-h-24 w-full rounded-xl border border-[#ebe8e1] bg-white p-3 text-xs text-[#16282d] placeholder:text-[#73787a] focus:border-[#496457] focus:outline-none focus:ring-1 focus:ring-[#496457]"
             />
           </div>
-          <div className="flex items-center justify-between gap-2">
+
+          {/* Pratinjau berkas baru yang dipilih untuk menggantikan foto lama */}
+          {file && (
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#496457]/40 bg-[#cbead9]/30">
+              <div className="flex items-center gap-2.5 text-xs text-[#16282d] font-semibold truncate">
+                <FileImage className="h-4 w-4 text-[#496457] shrink-0" />
+                <span className="truncate">Gambar baru dipilih: {file.name}</span>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setFile(null);
+                    setLocalPreview('');
+                  }}
+                  className="text-xs text-[#73787a] hover:text-[#16282d] h-8 px-2.5"
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={busy}
+                  onClick={handleUpload}
+                  className="bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-lg h-8 px-3 shadow-2xs"
+                >
+                  {busy ? (
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Upload className="mr-1.5 h-3.5 w-3.5 text-[#cbead9]" />
+                  )}
+                  Unggah Gambar Pengganti
+                </Button>
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 pt-1">
             <button
               type="button"
               onClick={() =>
-                setSocraticAnswer(
-                  "Saya memilih Docker Compose agar konfigurasi jaringan internal, port mapping 8000, dan restart policy terisolasi serta dapat direplikasi dengan mudah di VPS tanpa mengotori environment host."
+                setAnswer(
+                  'Karya ini saya rancang dan eksekusi secara langsung. Komponen teknis yang saya gunakan mengimplementasikan konsep utama materi topik ini dengan mempertimbangkan efisiensi dan prinsip arsitektur yang telah dipelajari.'
                 )
               }
-              className="text-[11px] text-[#496457] hover:underline cursor-pointer"
+              className="text-left text-[11px] text-[#496457] hover:underline cursor-pointer"
             >
-              Gunakan draf jawaban refleksi
+              Gunakan draf awal penjelasan
             </button>
-            <button
-              type="submit"
-              className="px-4 py-2 rounded-xl bg-[#16282d] text-white text-xs font-bold hover:bg-[#2c3e43] transition-colors flex items-center gap-1.5 shadow-2xs"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>Verifikasi Jawaban & Selesaikan</span>
-            </button>
+
+            <div className="flex items-center gap-2 self-end sm:self-auto">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={busy}
+                onClick={() => fileInputRef.current?.click()}
+                className="border-[#ebe8e1] bg-white hover:bg-[#f6f3ec] text-[#16282d] text-xs font-semibold rounded-xl h-9 px-3 shadow-2xs"
+              >
+                <Upload className="mr-1.5 h-3.5 w-3.5 text-[#496457]" />
+                Ganti Gambar Lain
+              </Button>
+
+              <Button
+                disabled={busy || !answer.trim()}
+                type="submit"
+                className="bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-xl h-9 px-4 shadow-2xs"
+              >
+                {busy ? (
+                  <>
+                    <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                    Memverifikasi...
+                  </>
+                ) : (
+                  <>
+                    <CheckCircle2 className="mr-1.5 h-3.5 w-3.5 text-[#cbead9]" />
+                    Kirim Jawaban & Selesaikan
+                  </>
+                )}
+              </Button>
+            </div>
           </div>
         </form>
       )}
 
-      {/* Completion Banner */}
-      {proofState === "VERIFIED_COMPLETED" && (
-        <div className="p-4 rounded-xl bg-[#cbead9]/40 border border-[#496457]/30 flex items-center justify-between gap-3">
+      {/* Dropzone Upload Section (when canUpload and not verified, OR when isReuploading) */}
+      {(((canUpload && !isVerified) || isReuploading) && !isPending) && (
+        <div className="flex flex-col gap-3">
+          {isReuploading && (
+            <div className="flex items-center justify-between rounded-xl bg-[#cbead9]/30 border border-[#496457]/20 px-3.5 py-2">
+              <span className="text-xs font-semibold text-[#496457]">
+                Mode Unggah Bukti Tambahan (Versi Baru)
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsReuploading(false);
+                  setFile(null);
+                  setLocalPreview('');
+                }}
+                className="text-xs font-medium text-[#73787a] hover:text-[#16282d] hover:underline cursor-pointer"
+              >
+                Batal
+              </button>
+            </div>
+          )}
+
+          <div
+            role="button"
+            tabIndex={0}
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={e => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            onDragOver={e => {
+              e.preventDefault();
+              setIsDragOver(true);
+            }}
+            onDragLeave={() => setIsDragOver(false)}
+            onDrop={e => {
+              e.preventDefault();
+              setIsDragOver(false);
+              if (e.dataTransfer.files && e.dataTransfer.files.length > 0) {
+                handleFileSelect(e.dataTransfer.files[0]);
+              }
+            }}
+            className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
+              isDragOver
+                ? 'border-[#496457] bg-[#cbead9]/20'
+                : file
+                ? 'border-[#496457]/60 bg-[#f6f3ec]'
+                : 'border-[#ebe8e1] bg-[#f6f3ec]/40 hover:bg-[#f6f3ec]'
+            }`}
+          >
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#496457] shadow-2xs">
+              {file ? <FileImage className="h-5 w-5" /> : <Upload className="h-5 w-5" />}
+            </div>
+
+            <div className="flex flex-col gap-1">
+              {file ? (
+                <>
+                  <span className="text-xs font-bold text-[#16282d]">{file.name}</span>
+                  <span className="text-[11px] text-[#496457]">
+                    {(file.size / 1024 / 1024).toFixed(2)} MB • Berkas siap diunggah
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className="text-xs font-bold text-[#16282d]">
+                    Tarik berkas bukti fisik ke sini, atau klik untuk memilih
+                  </span>
+                  <span className="text-[11px] text-[#73787a]">
+                    Mendukung JPEG, PNG, atau WebP (Maksimal 10 MiB)
+                  </span>
+                </>
+              )}
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={e => {
+                e.stopPropagation();
+                fileInputRef.current?.click();
+              }}
+              className="mt-1 border-[#496457]/30 bg-white hover:bg-[#f6f3ec] text-xs font-semibold text-[#16282d] rounded-xl h-8 px-3"
+            >
+              <Upload className="mr-1.5 h-3.5 w-3.5 text-[#496457]" />
+              {file ? 'Ganti Berkas Foto' : 'Pilih Berkas Dari Komputer'}
+            </Button>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            disabled={busy}
+            onChange={e => {
+              const selected = e.target.files?.[0];
+              if (selected) handleFileSelect(selected);
+              e.target.value = '';
+            }}
+            className="hidden"
+            tabIndex={-1}
+          />
+
+          <Button
+            disabled={busy || !file}
+            onClick={handleUpload}
+            className="w-full bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-xl h-10 shadow-2xs"
+          >
+            {busy ? (
+              <>
+                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                Menyimpan Berkas...
+              </>
+            ) : (
+              <>
+                <Sparkles className="mr-2 h-4 w-4 text-[#cbead9]" />
+                {proof ? 'Unggah Bukti Percobaan Baru' : 'Unggah & Mulai Verifikasi 3-Layer'}
+              </>
+            )}
+          </Button>
+        </div>
+      )}
+
+      {/* Completion Banner (when verified and not actively reuploading) */}
+      {isVerified && !isReuploading && (
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-[#496457]/30 bg-[#cbead9]/30 p-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-[#496457] text-white flex items-center justify-center shrink-0">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#496457] text-white shrink-0">
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div>
               <span className="text-xs font-bold text-[#16282d] block">
-                Misi Tuntas! Karya Resmi Masuk ke Galeri Portofolio
+                Misi Tuntas! Karya Resmi Terverifikasi Masuk Galeri Portofolio
               </span>
-              <span className="text-[11px] text-[#496457] font-semibold">
+              <span className="text-[11px] font-semibold text-[#496457]">
                 +150 XP Nglakoni telah dicairkan ke saldo reputasi Anda.
               </span>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setProofState("WAITING_PROOF")}
-            className="text-xs font-semibold text-[#16282d] hover:underline"
+
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busy}
+            onClick={handleStartReupload}
+            className="border-[#496457]/40 bg-white text-xs font-semibold text-[#16282d] hover:bg-[#f6f3ec] rounded-xl h-8 shrink-0 cursor-pointer"
           >
-            Uji Bukti Lain
-          </button>
+            {busy ? (
+              <>
+                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                Membuka...
+              </>
+            ) : (
+              'Unggah Bukti Lain'
+            )}
+          </Button>
         </div>
       )}
 
-      {/* Primary Action & WhatsApp Link */}
-      {proofState === "WAITING_PROOF" && (
-        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-          <button
-            type="button"
-            onClick={handleStartVerification}
-            className="w-full sm:w-auto px-6 py-3 rounded-xl bg-[#16282d] text-white hover:bg-[#2c3e43] text-xs font-bold transition-all shadow-2xs flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Rocket className="h-4 w-4 text-[#cbead9]" />
-            <span>Kirim & Verifikasi Bukti Fisik</span>
-          </button>
-
-          <a
-            href="https://wa.me"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs text-[#496457] hover:text-[#16282d] font-semibold transition-colors"
-          >
-            <MessageSquare className="h-4 w-4" />
-            <span>Minta Bantuan Hermes via WhatsApp</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </a>
-        </div>
-      )}
+      {/* External WA Link Help */}
+      <div className="flex items-center justify-between border-t border-[#ebe8e1] pt-3 text-[11px] text-[#73787a]">
+        <span>Butuh bantuan review materi?</span>
+        <a
+          href="https://wa.me"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 font-semibold text-[#496457] hover:text-[#16282d] transition-colors"
+        >
+          <MessageSquare className="h-3.5 w-3.5" />
+          <span>Hermes WhatsApp</span>
+          <ArrowRight className="h-3 w-3" />
+        </a>
+      </div>
     </section>
   );
 }

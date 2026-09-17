@@ -10,6 +10,9 @@ import {
   Loader2,
   Check,
   FileText,
+  Brain,
+  Database,
+  Cpu,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
@@ -32,6 +35,7 @@ export function CurriculumBreakdownGenerator({
   const [mode, setMode] = useState<'socratic' | 'lecture'>('socratic');
   const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
   const [successNotif, setSuccessNotif] = useState(false);
+  const [generatingStep, setGeneratingStep] = useState<0 | 1 | 2 | 3>(0);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleChipClick = (chipText: string) => {
@@ -53,13 +57,22 @@ export function CurriculumBreakdownGenerator({
     if (!prompt.trim() || isGenerating) return;
 
     try {
+      setGeneratingStep(1); // Validating
+      await new Promise((r) => setTimeout(r, 400));
+      setGeneratingStep(2); // AI Generating
       await onGenerate(prompt, mode);
+      setGeneratingStep(3); // Saving
+      await new Promise((r) => setTimeout(r, 500));
       setSuccessNotif(true);
-      setTimeout(() => setSuccessNotif(false), 3000);
+      setTimeout(() => {
+        setSuccessNotif(false);
+        setGeneratingStep(0);
+      }, 3000);
       setPrompt('');
       setUploadedFileName(null);
     } catch (err) {
       console.error(err);
+      setGeneratingStep(0);
     }
   };
 
@@ -124,10 +137,10 @@ export function CurriculumBreakdownGenerator({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ffffff] text-[#424849] hover:text-[#16282d] hover:bg-[#ebe8e1] text-[13px] font-medium shadow-2xs border border-[#e5e2db] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ffffff] text-[#424849] hover:text-[#16282d] hover:bg-[#ebe8e1] text-[12px] font-medium shadow-2xs border border-[#e5e2db] transition-colors cursor-pointer"
               >
-                <Paperclip className="h-4 w-4 text-[#73787a]" />
-                <span>Unggah PDF / Silabus</span>
+                <Paperclip className="h-3.5 w-3.5 text-[#73787a]" />
+                <span>Unggah PDF/Silabus</span>
               </button>
 
               {/* Mode Selector Segmented Pill */}
@@ -139,20 +152,20 @@ export function CurriculumBreakdownGenerator({
                   type="button"
                   onClick={() => setMode('socratic')}
                   className={cn(
-                    'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs',
+                    'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs cursor-pointer',
                     mode === 'socratic'
                       ? 'bg-[#ffffff] text-[#16282d] shadow-2xs font-semibold'
                       : 'text-[#424849] hover:text-[#16282d]'
                   )}
                 >
                   <Landmark className="h-3.5 w-3.5 text-[#496457]" />
-                  <span>Sokratis</span>
+                  <span>Teks / Sokratis</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setMode('lecture')}
                   className={cn(
-                    'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs',
+                    'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs cursor-pointer',
                     mode === 'lecture'
                       ? 'bg-[#ffffff] text-[#16282d] shadow-2xs font-semibold'
                       : 'text-[#424849] hover:text-[#16282d]'
@@ -169,19 +182,29 @@ export function CurriculumBreakdownGenerator({
               type="submit"
               disabled={!prompt.trim() || isGenerating}
               className={cn(
-                'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16282d] text-white text-[13px] font-semibold shadow-xs hover:bg-[#2c3e43] transition-all disabled:opacity-50 disabled:cursor-not-allowed',
+                'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16282d] text-white text-[13px] font-semibold shadow-xs hover:bg-[#2c3e43] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
                 successNotif && 'bg-[#496457]'
               )}
             >
-              {isGenerating ? (
+              {isGenerating && generatingStep === 1 ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin text-[#cbead9]" />
-                  <span>Memotong Modul...</span>
+                  <Cpu className="h-4 w-4 animate-pulse text-[#cbead9]" />
+                  <span>Memvalidasi Topik...</span>
+                </>
+              ) : isGenerating && generatingStep === 2 ? (
+                <>
+                  <Brain className="h-4 w-4 animate-bounce text-[#cbead9]" />
+                  <span>AI Merancang Modul Tri-Nga...</span>
+                </>
+              ) : isGenerating && generatingStep === 3 ? (
+                <>
+                  <Database className="h-4 w-4 animate-pulse text-[#cbead9]" />
+                  <span>Menyimpan Kurikulum...</span>
                 </>
               ) : successNotif ? (
                 <>
                   <Check className="h-4 w-4 text-[#cbead9]" />
-                  <span>Target Ditambahkan!</span>
+                  <span>3 Modul AI Siap Dieksekusi!</span>
                 </>
               ) : (
                 <>

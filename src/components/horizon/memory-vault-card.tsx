@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { Zap } from "lucide-react";
 import type { MemoryVaultSummary } from "@/lib/horizon/types";
 
@@ -8,18 +9,23 @@ interface MemoryVaultProps {
   onStartActiveRecall?: () => void;
 }
 
-export function MemoryVaultCard({ vault, onStartActiveRecall }: MemoryVaultProps) {
-  const preservedCount = vault?.preservedCount ?? 3;
-  const fadingCount = vault?.fadingCount ?? 2;
-  const preservedItems = vault?.preservedItems?.slice(0, 2) ?? [
-    { id: "1", conceptTitle: "First Principles", retentionPercent: 96, category: "preserved" },
-    { id: "2", conceptTitle: "Dopamine Reset", retentionPercent: 91, category: "preserved" },
-  ];
-  const fadingItems = vault?.fadingItems?.slice(0, 2) ?? [
-    { id: "3", conceptTitle: "Hebbian Law", retentionPercent: 38, category: "fading" },
-    { id: "4", conceptTitle: "Spaced Retrieval", retentionPercent: 42, category: "fading" },
-  ];
-  const sessionDuration = vault?.quickSessionDuration ?? "~4 mnt";
+export function cleanVaultConceptTitle(rawTitle?: string): string {
+  if (!rawTitle) return "";
+  return rawTitle
+    .replace(/^(?:Zen Focus(?:\s+Active)?\s+Recall:\s*)/i, "")
+    .replace(/^(?:Active Recall:\s*)/i, "")
+    .trim();
+}
+
+export const MemoryVaultCard = memo(function MemoryVaultCard({ vault, onStartActiveRecall }: MemoryVaultProps) {
+  const preservedCount = vault?.preservedCount ?? 0;
+  const fadingCount = vault?.fadingCount ?? 0;
+  const preservedItems = vault?.preservedItems?.slice(0, 2) ?? [];
+  const fadingItems = vault?.fadingItems?.slice(0, 2) ?? [];
+  const sessionDuration =
+    preservedCount === 0 && fadingCount === 0
+      ? "Siap dimulai"
+      : vault?.quickSessionDuration ?? "~4 mnt";
 
   return (
     <div className="rounded-xl bg-white p-4 flex flex-col justify-between shadow-xs border border-[#f0eee6]">
@@ -49,12 +55,18 @@ export function MemoryVaultCard({ vault, onStartActiveRecall }: MemoryVaultProps
               <span>Terjaga ({preservedCount})</span>
               <span className="font-mono">&gt;85%</span>
             </div>
-            {preservedItems.map((item) => (
-              <div key={item.id} className="flex justify-between text-[11px] text-[#1c1c17]">
-                <span className="truncate">{item.conceptTitle}</span>
-                <span className="font-semibold text-[#496457]">{item.retentionPercent}%</span>
-              </div>
-            ))}
+            {preservedItems.length > 0 ? (
+              preservedItems.map((item) => (
+                <div key={item.id} className="flex justify-between text-[11px] text-[#1c1c17]">
+                  <span className="truncate">{cleanVaultConceptTitle(item.conceptTitle)}</span>
+                  <span className="font-semibold text-[#496457]">{item.retentionPercent}%</span>
+                </div>
+              ))
+            ) : (
+              <span className="text-[10px] text-[#73787a] italic py-1">
+                Belum ada memori
+              </span>
+            )}
           </div>
 
           {/* Memudar (<45%) */}
@@ -63,12 +75,18 @@ export function MemoryVaultCard({ vault, onStartActiveRecall }: MemoryVaultProps
               <span>Memudar ({fadingCount})</span>
               <span className="font-mono">&lt;45%</span>
             </div>
-            {fadingItems.map((item) => (
-              <div key={item.id} className="flex justify-between text-[11px] text-[#1c1c17]">
-                <span className="truncate">{item.conceptTitle}</span>
-                <span className="font-semibold text-[#69250f]">{item.retentionPercent}%</span>
-              </div>
-            ))}
+            {fadingItems.length > 0 ? (
+              fadingItems.map((item) => (
+                <div key={item.id} className="flex justify-between text-[11px] text-[#1c1c17]">
+                  <span className="truncate">{cleanVaultConceptTitle(item.conceptTitle)}</span>
+                  <span className="font-semibold text-[#69250f]">{item.retentionPercent}%</span>
+                </div>
+              ))
+            ) : (
+              <span className="text-[10px] text-[#73787a] italic py-1">
+                Kondisi prima (0)
+              </span>
+            )}
           </div>
         </div>
       </div>
@@ -87,4 +105,5 @@ export function MemoryVaultCard({ vault, onStartActiveRecall }: MemoryVaultProps
       </div>
     </div>
   );
-}
+});
+

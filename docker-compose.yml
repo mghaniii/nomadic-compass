@@ -1,0 +1,52 @@
+services:
+  hermes-api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nomadic-hermes-api
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: .env.local
+        required: false
+      - path: .env
+        required: false
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8000
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  hermes-worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: nomadic-hermes-worker
+    restart: unless-stopped
+    command: ["python", "-m", "app.missions.worker"]
+    env_file:
+      - path: .env.local
+        required: false
+      - path: .env
+        required: false
+    depends_on:
+      hermes-api:
+        condition: service_healthy
+
+  hermes-official-agent:
+    build:
+      context: ./hermes-engine
+      dockerfile: Dockerfile
+    container_name: nomadic-hermes-official
+    restart: unless-stopped
+    env_file:
+      - path: .env.local
+        required: false
+      - path: .env
+        required: false
+    command: ["bash", "-c", "hermes doctor && tail -f /dev/null"]

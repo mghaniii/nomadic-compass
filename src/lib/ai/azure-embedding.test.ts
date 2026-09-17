@@ -3,6 +3,7 @@ import {
   AZURE_EMBEDDING_DIMENSIONS,
   AzureEmbeddingError,
   EmbeddingDimensionMismatchError,
+  MAX_EMBEDDING_INPUT_CHARS,
   generateEmbedding,
   generateBatchEmbeddings,
   getAzureEmbeddingConfig,
@@ -11,6 +12,7 @@ import {
   sanitizeInputText,
   validateEmbeddingVector,
 } from "./azure-embedding";
+import { globalQuotaGuard } from "./quota-guard";
 
 // Helper to create dummy vector of given length
 function makeDummyVector(length: number): number[] {
@@ -23,11 +25,13 @@ describe("Azure OpenAI Embedding Client (Dedicated 1536D - PRD §3.1.1)", () => 
   beforeEach(() => {
     process.env = { ...originalEnv };
     resetAzureEmbeddingCache();
+    globalQuotaGuard.reset();
   });
 
   afterEach(() => {
     process.env = originalEnv;
     resetAzureEmbeddingCache();
+    globalQuotaGuard.reset();
     vi.restoreAllMocks();
   });
 
@@ -73,6 +77,12 @@ describe("Azure OpenAI Embedding Client (Dedicated 1536D - PRD §3.1.1)", () => 
 
       const largeVector = makeDummyVector(3072);
       expect(() => validateEmbeddingVector(largeVector)).toThrow(EmbeddingDimensionMismatchError);
+    });
+
+    it("throws when input text exceeds maximum character limit", () => {
+      const tooLongText = "a".repeat(MAX_EMBEDDING_INPUT_CHARS + 1);
+      expect(() => sanitizeInputText(tooLongText)).toThrow(AzureEmbeddingError);
+      expect(() => sanitizeInputText(tooLongText)).toThrow("terlalu panjang");
     });
   });
 
@@ -199,6 +209,19 @@ describe("Azure OpenAI Embedding Client (Dedicated 1536D - PRD §3.1.1)", () => 
         expect.any(Object)
       );
     });
+
+    it("blocks embedding generation when daily quota is exhausted", async () => {
+      process.env.AZURE_OPENAI_API_KEY = "dummy-key";
+      process.env.AZURE_OPENAI_ENDPOINT = "https://dummy.openai.azure.com/";
+      process.env.AI_DAILY_LIMIT_AZURE_EMBEDDING = "50";
+
+      // Consume full quota
+      globalQuotaGuard.consumeEmbeddingQuota(50);
+
+      await expect(generateEmbedding("Uji kuota habis")).rejects.toThrow(
+        "Kuota harian Azure OpenAI Embedding telah tercapai"
+      );
+    });
   });
 
   describe("generateBatchEmbeddings", () => {
@@ -232,6 +255,18 @@ describe("Azure OpenAI Embedding Client (Dedicated 1536D - PRD §3.1.1)", () => 
       expect(results).toHaveLength(2);
       expect(results[0][0]).toBe(0.111);
       expect(results[1][0]).toBe(0.222);
+    });
+
+    it("blocks batch embedding when quota is insufficient", async () => {
+      process.env.AZURE_OPENAI_API_KEY = "dummy-key";
+      process.env.AZURE_OPENAI_ENDPOINT = "https://dummy.openai.azure.com/";
+      process.env.AI_DAILY_LIMIT_AZURE_EMBEDDING = "5";
+
+      globalQuotaGuard.consumeEmbeddingQuota(5);
+
+      await expect(generateBatchEmbeddings(["Teks batch 1", "Teks batch 2"])).rejects.toThrow(
+        "Kuota harian Azure OpenAI Embedding tidak mencukupi"
+      );
     });
   });
 });

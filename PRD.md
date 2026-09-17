@@ -14,7 +14,9 @@
 ### Target Infrastructure Stack
 
 - **Frontend Web:** Existing `wacrm` Next.js codebase, target Next.js 16 / React 19 / App Router / Tailwind CSS v4, deployed on Vercel Hobby Tier.
-- **Backend Agent Engine:** Python 3.12, FastAPI, LangGraph/LangChain where justified, deployed on VPS 4 Core CPU / 4 GB RAM.
+- **Domain API:** Existing Python 3.12 FastAPI service for recall, scheduler, and search. It is not the Hermes runtime and must not host an Hermes worker or provider adapter.
+- **Official Hermes Runtime:** NousResearch Hermes Agent, pinned to `nousresearch/hermes-agent:v2026.9.14`, isolated in `hermes-engine/` and run through Docker.
+- **Hermes Queue Bridge:** Minimal Python sidecar in `hermes-engine/bridge/` consuming only fenced Socratic deep-evaluation jobs.
 - **Database / Auth / Storage / Realtime:** Supabase Cloud Free Tier — PostgreSQL, Auth, RLS, Storage, Realtime, `pgvector`.
 - **Embedding Provider:** Azure OpenAI Embeddings.
   - Phase 1 Default: `text-embedding-3-small`
@@ -30,6 +32,27 @@
 - **Messaging Channel:** Meta WhatsApp Business API Webhook Gateway, refactored from `wacrm`.
 - **Background Processing:** PostgreSQL-backed durable jobs + Transactional Outbox Pattern.
 - **Observability:** Structured logs, provider metrics, job metrics, quota metrics, correlation IDs.
+
+### Official Hermes Boundary
+
+Hermes means the official **NousResearch Hermes Agent**, not the FastAPI domain
+API and not code under `backend/`. The official runtime is reached only by the
+server-side bridge through its internal Runs API on port `8642` with bearer
+authentication. The browser never calls Hermes directly.
+
+```text
+Next.js
+      ↓ durable Supabase job
+hermes-engine/bridge
+      ↓ authenticated Runs API
+NousResearch Hermes Agent Docker
+      ↓ strict structured result
+Supabase fenced RPC finalizer
+```
+
+The Hermes image is pinned and must not clone a mutable repository branch at
+build time. Hermes skills are prompt-only and cannot hold Supabase credentials,
+write business tables, execute learner code, or unlock modules.
 
 > **Critical Provider Rule:**  
 > LLM Provider A+B+C digunakan untuk _stateless generation/failover_.  
@@ -295,7 +318,9 @@ Agent dilarang menebak:
        │
        ├──► Add Provider A+B+C Gateway
        │
-       ├──► Attach Agent Hermes
+      ├──► Add Official NousResearch Hermes in hermes-engine/
+      │
+      ├──► Add Fenced Hermes Queue Bridge
        │
        ├──► Add Recall / Mission Scheduler
        │
@@ -314,7 +339,7 @@ Agent dilarang menebak:
 
 1. Secure WA-to-Web identity verification.
 2. The Horizon Bento Dashboard.
-3. FastAPI Agent Hermes.
+3. Official NousResearch Hermes Agent via `hermes-engine/`.
 4. Multi-provider LLM Gateway A+B+C.
 5. Azure OpenAI embedding pipeline.
 6. WhatsApp text interaction.
@@ -726,22 +751,31 @@ sistem tetap harus memiliki budget guard.
 │ + Transactional Outbox     │
 └──────────┬─────────────────┘
            ▼
-┌───────────────────────────────────────┐
-│ 🧠 FastAPI Agent Hermes              │
-│                                       │
-│ ┌──────────┐   ┌───────────────────┐ │
-│ │ Recall   │   │ Capability Router │ │
-│ └──────────┘   └─────────┬─────────┘ │
-│                          │            │
-│ ┌──────────┐      ┌──────┼────────┐  │
-│ │ Scheduler│      ▼      ▼        ▼  │
-│ └──────────┘     CF    Gemini    Groq │
-│                                       │
-│ ┌──────────┐   ┌───────────────────┐ │
-│ │ Proof    │   │ RAG/Search        │ │
-│ └──────────┘   └─────────┬─────────┘ │
-└──────────────────────────┼────────────┘
-                           ▼
+┌───────────────────────────────┐
+│ Nomadic Compass Domain API     │
+│ FastAPI: recall/scheduler      │
+│/search only; no Hermes worker  │
+└───────────────┬───────────────┘
+                │
+                ▼
+┌───────────────────────────────┐
+│ hermes-engine/bridge           │
+│ Fenced queue consumer          │
+└───────────────┬───────────────┘
+                ▼
+┌───────────────────────────────┐
+│ Official NousResearch Hermes  │
+│ Docker gateway :8642 + bearer │
+└───────────────┬───────────────┘
+                ▼
+┌───────────────────────────────┐
+│ Strict result + trusted run_id│
+└───────────────┬───────────────┘
+                ▼
+┌───────────────────────────────┐
+│ Supabase fenced RPC finalizer │
+└───────────────┬───────────────┘
+                ▼
                ┌──────────────────────┐
                │ Azure OpenAI        │
                │ Embeddings          │
@@ -1193,7 +1227,34 @@ Actual demo must report measured latency.
 
 ---
 
-# 4. CORE AI AGENT ENGINE — AGENT HERMES
+# 4. OFFICIAL NOUSRESEARCH HERMES RUNTIME
+
+The Phase 1 Hermes runtime is the official NousResearch Hermes Agent running
+from the pinned Docker image in `hermes-engine/`. The `backend/` directory
+does not contain an Hermes runtime, adapter, or queue worker.
+
+### 4.0 Runtime and Evaluation Boundary
+
+```text
+Fast path dialogue/generation
+      → Next.js server-side AiGateway
+      → Cloudflare → Gemini → Groq
+      → non-authoritative response
+
+Deep evaluation candidate
+      → Supabase durable job
+      → hermes-engine/bridge
+      → POST /v1/runs with deterministic Idempotency-Key
+      → GET /v1/runs/{run_id}
+      → strict structured result
+      → fenced Supabase RPC
+      → passed or inconclusive
+```
+
+Hermes may propose an evaluation result, but Supabase alone decides whether a
+learner passes and whether Module 02 opens. Old dialogue versions, changed
+module hashes, invalid JSON, provider failures, and timeouts cannot unlock a
+module.
 
 ## 4.1 Function Calling Tools
 
@@ -1236,7 +1297,7 @@ Not registered as executable Phase 1 tool.
 ## 4.2 Tool Security Model
 
 ```text
-Hermes
+Official NousResearch Hermes
  ↓
 Structured Tool Proposal
  ↓
@@ -1267,6 +1328,10 @@ Maximum autonomous tool loop:
 ```
 
 unless explicitly justified.
+
+The official gateway binds internally to `0.0.0.0:8642` and is published to
+the host only on `127.0.0.1:8642`. CORS is disabled. Browser clients receive
+only Next.js responses and never receive the Hermes bearer key.
 
 ---
 
@@ -2802,19 +2867,29 @@ without defining what was measured.
                         ▼
                Durable Job Layer
                         │
-                        ▼
-                 AGENT HERMES
-                        │
-                 Capability Router
-                        │
-         ┌──────────────┼──────────────┐
-         ▼              ▼              ▼
-   CLOUDFLARE        GEMINI          GROQ
-   Provider A        Provider B      Provider C
-   Primary           Secondary       Tertiary
-         └──────────────┬──────────────┘
-                        │
-                 Graceful Failure
+                           ▼
+                    hermes-engine/bridge
+                           │
+                  Official NousResearch
+                  Hermes Agent Docker
+                      :8642 + bearer
+                           │
+                    Strict deep evaluation
+                           │
+                     Fenced Supabase RPC
+                           │
+                     Passed / Inconclusive
+
+            FAST PATH (separate, non-authoritative)
+                           │
+              ┌──────────────┼──────────────┐
+              ▼              ▼              ▼
+         CLOUDFLARE        GEMINI          GROQ
+         Provider A        Provider B      Provider C
+         Primary           Secondary       Tertiary
+              └──────────────┬──────────────┘
+                           │
+                     Quick dialogue only
 
               EMBEDDING PIPELINE
                     SEPARATE

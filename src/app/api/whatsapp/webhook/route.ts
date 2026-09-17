@@ -23,6 +23,7 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { handleInboundAuthChallenge } from '@/lib/auth/wa-challenge'
+import { evaluateSocraticAnswer, continueSocraticDialogue } from '@/lib/ai'
 import { OpenAI, AzureOpenAI } from 'openai'
 
 const _embeddingClients: Record<string, AzureOpenAI> = {}
@@ -1215,6 +1216,451 @@ if (message.type === 'text' || cleanText) {
   }
 }
 
+// ============================================================
+// INTERCEPT: NOMADIC COMPASS HERMES SOKRATIS MULTI-TURN DIALOGUE ROUTING
+// ============================================================
+const socraticCandidateText = message.type === 'text' && message.text?.body ? message.text.body.trim() : (cleanText || '').trim();
+const isSocraticTag = /^#?sokratis[#:\s]/i.test(socraticCandidateText) || socraticCandidateText.toUpperCase().startsWith('SOKRATIS');
+const isSantaiTag = /^#?santai[#:\s]/i.test(socraticCandidateText) || socraticCandidateText.toUpperCase().startsWith('SANTAI');
+const isSarkasTag = /^#?sarkas[#:\s]/i.test(socraticCandidateText) || socraticCandidateText.toUpperCase().startsWith('SARKAS');
+const isLectureTag = /^#?(kuliah|lecture)[#:\s]/i.test(socraticCandidateText);
+const hasExplicitPersonaTag = isSocraticTag || isSantaiTag || isSarkasTag || isLectureTag;
+
+const isSystemCommand = ['PANDUAN', 'PERSONA', '__DOC_CONFIRM__', '__DOC_CANCEL__'].includes(cleanText) ||
+  cleanText.startsWith('PERSONA#') ||
+  cleanText.startsWith('!') ||
+  cleanText.startsWith('/');
+
+if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >= 2)) {
+  const adminClient = supabaseAdmin();
+  const cleanPhone = senderPhone.replace(/\D/g, '');
+
+  const { data: waIdentity } = await adminClient
+    .from('whatsapp_identities')
+    .select('learner_id')
+    .or(`phone_number.eq.${cleanPhone},phone_number.eq.+${cleanPhone},phone_number.eq.0${cleanPhone.slice(2)}`)
+    .limit(1)
+    .maybeSingle();
+
+  let learnerId = waIdentity?.learner_id;
+
+  if (!learnerId) {
+    const { data: learner } = await adminClient
+      .from('learners')
+      .select('id')
+      .or(`whatsapp_number.eq.${cleanPhone},whatsapp_number.eq.+${cleanPhone},whatsapp_number.eq.0${cleanPhone.slice(2)}`)
+      .limit(1)
+      .maybeSingle();
+    if (learner?.id) {
+      learnerId = learner.id;
+    }
+  }
+
+  if (learnerId) {
+    const { data: activeTopic } = await adminClient
+      .from('topics')
+      .select('id, title, ai_modules')
+      .eq('learner_id', learnerId)
+      .eq('status', 'active')
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    if (activeTopic) {
+      const { data: attempt } = await adminClient
+        .from('module_evaluations')
+        .select('id, status, question, answer, feedback, result')
+        .eq('topic_id', activeTopic.id)
+        .eq('learner_id', learnerId)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      console.log(`[webhook:socratic] Lookup check: phone=${cleanPhone}, learnerId=${learnerId}, topic=${activeTopic.title}, evalStatus=${attempt?.status}, isTag=${hasExplicitPersonaTag}`);
+
+      // Only route if explicit tag OR session is actively waiting for an answer
+      if (attempt && (hasExplicitPersonaTag || attempt.status === 'awaiting_answer')) {
+        const rawAnswer = hasExplicitPersonaTag
+          ? socraticCandidateText.replace(/^#?(sokratis|santai|sarkas|kuliah|lecture)[#:\s]*/i, '').trim()
+          : socraticCandidateText;
+        const answerToProcess = rawAnswer.length >= 2 ? rawAnswer : socraticCandidateText;
+
+        const existingResult = (attempt.result && typeof attempt.result === 'object') ? attempt.result : {};
+        const personaToUse: 'sokratis' | 'santai' | 'sarkas' | 'lecture' =
+          isSantaiTag ? 'santai' : isSarkasTag ? 'sarkas' : isLectureTag ? 'lecture' : (existingResult.active_persona || 'sokratis');
+
+        const dialogueHistory: Array<{ role: 'hermes' | 'learner'; text: string; timestamp: string; channel?: string }> =
+          Array.isArray(existingResult.dialogue_history) && existingResult.dialogue_history.length > 0
+            ? [...existingResult.dialogue_history]
+            : [
+                {
+                  role: 'hermes',
+                  text: attempt.question || `Menurut pemahamanmu sendiri, sebenarnya apa itu ${activeTopic.title} dan apa peran utamanya?`,
+                  timestamp: new Date().toISOString(),
+                  channel: 'whatsapp',
+                },
+              ];
+
+        // Baca covered_subtopics yang sudah tersimpan sebelumnya
+        const coveredSubtopics: string[] = Array.isArray(existingResult.covered_subtopics)
+          ? existingResult.covered_subtopics
+          : [];
+
+        // Append current learner turn
+        dialogueHistory.push({
+          role: 'learner',
+          text: answerToProcess,
+          timestamp: new Date().toISOString(),
+          channel: 'whatsapp',
+        });
+
+        const turnCount = dialogueHistory.filter((t) => t.role === 'learner').length;
+
+        console.log(`[webhook:socratic] Continuing Socratic dialogue for "${activeTopic.title}" (Turn ${turnCount}, Persona: ${personaToUse})...`);
+
+        // Baca sub-topik spesifik dari hasil AI breakdown Modul 01 (jika ada)
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const mod01 = Array.isArray(activeTopic.ai_modules)
+          ? (activeTopic.ai_modules as any[]).find((m) => m.moduleNumber === '01')
+          : null;
+        const socraticSubtopics: string[] = Array.isArray(mod01?.subtopics)
+          ? (mod01.subtopics as unknown[]).filter((s): s is string => typeof s === 'string')
+          : [];
+
+        const dialogueResult = await continueSocraticDialogue({
+          topicTitle: activeTopic.title,
+          history: dialogueHistory.slice(0, -1),
+          latestAnswer: answerToProcess,
+          turnCount,
+          persona: personaToUse,
+          coveredSubtopics,
+          socraticSubtopics, // dari ai_modules[0].subtopics — override kamus hardcoded
+          learnerId,
+          supabaseClient: adminClient,
+        });
+
+        // Gabungkan covered_subtopics lama + yang baru ditemukan di turn ini
+        const mergedCoveredSubtopics = [
+          ...new Set([...coveredSubtopics, ...dialogueResult.newlyCoveredSubtopics]),
+        ];
+
+        console.log(`[webhook:socratic] Dialogue turn result: isCompleted=${dialogueResult.isCompleted}, score=${dialogueResult.score}`);
+
+        // Append Hermes reply turn
+        dialogueHistory.push({
+          role: 'hermes',
+          text: dialogueResult.hermesReply,
+          timestamp: new Date().toISOString(),
+          channel: 'whatsapp',
+        });
+
+        // Persist real Hermes sentiment log to Supabase 'reflections' table
+        if (dialogueResult.sentiment) {
+          const sent = dialogueResult.sentiment;
+          const energy = sent.state === 'Tenang' ? 5 : sent.state === 'Lelah' ? 2 : sent.state === 'Overwhelmed' ? 2 : 4;
+          const diff = sent.cognitive_friction_detected ? 4 : 2;
+          const conf = Math.min(5, Math.max(1, Math.round(dialogueResult.score * 5)));
+          try {
+            await adminClient.from('reflections').insert({
+              learner_id: learnerId,
+              topic_id: activeTopic.id,
+              difficulty_rating: diff,
+              confidence_rating: conf,
+              energy_level: energy,
+              reflection_notes: `[Emosi: ${sent.state}] [Calm: ${sent.calm_score}%] [Analisis Hermes WA]: ${dialogueResult.feedback}`,
+            });
+            console.log(`[webhook:socratic] Persisted Hermes WA sentiment log to reflections (State: ${sent.state}, Calm: ${sent.calm_score}%)`);
+          } catch (refErr) {
+            console.warn('[webhook:socratic] Failed to record reflection log:', refErr);
+          }
+        }
+
+        if (dialogueResult.isCompleted && dialogueResult.score >= 0.70) {
+          await adminClient
+            .from('module_evaluations')
+            .update({
+              answer: answerToProcess,
+              status: 'passed',
+              feedback: dialogueResult.feedback,
+              result: {
+                ...existingResult,
+                active_persona: personaToUse,
+                score: dialogueResult.score,
+                turn_count: turnCount,
+                dialogue_history: dialogueHistory,
+                covered_subtopics: mergedCoveredSubtopics,
+                critical_misconception: dialogueResult.critical_misconception,
+                source: 'whatsapp_socratic_flow',
+                provider: dialogueResult.provider,
+                model: dialogueResult.model,
+                sentiment: dialogueResult.sentiment,
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', attempt.id);
+
+          if (Array.isArray(activeTopic.ai_modules)) {
+            const updatedModules = activeTopic.ai_modules.map((m: any) => {
+              if (m.moduleNumber === '01') {
+                return { ...m, status: 'completed', statusLabel: 'Lulus evaluasi nalar Sokratis' };
+              }
+              if (m.moduleNumber === '02') {
+                return { ...m, status: 'active', statusLabel: 'Siap Praktik' };
+              }
+              return m;
+            });
+            await adminClient
+              .from('topics')
+              .update({ ai_modules: updatedModules, updated_at: new Date().toISOString() })
+              .eq('id', activeTopic.id);
+          }
+
+          const replySokratis =
+            `${dialogueResult.hermesReply}\n\n` +
+            `━━━━━━━━━━━━━━━━━━━━\n` +
+            `🎉 *UJI SOKRATIS TUNTAS (Skor: ${Math.round(dialogueResult.score * 100)}/100)*\n` +
+            `🔓 *Modul 02 (Aksi Nyata Proyek) Kini Terbuka!*\n` +
+            `Lanjutkan langkahmu di workspace dashboard:\n` +
+            `👉 http://localhost:3000/learning-paths\n\n` +
+            `_Karya nyata menanti eksekusi Anda! 🚀_`;
+
+          // Cerminkan pesan ke messages table agar terpicu Realtime ke Web Dialog
+          if (conversation?.id) {
+            try {
+              const { error: mirrorErr } = await adminClient.from('messages').insert([
+                {
+                  account_id: conversation.account_id,
+                  conversation_id: conversation.id,
+                  message_id: message.id || `wa-in-${Date.now()}`,
+                  sender_type: 'customer',
+                  content_type: 'text',
+                  content_text: answerToProcess,
+                  status: 'delivered',
+                },
+                {
+                  account_id: conversation.account_id,
+                  conversation_id: conversation.id,
+                  sender_type: 'bot',
+                  content_type: 'text',
+                  content_text: replySokratis,
+                  status: 'delivered',
+                },
+              ]);
+              if (mirrorErr) {
+                console.warn('[webhook:socratic] messages mirror note:', mirrorErr);
+              }
+            } catch (e: unknown) {
+              console.warn('[webhook:socratic] messages mirror note:', e);
+            }
+          }
+
+          await sendWhatsAppMessage(senderPhone, replySokratis, phoneNumberId, accessToken);
+          console.log(`[webhook] Socratic dialogue completed & passed via WhatsApp for ${senderPhone}`);
+          return;
+        } else {
+          // Dialog berlanjut (Turn follow-up berikutnya)
+          await adminClient
+            .from('module_evaluations')
+            .update({
+              answer: answerToProcess,
+              status: 'awaiting_answer',
+              feedback: dialogueResult.feedback,
+              result: {
+                ...existingResult,
+                active_persona: personaToUse,
+                score: dialogueResult.score,
+                turn_count: turnCount,
+                dialogue_history: dialogueHistory,
+                covered_subtopics: mergedCoveredSubtopics,
+                critical_misconception: dialogueResult.critical_misconception,
+                source: 'whatsapp_socratic_flow',
+                provider: dialogueResult.provider,
+                model: dialogueResult.model,
+                sentiment: dialogueResult.sentiment,
+              },
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', attempt.id);
+
+          // Tambahkan progress info ke pesan WA
+          const { getSubtopicsForTopic } = await import('@/lib/ai/socratic-evaluator');
+          const allSt = socraticSubtopics.length > 0 ? socraticSubtopics : getSubtopicsForTopic(activeTopic.title);
+          const progressNote = `\n\n_📊 Progres: ${mergedCoveredSubtopics.length}/${allSt.length} area tercakup_`;
+          const fullHermesReply = dialogueResult.hermesReply + progressNote;
+
+          // Cerminkan pesan ke messages table agar terpicu Realtime ke Web Dialog
+          if (conversation?.id) {
+            try {
+              const { error: mirrorErr } = await adminClient.from('messages').insert([
+                {
+                  account_id: conversation.account_id,
+                  conversation_id: conversation.id,
+                  message_id: message.id || `wa-in-${Date.now()}`,
+                  sender_type: 'customer',
+                  content_type: 'text',
+                  content_text: answerToProcess,
+                  status: 'delivered',
+                },
+                {
+                  account_id: conversation.account_id,
+                  conversation_id: conversation.id,
+                  sender_type: 'bot',
+                  content_type: 'text',
+                  content_text: fullHermesReply,
+                  status: 'delivered',
+                },
+              ]);
+              if (mirrorErr) {
+                console.warn('[webhook:socratic] messages mirror note:', mirrorErr);
+              }
+            } catch (e: unknown) {
+              console.warn('[webhook:socratic] messages mirror note:', e);
+            }
+          }
+
+          await sendWhatsAppMessage(senderPhone, fullHermesReply, phoneNumberId, accessToken);
+          console.log(`[webhook] Socratic dialogue follow-up turn sent to ${senderPhone}`);
+          return;
+        }
+      }
+    }
+
+    // ============================================================
+    // HERMES LEARNER HANDLER: MISI, STATUS, & INTERAKSI PAMONG
+    // (Mencegah pesan pembelajar Nomadic Compass bertumbuk dengan Wisdem)
+    // ============================================================
+    const isMissionCompletion = /\b(selesai|tuntas|done|sudah selesai|beres|acc|lapor|berhasil|misi selesai)\b/i.test(socraticCandidateText);
+    const isMissionTag = /^#?(misi|agenda|tugas)[#:\s]/i.test(socraticCandidateText) || socraticCandidateText.toUpperCase().startsWith('MISI');
+
+    if (isMissionCompletion || isMissionTag) {
+      // 1. Catat status selesai di tabel missions
+      const { data: activeMission } = await adminClient
+        .from('missions')
+        .select('id, mission_type, status')
+        .eq('learner_id', learnerId)
+        .neq('status', 'completed')
+        .order('assigned_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (activeMission) {
+        await adminClient
+          .from('missions')
+          .update({ status: 'completed', completed_at: new Date().toISOString() })
+          .eq('id', activeMission.id);
+      }
+
+      const missionReply =
+        `🧭 *HERMES — Konfirmasi Misi Pembelajar*\n\n` +
+        `Halo Pembelajar! Catatan progres Anda telah diterima:\n` +
+        `✅ *Misi Terkonfirmasi Selesai*\n\n` +
+        `Pamong Hermes telah mencatat penyelesaian agenda ini di jurnal belajar Anda.\n\n` +
+        `💡 _"Setiap langkah kecil yang tuntas adalah batu pijakan menuju kemandirian berpikir sejati."_\n\n` +
+        `Pantau perkembangan kurikulum Anda di:\n` +
+        `👉 http://localhost:3000/pipelines`;
+
+      if (conversation?.id) {
+        try {
+          await adminClient.from('messages').insert([
+            {
+              account_id: conversation.account_id,
+              conversation_id: conversation.id,
+              message_id: message.id || `wa-in-${Date.now()}`,
+              sender_type: 'customer',
+              content_type: 'text',
+              content_text: socraticCandidateText,
+              status: 'delivered',
+            },
+            {
+              account_id: conversation.account_id,
+              conversation_id: conversation.id,
+              sender_type: 'bot',
+              content_type: 'text',
+              content_text: missionReply,
+              status: 'delivered',
+            },
+          ]);
+        } catch {
+          // Non-critical mirror failure
+        }
+      }
+
+      await sendWhatsAppMessage(senderPhone, missionReply, phoneNumberId, accessToken);
+      console.log(`[webhook:hermes] Mission completion acknowledged for ${senderPhone}`);
+      return;
+    }
+
+    // 2. Interaksi umum pembelajar dengan Pamong Hermes
+    try {
+      const { AiGateway } = await import('@/lib/ai/gateway');
+      const gateway = new AiGateway();
+      const activeTopicTitle = activeTopic?.title || 'Pembelajaran Mandiri';
+      const systemPrompt =
+        `Anda adalah Hermes, Pamong Sokratis dan Pembimbing Pembelajar dari NousResearch Nomadic Compass.\n` +
+        `Pembelajar Anda menghubungi melalui WhatsApp dengan pesan: "${socraticCandidateText}".\n` +
+        `Tanggapi dengan hangat, suportif, berorientasi fokus, dan filosofis (1-2 paragraf ringkas) dalam Bahasa Indonesia baku.\n` +
+        `Topik aktif pembelajar: "${activeTopicTitle}".\n` +
+        `Dorong mereka untuk terus melangkah, bertanya lebih dalam (#sokratis), atau menyelesaikan misi nyata mereka.`;
+
+      const aiRes = await gateway.chat({
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: socraticCandidateText },
+        ],
+        temperature: 0.7,
+        maxTokens: 350,
+      });
+
+      const replyText =
+        `🧭 *HERMES — Pamong Nomadic Compass*\n\n` +
+        `${aiRes.content}\n\n` +
+        `━━━━━━━━━━━━━━━━━━━━\n` +
+        `_Ketik #sokratis untuk menguji konsep, atau buka dashboard: http://localhost:3000/pipelines_`;
+
+      if (conversation?.id) {
+        try {
+          await adminClient.from('messages').insert([
+            {
+              account_id: conversation.account_id,
+              conversation_id: conversation.id,
+              message_id: message.id || `wa-in-${Date.now()}`,
+              sender_type: 'customer',
+              content_type: 'text',
+              content_text: socraticCandidateText,
+              status: 'delivered',
+            },
+            {
+              account_id: conversation.account_id,
+              conversation_id: conversation.id,
+              sender_type: 'bot',
+              content_type: 'text',
+              content_text: replyText,
+              status: 'delivered',
+            },
+          ]);
+        } catch {
+          // Non-critical mirror failure
+        }
+      }
+
+      await sendWhatsAppMessage(senderPhone, replyText, phoneNumberId, accessToken);
+      console.log(`[webhook:hermes] General learner reply sent to ${senderPhone}`);
+      return;
+    } catch (err) {
+      console.error('[webhook:hermes] Hermes AI gateway fallback error:', err);
+      const fallbackReply =
+        `🧭 *HERMES — Pamong Nomadic Compass*\n\n` +
+        `Halo Pembelajar! Pesan Anda telah diterima.\n\n` +
+        `💡 _"Fokus pada satu langkah konkret hari ini jauh lebih bernilai daripada rencana besar yang tertunda."_\n\n` +
+        `Buka ruang belajar Anda di dashboard:\n` +
+        `👉 http://localhost:3000/pipelines`;
+
+      await sendWhatsAppMessage(senderPhone, fallbackReply, phoneNumberId, accessToken);
+      return;
+    }
+  }
+}
+
 // Jika bukan teks dan bukan tombol (misal stiker/foto)
 else if (['image', 'document', 'audio', 'video', 'sticker', 'location'].includes(message.type)) {
     console.log(`[Media Interceiver] Menerima berkas bertipe: "${message.type}" dari ${senderPhone}`);
@@ -1248,6 +1694,47 @@ else if (['image', 'document', 'audio', 'video', 'sticker', 'location'].includes
         } 
         // ROUTING: JIKA TANPA TAG #STIKER 
         else {
+            // Cek apakah pengirim adalah pembelajar terdaftar di Nomadic Compass
+            const cleanPhone = senderPhone.replace(/\D/g, '');
+            const { data: waLearner } = await supabaseAdmin()
+              .from('whatsapp_identities')
+              .select('learner_id')
+              .or(`phone_number.eq.${cleanPhone},phone_number.eq.+${cleanPhone},phone_number.eq.0${cleanPhone.slice(2)}`)
+              .limit(1)
+              .maybeSingle();
+
+            if (waLearner?.learner_id) {
+              const pesanProof =
+                `🧭 *HERMES — Bukti Aksi Nyata (3-Layer Proof)*\n\n` +
+                `Halo Pembelajar! Foto bukti karya fisik/proyek Anda telah diterima oleh sistem Nomadic Compass.\n\n` +
+                `📸 *Status Bukti:* Disimpan & Siap Diverifikasi\n` +
+                `Pamong Hermes sedang meninjau integritas bukti ini melalui Evaluator Karya Nyata.\n\n` +
+                `Periksa status verifikasi karya Anda di workspace:\n` +
+                `👉 http://localhost:3000/pipelines\n\n` +
+                `_Teruslah berkarya nyata! 🚀_`;
+
+              if (conversation?.id) {
+                try {
+                  await supabaseAdmin().from('messages').insert([
+                    {
+                      account_id: conversation.account_id,
+                      conversation_id: conversation.id,
+                      sender_type: 'bot',
+                      content_type: 'text',
+                      content_text: pesanProof,
+                      status: 'delivered',
+                    },
+                  ]);
+                } catch {
+                  // Non-critical mirror failure
+                }
+              }
+
+              await sendWhatsAppMessage(senderPhone, pesanProof, phoneNumberId, accessToken);
+              console.log(`[webhook:hermes] Learner photo proof received from ${senderPhone}`);
+              return;
+            }
+
             const pesanVisionTeaser = `🖼️ *Gambar Diterima!*\n\n` +
                 `Halo! Saya mendeteksi  mengirim foto tanpa tag #STIKER.\n\n` +
                 `🤖 *Apa yang akan dilakukan AI dengan foto ini nantinya?*\n` +

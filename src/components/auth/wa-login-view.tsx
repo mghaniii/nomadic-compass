@@ -17,6 +17,9 @@ import {
   HelpCircle,
   Radio,
   KeyRound,
+  Phone,
+  Loader2,
+  Sparkles,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -60,6 +63,13 @@ export function WaLoginView() {
   // Verification & Realtime state
   const [isVerified, setIsVerified] = useState<boolean>(false);
   const [isSimulated, setIsSimulated] = useState<boolean>(false);
+
+  // Direct WhatsApp phone login state
+  const [loginMethod, setLoginMethod] = useState<'direct' | 'qr'>('direct');
+  const [directPhone, setDirectPhone] = useState<string>('');
+  const [directName, setDirectName] = useState<string>('');
+  const [isDirectSubmitting, setIsDirectSubmitting] = useState<boolean>(false);
+  const [directError, setDirectError] = useState<string | null>(null);
 
   // Help modal and legacy password toggle state
   const [isHelpOpen, setIsHelpOpen] = useState<boolean>(false);
@@ -254,6 +264,60 @@ export function WaLoginView() {
       setTimeout(() => setCopied(false), 2500);
     } catch {
       // Clipboard failure fallback
+    }
+  };
+
+  // Direct Phone Login handler
+  const handleDirectLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setDirectError(null);
+
+    const clean = directPhone.replace(/\D/g, '');
+    if (clean.length < 8) {
+      setDirectError('Nomor WhatsApp minimal harus 8 digit.');
+      return;
+    }
+
+    try {
+      setIsDirectSubmitting(true);
+      const res = await fetch('/api/auth/wa-challenge/direct-link', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          phoneNumber: directPhone,
+          displayName: directName.trim() || undefined,
+          challengeId: challenge?.challengeId,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        throw new Error(data.error || 'Gagal menghubungkan nomor WhatsApp');
+      }
+
+      if (data.sessionCredentials) {
+        try {
+          await supabase.auth.signInWithPassword({
+            email: data.sessionCredentials.email,
+            password: data.sessionCredentials.password,
+          });
+        } catch (signInErr) {
+          console.warn('[handleDirectLogin] Auto sign-in note:', signInErr);
+        }
+      }
+
+      setIsVerified(true);
+      setTimeout(() => {
+        if (inviteToken) {
+          router.push(`/join/${encodeURIComponent(inviteToken)}`);
+        } else {
+          router.push('/dashboard');
+        }
+      }, 700);
+    } catch (err: unknown) {
+      setDirectError(err instanceof Error ? err.message : 'Terjadi kendala sistem');
+    } finally {
+      setIsDirectSubmitting(false);
     }
   };
 
@@ -481,141 +545,246 @@ export function WaLoginView() {
                     </div>
                   </div>
 
-                  {/* QR Code & Step Guide */}
-                  <div className="py-5 flex flex-col md:flex-row items-center gap-7">
-                    {/* Clean QR Code Container */}
-                    <div className="flex flex-col items-center flex-shrink-0">
-                      <div className="relative p-3.5 rounded-2xl bg-white border border-[#16282d]/12 shadow-xs transition-colors hover:border-[#2d6a4f]/40">
-                        {/* Precision Viewfinder Targets */}
-                        <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-[#2d6a4f]" />
-                        <div className="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-[#2d6a4f]" />
-                        <div className="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-[#2d6a4f]" />
-                        <div className="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-[#2d6a4f]" />
+                  {/* Mode Selector: Direct Phone vs QR */}
+                  <div className="flex items-center p-1 bg-[#f4efe4] rounded-xl my-4 border border-[#16282d]/06">
+                    <button
+                      type="button"
+                      onClick={() => setLoginMethod('direct')}
+                      className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                        loginMethod === 'direct'
+                          ? 'bg-white text-[#16282d] shadow-xs'
+                          : 'text-[#16282d]/60 hover:text-[#16282d]'
+                      }`}
+                    >
+                      <Phone className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                      <span>Masuk Nomor WA (Instan)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setLoginMethod('qr')}
+                      className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
+                        loginMethod === 'qr'
+                          ? 'bg-white text-[#16282d] shadow-xs'
+                          : 'text-[#16282d]/60 hover:text-[#16282d]'
+                      }`}
+                    >
+                      <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                      <span>Pindai QR Handshake</span>
+                    </button>
+                  </div>
 
-                        {/* QR Graphic Container */}
-                        <div className="w-48 h-48 sm:w-50 sm:h-50 bg-[#fcf9f2] rounded-xl flex items-center justify-center p-2 relative overflow-hidden">
-                          {isLoading ? (
-                            <div className="flex flex-col items-center justify-center gap-2 text-[#16282d]/50 text-xs font-mono">
-                              <span className="w-5 h-5 border-2 border-[#2d6a4f] border-t-transparent rounded-full animate-spin" />
-                              <span>Menyiapkan Sesi...</span>
-                            </div>
-                          ) : qrSvg ? (
-                            <div
-                              className="w-full h-full [&>svg]:w-full [&>svg]:h-full [&>svg]:rounded-lg"
-                              dangerouslySetInnerHTML={{ __html: qrSvg }}
-                            />
-                          ) : (
-                            <div className="text-center text-xs text-[#16282d]/60 p-4">
-                              QR Code siap dimuat
-                            </div>
-                          )}
+                  {loginMethod === 'direct' ? (
+                    /* DIRECT PHONE LOGIN FORM */
+                    <form onSubmit={handleDirectLogin} className="py-2 space-y-4">
+                      {directError && (
+                        <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700">
+                          {directError}
+                        </div>
+                      )}
 
-                          {/* Minimal Compass Pin Overlay */}
-                          <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                            <div className="w-9 h-9 rounded-full bg-white border border-[#16282d]/20 flex items-center justify-center shadow-sm">
-                              <div className="w-6 h-6 rounded-full bg-[#16282d] flex items-center justify-center text-white">
-                                <Compass className="w-3.5 h-3.5" />
+                      <div className="space-y-1.5">
+                        <Label
+                          htmlFor="direct-phone"
+                          className="text-xs font-semibold text-[#16282d]/80 flex items-center gap-1.5"
+                        >
+                          <Phone className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                          Nomor WhatsApp Asli Anda
+                        </Label>
+                        <Input
+                          id="direct-phone"
+                          type="tel"
+                          required
+                          placeholder="0812-3456-7890 atau +62812..."
+                          value={directPhone}
+                          onChange={(e) => setDirectPhone(e.target.value)}
+                          className="bg-[#fcf9f2] border-[#16282d]/15 text-sm font-mono focus-visible:ring-[#2d6a4f]"
+                        />
+                        <p className="text-[11px] text-[#16282d]/55">
+                          Masukkan nomor WhatsApp Anda untuk langsung mengaktifkan sesi riil dan data pembelajaran Anda.
+                        </p>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <Label
+                          htmlFor="direct-name"
+                          className="text-xs font-semibold text-[#16282d]/80 flex items-center gap-1.5"
+                        >
+                          <Compass className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                          Nama Lengkap / Panggilan (Opsional)
+                        </Label>
+                        <Input
+                          id="direct-name"
+                          type="text"
+                          placeholder="Contoh: Alex Pratama"
+                          value={directName}
+                          onChange={(e) => setDirectName(e.target.value)}
+                          className="bg-[#fcf9f2] border-[#16282d]/15 text-sm focus-visible:ring-[#2d6a4f]"
+                        />
+                      </div>
+
+                      <Button
+                        type="submit"
+                        disabled={isDirectSubmitting}
+                        className="w-full bg-[#2d6a4f] hover:bg-[#22523d] text-white text-xs font-semibold py-3 rounded-xl shadow-xs hover:shadow transition-all flex items-center justify-center gap-2"
+                      >
+                        {isDirectSubmitting ? (
+                          <>
+                            <Loader2 className="w-4 h-4 animate-spin" />
+                            <span>Menghubungkan Akun Riil...</span>
+                          </>
+                        ) : (
+                          <>
+                            <span>Masuk &amp; Hubungkan Data Riil</span>
+                            <ArrowRight className="w-4 h-4" />
+                          </>
+                        )}
+                      </Button>
+
+                      <div className="p-3 rounded-xl bg-[#fcf9f2] border border-[#16282d]/06 text-[11px] text-[#16282d]/65 flex items-center gap-2">
+                        <ShieldCheck className="w-4 h-4 text-[#2d6a4f] shrink-0" />
+                        <span>Data tersimpan aman ke database Supabase dan otomatis memuat profil riil Anda.</span>
+                      </div>
+                    </form>
+                  ) : (
+                    /* QR CODE HANDSHAKE VIEW */
+                    <>
+                      {/* QR Code & Step Guide */}
+                      <div className="py-5 flex flex-col md:flex-row items-center gap-7">
+                        {/* Clean QR Code Container */}
+                        <div className="flex flex-col items-center flex-shrink-0">
+                          <div className="relative p-3.5 rounded-2xl bg-white border border-[#16282d]/12 shadow-xs transition-colors hover:border-[#2d6a4f]/40">
+                            {/* Precision Viewfinder Targets */}
+                            <div className="absolute top-2 left-2 w-3 h-3 border-t-2 border-l-2 border-[#2d6a4f]" />
+                            <div className="absolute top-2 right-2 w-3 h-3 border-t-2 border-r-2 border-[#2d6a4f]" />
+                            <div className="absolute bottom-2 left-2 w-3 h-3 border-b-2 border-l-2 border-[#2d6a4f]" />
+                            <div className="absolute bottom-2 right-2 w-3 h-3 border-b-2 border-r-2 border-[#2d6a4f]" />
+
+                            {/* QR Graphic Container */}
+                            <div className="w-48 h-48 sm:w-50 sm:h-50 bg-[#fcf9f2] rounded-xl flex items-center justify-center p-2 relative overflow-hidden">
+                              {isLoading ? (
+                                <div className="flex flex-col items-center justify-center gap-2 text-[#16282d]/50 text-xs font-mono">
+                                  <span className="w-5 h-5 border-2 border-[#2d6a4f] border-t-transparent rounded-full animate-spin" />
+                                  <span>Menyiapkan Sesi...</span>
+                                </div>
+                              ) : qrSvg ? (
+                                <div
+                                  className="w-full h-full [&>svg]:w-full [&>svg]:h-full [&>svg]:rounded-lg"
+                                  dangerouslySetInnerHTML={{ __html: qrSvg }}
+                                />
+                              ) : (
+                                <div className="text-center text-xs text-[#16282d]/60 p-4">
+                                  QR Code siap dimuat
+                                </div>
+                              )}
+
+                              {/* Minimal Compass Pin Overlay */}
+                              <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+                                <div className="w-9 h-9 rounded-full bg-white border border-[#16282d]/20 flex items-center justify-center shadow-sm">
+                                  <div className="w-6 h-6 rounded-full bg-[#16282d] flex items-center justify-center text-white">
+                                    <Compass className="w-3.5 h-3.5" />
+                                  </div>
+                                </div>
                               </div>
                             </div>
+
+                            <div className="mt-2 text-center">
+                              <span className="text-[10px] uppercase font-mono tracking-wider text-[#16282d]/50 font-semibold">
+                                ID: {challenge?.shortCode || '9831a'}
+                              </span>
+                            </div>
+                          </div>
+
+                          {/* Refresh Button */}
+                          <button
+                            type="button"
+                            onClick={fetchChallenge}
+                            className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-[#16282d]/60 hover:text-[#16282d] font-medium py-1 px-2.5 rounded-lg hover:bg-[#16282d]/05 transition-colors"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Segarkan Kode QR
+                          </button>
+                        </div>
+
+                        {/* Step Guide */}
+                        <div className="flex-1 space-y-3">
+                          <div className="flex items-start gap-3 p-3 rounded-xl bg-[#fcf9f2] border border-[#16282d]/06">
+                            <div className="w-5 h-5 rounded-full bg-[#16282d] text-white flex items-center justify-center text-[11px] font-bold flex-shrink-0 mt-0.5">
+                              1
+                            </div>
+                            <div>
+                              <h4 className="text-xs font-bold text-[#16282d]">Buka Kamera atau WhatsApp</h4>
+                              <p className="text-[11px] text-[#16282d]/70 leading-relaxed mt-0.5">
+                                Gunakan pemindai kamera ponsel atau menu <em>Pindai Kode</em> di aplikasi WhatsApp.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-start gap-3 p-3 rounded-xl bg-[#fcf9f2] border border-[#16282d]/06">
+                            <div className="w-5 h-5 rounded-full bg-[#16282d] text-white flex items-center justify-center text-[11px] font-bold flex-shrink-0 mt-0.5">
+                              2
+                            </div>
+                            <div>
+                              <h4 className="text-xs font-bold text-[#16282d]">Arahkan ke Kode QR</h4>
+                              <p className="text-[11px] text-[#16282d]/70 leading-relaxed mt-0.5">
+                                Gawai Anda akan membuka obrolan langsung dengan agen resmi Nomadic Compass.
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="flex items-start gap-3 p-3 rounded-xl bg-[#eef5f0] border border-[#2d6a4f]/20">
+                            <div className="w-5 h-5 rounded-full bg-[#2d6a4f] text-white flex items-center justify-center text-[11px] font-bold flex-shrink-0 mt-0.5">
+                              3
+                            </div>
+                            <div>
+                              <h4 className="text-xs font-bold text-[#2d6a4f]">Kirim Pesan Otorisasi</h4>
+                              <p className="text-[11px] text-[#16282d]/75 leading-relaxed mt-0.5">
+                                Tekan kirim pada teks handshake yang terisi otomatis. Dashboard terbuka seketika.
+                              </p>
+                            </div>
+                          </div>
+
+                          {/* Webhook Listener Status Indicator */}
+                          <div className="flex items-center gap-2 pt-1 text-xs text-[#16282d]/60">
+                            <Radio
+                              className={`w-3.5 h-3.5 ${
+                                activeVerified ? 'text-emerald-600' : 'text-emerald-500 animate-pulse'
+                              }`}
+                            />
+                            <span className="font-mono text-[11px]">
+                              {activeVerified
+                                ? 'Otorisasi Terverifikasi — Mengalihkan...'
+                                : 'Menunggu konfirmasi handshake WhatsApp...'}
+                            </span>
                           </div>
                         </div>
+                      </div>
 
-                        <div className="mt-2 text-center">
-                          <span className="text-[10px] uppercase font-mono tracking-wider text-[#16282d]/50 font-semibold">
-                            ID: {challenge?.shortCode || '9831a'}
+                      {/* Direct 1-Click Action Bar */}
+                      <div className="mt-1 pt-4 border-t border-[#16282d]/06">
+                        <div className="flex items-center justify-between mb-2">
+                          <span className="text-xs font-semibold text-[#16282d] flex items-center gap-1.5">
+                            <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                            Akses Cepat dari Perangkat Ini
                           </span>
+                          <span className="text-[10px] text-[#16282d]/50 font-mono">Tautan Langsung</span>
                         </div>
+
+                        <a
+                          href={challenge?.deepLinkUrl || 'https://wa.me/6281289412094'}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl bg-[#2d6a4f] hover:bg-[#24543f] text-white font-semibold text-sm transition-all shadow-xs hover:shadow active:scale-[0.99] group"
+                        >
+                          <MessageSquare className="w-4 h-4 text-[#cbead9] group-hover:scale-110 transition-transform" />
+                          <span>Buka Aplikasi WhatsApp</span>
+                          <ExternalLink className="w-3.5 h-3.5 opacity-70" />
+                        </a>
+                        <p className="text-[11px] text-center text-[#16282d]/50 mt-1.5">
+                          Membuka obrolan WhatsApp dengan pesan handshake yang siap dikirimkan.
+                        </p>
                       </div>
-
-                      {/* Refresh Button */}
-                      <button
-                        type="button"
-                        onClick={fetchChallenge}
-                        className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-[#16282d]/60 hover:text-[#16282d] font-medium py-1 px-2.5 rounded-lg hover:bg-[#16282d]/05 transition-colors"
-                      >
-                        <RefreshCw className="w-3 h-3" />
-                        Segarkan Kode QR
-                      </button>
-                    </div>
-
-                    {/* Step Guide */}
-                    <div className="flex-1 space-y-3">
-                      <div className="flex items-start gap-3 p-3 rounded-xl bg-[#fcf9f2] border border-[#16282d]/06">
-                        <div className="w-5 h-5 rounded-full bg-[#16282d] text-white flex items-center justify-center text-[11px] font-bold flex-shrink-0 mt-0.5">
-                          1
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-bold text-[#16282d]">Buka Kamera atau WhatsApp</h4>
-                          <p className="text-[11px] text-[#16282d]/70 leading-relaxed mt-0.5">
-                            Gunakan pemindai kamera ponsel atau menu <em>Pindai Kode</em> di aplikasi WhatsApp.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 p-3 rounded-xl bg-[#fcf9f2] border border-[#16282d]/06">
-                        <div className="w-5 h-5 rounded-full bg-[#16282d] text-white flex items-center justify-center text-[11px] font-bold flex-shrink-0 mt-0.5">
-                          2
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-bold text-[#16282d]">Arahkan ke Kode QR</h4>
-                          <p className="text-[11px] text-[#16282d]/70 leading-relaxed mt-0.5">
-                            Gawai Anda akan membuka obrolan langsung dengan agen resmi Nomadic Compass.
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex items-start gap-3 p-3 rounded-xl bg-[#eef5f0] border border-[#2d6a4f]/20">
-                        <div className="w-5 h-5 rounded-full bg-[#2d6a4f] text-white flex items-center justify-center text-[11px] font-bold flex-shrink-0 mt-0.5">
-                          3
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-bold text-[#2d6a4f]">Kirim Pesan Otorisasi</h4>
-                          <p className="text-[11px] text-[#16282d]/75 leading-relaxed mt-0.5">
-                            Tekan kirim pada teks handshake yang terisi otomatis. Dashboard terbuka seketika.
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Webhook Listener Status Indicator */}
-                      <div className="flex items-center gap-2 pt-1 text-xs text-[#16282d]/60">
-                        <Radio
-                          className={`w-3.5 h-3.5 ${
-                            activeVerified ? 'text-emerald-600' : 'text-emerald-500 animate-pulse'
-                          }`}
-                        />
-                        <span className="font-mono text-[11px]">
-                          {activeVerified
-                            ? 'Otorisasi Terverifikasi — Mengalihkan...'
-                            : 'Menunggu konfirmasi handshake WhatsApp...'}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Direct 1-Click Action Bar */}
-                  <div className="mt-1 pt-4 border-t border-[#16282d]/06">
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-xs font-semibold text-[#16282d] flex items-center gap-1.5">
-                        <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f]" />
-                        Akses Cepat dari Perangkat Ini
-                      </span>
-                      <span className="text-[10px] text-[#16282d]/50 font-mono">Tautan Langsung</span>
-                    </div>
-
-                    <a
-                      href={challenge?.deepLinkUrl || 'https://wa.me/6281289412094'}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full flex items-center justify-center gap-2.5 py-3 px-5 rounded-xl bg-[#2d6a4f] hover:bg-[#24543f] text-white font-semibold text-sm transition-all shadow-xs hover:shadow active:scale-[0.99] group"
-                    >
-                      <MessageSquare className="w-4 h-4 text-[#cbead9] group-hover:scale-110 transition-transform" />
-                      <span>Buka Aplikasi WhatsApp</span>
-                      <ExternalLink className="w-3.5 h-3.5 opacity-70" />
-                    </a>
-                    <p className="text-[11px] text-center text-[#16282d]/50 mt-1.5">
-                      Membuka obrolan WhatsApp dengan pesan handshake yang siap dikirimkan.
-                    </p>
-                  </div>
+                    </>
+                  )}
                 </div>
 
                 {/* Secret Handshake Copy Bar */}

@@ -8,8 +8,9 @@ import { useRealtime } from "@/hooks/use-realtime";
 import { ConversationList } from "@/components/inbox/conversation-list";
 import { MessageThread } from "@/components/inbox/message-thread";
 import { ContactSidebar } from "@/components/inbox/contact-sidebar";
+import { SocraticDialogView } from "@/components/inbox/socratic-dialog-view";
 import { toast } from "sonner";
-import { WifiOff } from "lucide-react";
+import { WifiOff, Compass, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 // Remembers the agent's show/hide choice for the desktop contact panel
@@ -544,81 +545,135 @@ export default function InboxPage() {
   // before, unchanged.
   const hasActiveConv = !!activeConversation;
 
+  const modeParam = searchParams.get("mode");
+  const [viewMode, setViewMode] = useState<"socratic" | "whatsapp">(
+    modeParam === "whatsapp" ? "whatsapp" : "socratic"
+  );
+
+  useEffect(() => {
+    if (modeParam === "whatsapp") {
+      setViewMode("whatsapp");
+    } else if (modeParam === "socratic") {
+      setViewMode("socratic");
+    }
+  }, [modeParam]);
+
   return (
-    <div className="-m-4 flex h-[calc(100vh-3.5rem)] flex-col overflow-hidden sm:-m-6">
-      {/* WhatsApp connection banner — in the flex column, not absolute,
-          so it pushes the panels down instead of overlapping them. */}
-      {whatsappConnected === false && (
-        <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
-          <WifiOff className="h-4 w-4 text-amber-400" />
-          <p className="text-xs text-amber-400">
-            WhatsApp® is not connected. Go to Settings to connect your account.
-          </p>
-        </div>
-      )}
+    <div className="flex h-full w-full flex-col overflow-hidden bg-[#fcf9f2]">
+      {/* Top Header Mode Switcher Tab Bar */}
+      <div className="flex items-center justify-between px-3 sm:px-6 py-2 border-b border-[#ebe8e1] bg-white shrink-0 z-20">
+        <div className="flex items-center gap-1.5 p-1 rounded-xl bg-[#f6f3ec] border border-[#16282d]/08">
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode("socratic");
+              router.replace("/inbox");
+            }}
+            className={cn(
+              "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
+              viewMode === "socratic"
+                ? "bg-[#16282d] text-white shadow-xs"
+                : "text-[#16282d]/70 hover:text-[#16282d] hover:bg-white/60"
+            )}
+          >
+            <Compass className="w-3.5 h-3.5 text-[#95d5b2]" />
+            <span>Dialog Sokratis (Hermes)</span>
+          </button>
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* Left panel: Conversation list.
-            Hidden on mobile when a conversation is selected so the
-            thread can occupy the full width. Always visible on lg+. */}
-        <div
-          className={cn(
-            "flex h-full flex-1 lg:flex-none",
-            hasActiveConv ? "hidden lg:flex" : "flex",
-          )}
-        >
-          <ConversationList
-            activeConversationId={activeConversation?.id ?? null}
-            onSelect={handleSelectConversation}
-            conversations={conversations}
-            onConversationsLoaded={handleConversationsLoaded}
-            resyncToken={resyncToken}
-          />
-        </div>
-
-        {/* Center panel: Message thread.
-            Hidden on mobile when no conversation is selected so the
-            list can occupy the full width. Always visible on lg+
-            (shows its own empty-state if no thread is picked yet).
-
-            `min-w-0` is load-bearing: without it, a single wide piece
-            of content inside the thread (long quote preview, very
-            long URL in a message body) forces the flex child past
-            its share and pushes the contact-sidebar panel off-screen
-            on the right. Issue #165. */}
-        <div
-          className={cn(
-            "flex h-full min-w-0 flex-1 lg:flex",
-            hasActiveConv ? "flex" : "hidden lg:flex",
-          )}
-        >
-          <MessageThread
-            conversation={activeConversation}
-            contact={activeContact}
-            messages={messages}
-            onMessagesLoaded={handleMessagesLoaded}
-            onNewMessage={handleNewMessage}
-            onUpdateMessage={handleUpdateMessage}
-            onStatusChange={handleStatusChange}
-            onAssignChange={handleAssignChange}
-            onBack={handleCloseConversation}
-            resyncToken={resyncToken}
-            onRefresh={handleManualRefresh}
-            contactPanelOpen={contactPanelOpen}
-            onToggleContactPanel={handleToggleContactPanel}
-          />
+          <button
+            type="button"
+            onClick={() => {
+              setViewMode("whatsapp");
+              router.replace("/inbox?mode=whatsapp");
+            }}
+            className={cn(
+              "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all",
+              viewMode === "whatsapp"
+                ? "bg-[#25d366] text-white shadow-xs"
+                : "text-[#16282d]/70 hover:text-[#16282d] hover:bg-white/60"
+            )}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>WhatsApp Inbox (CRM)</span>
+          </button>
         </div>
 
-        {/* Right panel: Contact sidebar — desktop only, and only when the
-            agent hasn't collapsed it via the thread-header toggle (#258).
-            On mobile it's always hidden (the `lg:block` below), so the
-            toggle — which is itself desktop-only — never affects it. */}
-        {contactPanelOpen && (
-          <div className="hidden lg:block">
-            <ContactSidebar contact={activeContact} />
-          </div>
-        )}
+        <div className="hidden sm:flex items-center gap-2 text-[11px] font-mono text-[#16282d]/50">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#2d6a4f] animate-pulse" />
+          <span>Satu Ingatan Terpadu Aktif</span>
+        </div>
       </div>
+
+      {viewMode === "socratic" ? (
+        <SocraticDialogView initialTopicId={searchParams.get('topicId') ?? undefined} />
+      ) : (
+        <>
+          {/* WhatsApp connection banner — in the flex column, not absolute,
+              so it pushes the panels down instead of overlapping them. */}
+          {whatsappConnected === false && (
+            <div className="flex shrink-0 items-center justify-center gap-2 border-b border-amber-500/20 bg-amber-500/10 px-4 py-2">
+              <WifiOff className="h-4 w-4 text-amber-400" />
+              <p className="text-xs text-amber-400">
+                WhatsApp® is not connected. Go to Settings to connect your account.
+              </p>
+            </div>
+          )}
+
+          <div className="flex flex-1 overflow-hidden">
+            {/* Left panel: Conversation list.
+                Hidden on mobile when a conversation is selected so the
+                thread can occupy the full width. Always visible on lg+. */}
+            <div
+              className={cn(
+                "flex h-full flex-1 lg:flex-none",
+                hasActiveConv ? "hidden lg:flex" : "flex",
+              )}
+            >
+              <ConversationList
+                activeConversationId={activeConversation?.id ?? null}
+                onSelect={handleSelectConversation}
+                conversations={conversations}
+                onConversationsLoaded={handleConversationsLoaded}
+                resyncToken={resyncToken}
+              />
+            </div>
+
+            {/* Center panel: Message thread.
+                Hidden on mobile when no conversation is selected so the
+                list can occupy the full width. Always visible on lg+
+                (shows its own empty-state if no thread is picked yet). */}
+            <div
+              className={cn(
+                "flex h-full min-w-0 flex-1 lg:flex",
+                hasActiveConv ? "flex" : "hidden lg:flex",
+              )}
+            >
+              <MessageThread
+                conversation={activeConversation}
+                contact={activeContact}
+                messages={messages}
+                onMessagesLoaded={handleMessagesLoaded}
+                onNewMessage={handleNewMessage}
+                onUpdateMessage={handleUpdateMessage}
+                onStatusChange={handleStatusChange}
+                onAssignChange={handleAssignChange}
+                onBack={handleCloseConversation}
+                resyncToken={resyncToken}
+                onRefresh={handleManualRefresh}
+                contactPanelOpen={contactPanelOpen}
+                onToggleContactPanel={handleToggleContactPanel}
+              />
+            </div>
+
+            {/* Right panel: Contact sidebar — desktop only */}
+            {contactPanelOpen && (
+              <div className="hidden lg:block">
+                <ContactSidebar contact={activeContact} />
+              </div>
+            )}
+          </div>
+        </>
+      )}
     </div>
   );
 }

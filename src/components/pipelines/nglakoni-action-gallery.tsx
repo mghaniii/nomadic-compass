@@ -1,253 +1,239 @@
-"use client";
+'use client';
 
-import { useState, useEffect } from "react";
+import { useEffect, useState } from 'react';
+import Image from 'next/image';
 import {
+  Award,
   Sparkles,
   CheckCircle2,
+  Calendar,
+  Layers,
   Terminal,
   FileText,
-  Layers,
   Image as ImageIcon,
-} from "lucide-react";
-import type { VerifiedActionEntry } from "./nglakoni-proof-uploader";
+} from 'lucide-react';
+import type { VerifiedActionEntry } from './nglakoni-proof-uploader';
 
-interface NglakoniActionGalleryProps {
-  items?: VerifiedActionEntry[];
-}
-
-const DEFAULT_GALLERY_ITEMS: VerifiedActionEntry[] = [
-  {
-    id: "gallery-1",
-    title: "Sketsa Arsitektur Webhook (Kertas HVS)",
-    category: "sketch",
-    categoryLabel: "Sketsa Fisik",
-    xp: 150,
-    date: "10 Sep 2026",
-    verifiedLabel: "Verified Vision AI",
-    imageUrl:
-      "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w=500&auto=format&fit=crop&q=80",
-    insightText:
-      "Deteksi Vision AI: Topologi Nginx + Docker tersketsa akurat dengan penomoran port manual.",
-  },
-  {
-    id: "gallery-2",
-    title: "Container FastAPI Live di VPS 4GB",
-    category: "terminal",
-    categoryLabel: "Server Terminal",
-    xp: 200,
-    date: "08 Sep 2026",
-    verifiedLabel: "Verified Vision AI",
-    terminalCode: ["$ docker ps", "Up 4 hours", "0.0.0.0:3000", "status: healthy"],
-    insightText:
-      "Validasi: SSL Let's Encrypt aktif & reverse proxy port 3000 terkonfirmasi publik.",
-  },
-  {
-    id: "gallery-3",
-    title: "Kartu Diskusi Sokratis dengan Mentor",
-    category: "essay",
-    categoryLabel: "Dialektika",
-    xp: 100,
-    date: "05 Sep 2026",
-    verifiedLabel: "Verified Vision AI",
-    imageUrl:
-      "https://images.unsplash.com/photo-1455390582262-044cdead277a?w=500&auto=format&fit=crop&q=80",
-    insightText:
-      "Analisis Dokumen: 3 Pertanyaan reflektif terisi tangan dan tervalidasi via foto autentik.",
-  },
-];
-
-export function NglakoniActionGallery({
-  items = [],
-}: NglakoniActionGalleryProps) {
-  const [activeFilter, setActiveFilter] = useState<
-    "all" | "sketch" | "terminal" | "essay"
-  >("all");
-  const [dbItems, setDbItems] = useState<VerifiedActionEntry[]>([]);
+export function NglakoniActionGallery({ topicId }: { topicId?: string }) {
+  const [items, setItems] = useState<VerifiedActionEntry[]>([]);
+  const [legacyCount, setLegacyCount] = useState(0);
+  const [error, setError] = useState('');
+  const [filter, setFilter] = useState<'all' | 'sketch' | 'terminal' | 'essay'>('all');
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    let cancelled = false;
-    (async () => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+
+    async function load() {
       try {
-        const res = await fetch("/api/horizon/proof");
-        if (res.ok) {
-          const json = await res.json();
-          if (json.data?.gallery && !cancelled) {
-            setDbItems(json.data.gallery);
-          }
+        const response = await fetch(
+          `/api/horizon/proof${topicId ? `?topicId=${encodeURIComponent(topicId)}` : ''}`,
+          { signal: controller.signal, cache: 'no-store' }
+        );
+        const json = await response.json();
+        if (!response.ok || !json.success) {
+          throw new Error(json.error || 'Galeri karya gagal dimuat.');
         }
-      } catch (err) {
-        console.warn("[action-gallery] Fetch note:", err);
+        if (!controller.signal.aborted) {
+          setItems(json.data.gallery || []);
+          setLegacyCount(json.data.legacyCount || 0);
+          setError('');
+          setLoading(false);
+        }
+      } catch (e) {
+        if (!controller.signal.aborted) {
+          setError((e as Error).message);
+          setLoading(false);
+        }
       }
-    })();
-
-    const handleNewProof = (e: Event) => {
-      const customEvent = e as CustomEvent<VerifiedActionEntry>;
-      if (customEvent.detail) {
-        setDbItems((prev) => [customEvent.detail, ...prev]);
+      if (!controller.signal.aborted) {
+        timer = setTimeout(() => void load(), 60000);
       }
-    };
-
-    if (typeof window !== "undefined") {
-      window.addEventListener("horizon-proof-verified", handleNewProof);
     }
-    return () => {
-      cancelled = true;
-      if (typeof window !== "undefined") {
-        window.removeEventListener("horizon-proof-verified", handleNewProof);
-      }
+
+    const refresh = () => {
+      clearTimeout(timer);
+      void load();
     };
-  }, []);
 
-  const combinedItems = [...items, ...dbItems, ...DEFAULT_GALLERY_ITEMS].filter(
-    (item, index, self) => index === self.findIndex((t) => t.id === item.id)
-  );
+    void load();
+    window.addEventListener('horizon-proof-verified', refresh);
+    window.addEventListener('focus', refresh);
 
-  const filteredItems = combinedItems.filter((item) => {
-    if (activeFilter === "all") return true;
-    return item.category === activeFilter;
-  });
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+      window.removeEventListener('horizon-proof-verified', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [topicId]);
 
-  const sketchCount = combinedItems.filter((i) => i.category === "sketch").length;
-  const terminalCount = combinedItems.filter((i) => i.category === "terminal").length;
-  const essayCount = combinedItems.filter((i) => i.category === "essay").length;
+  const filtered = items.filter(item => filter === 'all' || item.category === filter);
 
   return (
-    <section className="bg-white p-6 sm:p-7 rounded-2xl border border-[#ebe8e1] shadow-2xs flex flex-col gap-4">
-      {/* Header */}
-      <div className="flex flex-col gap-1">
+    <section className="flex flex-col gap-4 rounded-2xl border border-[#ebe8e1] bg-white p-5 sm:p-6 shadow-xs">
+      {/* Header & Filter Controls */}
+      <div className="flex flex-col gap-3 border-b border-[#ebe8e1] pb-4">
         <div className="flex items-center justify-between">
-          <h2 className="text-base sm:text-lg font-bold text-[#16282d] flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-[#496457]" />
-            <span>Galeri Karya Terverifikasi</span>
-          </h2>
-          <span className="text-[11px] font-semibold bg-[#f6f3ec] text-[#424849] px-2 py-0.5 rounded-md">
-            Arsip Aktif
+          <div className="flex items-center gap-2">
+            <Award className="h-5 w-5 text-[#496457]" />
+            <h2 className="text-base sm:text-lg font-bold text-[#16282d] tracking-tight">
+              Galeri Portofolio Terverifikasi
+            </h2>
+          </div>
+          <span className="rounded-full bg-[#cbead9]/70 px-2.5 py-0.5 text-xs font-bold text-[#496457] border border-[#496457]/20">
+            {filtered.length} Karya
           </span>
         </div>
-        <p className="text-xs text-[#73787a]">
-          Wall of Real-World Action • Arsip Bukti Otentik Portofolio
+
+        {/* Filter Pills */}
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+          <button
+            type="button"
+            onClick={() => setFilter('all')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer ${
+              filter === 'all'
+                ? 'bg-[#16282d] text-white shadow-2xs'
+                : 'bg-[#f6f3ec] text-[#73787a] hover:bg-[#e5e2db]'
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Semua ({items.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFilter('sketch')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer ${
+              filter === 'sketch'
+                ? 'bg-[#16282d] text-white shadow-2xs'
+                : 'bg-[#f6f3ec] text-[#73787a] hover:bg-[#e5e2db]'
+            }`}
+          >
+            <ImageIcon className="h-3.5 w-3.5" />
+            <span>Bukti Visual</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFilter('terminal')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer ${
+              filter === 'terminal'
+                ? 'bg-[#16282d] text-white shadow-2xs'
+                : 'bg-[#f6f3ec] text-[#73787a] hover:bg-[#e5e2db]'
+            }`}
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            <span>Terminal</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setFilter('essay')}
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl font-semibold transition-all cursor-pointer ${
+              filter === 'essay'
+                ? 'bg-[#16282d] text-white shadow-2xs'
+                : 'bg-[#f6f3ec] text-[#73787a] hover:bg-[#e5e2db]'
+            }`}
+          >
+            <FileText className="h-3.5 w-3.5" />
+            <span>Esai</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Error Banner */}
+      {error && (
+        <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+          {error}
         </p>
-      </div>
+      )}
 
-      {/* Filter Pills */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-        <button
-          type="button"
-          onClick={() => setActiveFilter("all")}
-          className={`px-3 py-1 rounded-full text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
-            activeFilter === "all"
-              ? "bg-[#496457] text-white shadow-2xs"
-              : "bg-[#f6f3ec] text-[#424849] hover:bg-[#ebe8e1]"
-          }`}
-        >
-          Semua ({combinedItems.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveFilter("sketch")}
-          className={`px-3 py-1 rounded-full text-xs font-medium shrink-0 transition-colors cursor-pointer ${
-            activeFilter === "sketch"
-              ? "bg-[#496457] text-white shadow-2xs font-semibold"
-              : "bg-[#f6f3ec] text-[#424849] hover:bg-[#ebe8e1]"
-          }`}
-        >
-          Sketsa Fisik ({sketchCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveFilter("terminal")}
-          className={`px-3 py-1 rounded-full text-xs font-medium shrink-0 transition-colors cursor-pointer ${
-            activeFilter === "terminal"
-              ? "bg-[#496457] text-white shadow-2xs font-semibold"
-              : "bg-[#f6f3ec] text-[#424849] hover:bg-[#ebe8e1]"
-          }`}
-        >
-          Terminal & Kode ({terminalCount})
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveFilter("essay")}
-          className={`px-3 py-1 rounded-full text-xs font-medium shrink-0 transition-colors cursor-pointer ${
-            activeFilter === "essay"
-              ? "bg-[#496457] text-white shadow-2xs font-semibold"
-              : "bg-[#f6f3ec] text-[#424849] hover:bg-[#ebe8e1]"
-          }`}
-        >
-          Esai & Refleksi ({essayCount})
-        </button>
-      </div>
+      {/* Legacy provenance note if any */}
+      {!!legacyCount && (
+        <div className="rounded-xl bg-[#f6f3ec] p-3 text-[11px] text-[#73787a] leading-relaxed">
+          <strong>Catatan:</strong> {legacyCount} bukti lama belum memiliki metadata provenance 3-layer verifikasi server. Hanya karya terverifikasi penuh yang ditampilkan di portofolio ini.
+        </div>
+      )}
 
-      {/* Verified Action Cards Stack */}
-      <div className="flex flex-col gap-3.5 mt-1">
-        {filteredItems.map((item) => (
+      {/* Loading Skeleton */}
+      {loading && !items.length && (
+        <div className="flex flex-col gap-3 py-2">
+          <div className="h-32 animate-pulse rounded-xl bg-[#e5e2db]/50" />
+          <div className="h-32 animate-pulse rounded-xl bg-[#e5e2db]/50" />
+        </div>
+      )}
+
+      {/* Empty State */}
+      {!loading && !filtered.length && !error && (
+        <div className="flex flex-col items-center justify-center gap-2.5 rounded-2xl border border-dashed border-[#ebe8e1] bg-[#f6f3ec]/30 py-10 px-4 text-center">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[#73787a] shadow-2xs">
+            <Sparkles className="h-5 w-5 text-[#496457]" />
+          </div>
+          <span className="text-xs font-bold text-[#16282d]">
+            Belum Ada Karya Terverifikasi
+          </span>
+          <p className="max-w-xs text-[11px] text-[#73787a] leading-relaxed">
+            Selesaikan uji pemahaman, tulis refleksi topik, lalu unggah bukti aksi fisik untuk memverifikasi dan menampilkan karya Anda di sini.
+          </p>
+        </div>
+      )}
+
+      {/* Gallery Cards Grid */}
+      <div className="flex flex-col gap-4">
+        {filtered.map(item => (
           <article
             key={item.id}
-            className="bg-[#f6f3ec]/80 border border-[#ebe8e1] rounded-xl p-3.5 flex flex-col gap-2.5 hover:bg-[#f6f3ec] transition-colors"
+            className="flex flex-col gap-3 rounded-xl border border-[#ebe8e1] bg-white p-4 transition-all hover:border-[#496457]/40 hover:shadow-2xs"
           >
-            <div className="flex items-start gap-3">
-              {/* Media Thumbnail */}
-              {item.imageUrl ? (
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden shrink-0 bg-[#ebe8e1] relative border border-[#ebe8e1]">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
-              ) : item.terminalCode ? (
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg overflow-hidden shrink-0 bg-[#16282d] p-2 flex flex-col justify-center font-mono text-[9px] text-[#cbead9] leading-tight border border-[#2c3e43]">
-                  {item.terminalCode.map((line, idx) => (
-                    <span
-                      key={idx}
-                      className={`truncate ${
-                        idx === 0
-                          ? "text-white font-bold"
-                          : idx === 1
-                          ? "text-[#cbead9]"
-                          : "text-[#95a9af]"
-                      }`}
-                    >
-                      {line}
-                    </span>
-                  ))}
-                </div>
-              ) : (
-                <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-lg bg-[#dedacf] flex items-center justify-center text-[#16282d] shrink-0">
-                  <FileText className="h-6 w-6" />
-                </div>
-              )}
+            {/* Image Preview */}
+            {item.imageUrl && (
+              <div className="relative overflow-hidden rounded-lg border border-[#ebe8e1] bg-[#f6f3ec]/30 aspect-video w-full">
+                <Image
+                  src={item.imageUrl}
+                  alt={item.title}
+                  fill
+                  sizes="(max-width: 768px) 100vw, 400px"
+                  className="rounded-lg object-contain bg-white"
+                  loading="lazy"
+                />
+              </div>
+            )}
 
-              {/* Text Info */}
-              <div className="flex flex-col flex-1 min-w-0 gap-1">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1 text-[11px] text-[#496457] font-bold">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    <span>{item.verifiedLabel}</span>
-                  </span>
-                  <span className="text-[11px] text-[#73787a]">{item.date}</span>
-                </div>
-                <h3 className="text-xs sm:text-sm font-bold text-[#16282d] truncate">
+            {/* Title & Metadata */}
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#16282d] line-clamp-1">
                   {item.title}
-                </h3>
-                <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-bold text-[#496457] bg-[#cbead9] px-1.5 py-0.5 rounded">
-                    +{item.xp} XP Nglakoni
-                  </span>
-                  <span className="text-[11px] text-[#73787a] truncate">
-                    {item.categoryLabel}
-                  </span>
-                </div>
+                </span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#ffdbd0]/80 px-2 py-0.5 text-[10px] font-bold text-[#793019] shrink-0 border border-[#ee8b6d]/30">
+                  +{item.xp || 150} XP
+                </span>
+              </div>
+
+              <div className="flex items-center gap-2 text-[11px] text-[#496457] font-medium">
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="h-3 w-3" />
+                  {item.verifiedLabel || 'Terverifikasi'}
+                </span>
+                <span className="text-[#ebe8e1]">•</span>
+                <span className="inline-flex items-center gap-1 text-[#73787a]">
+                  <Calendar className="h-3 w-3" />
+                  {item.date}
+                </span>
               </div>
             </div>
 
-            {/* AI Insight Box */}
-            <div className="bg-white p-2 rounded-lg border border-[#ebe8e1]">
-              <p className="text-[11px] text-[#424849] flex items-start gap-1.5 leading-relaxed">
-                <Sparkles className="h-3.5 w-3.5 text-[#496457] shrink-0 mt-0.5" />
-                <span>{item.insightText}</span>
-              </p>
-            </div>
+            {/* Insight / Rubric Observations */}
+            {item.insightText && (
+              <div className="rounded-lg border border-[#ebe8e1] bg-[#f6f3ec]/50 p-2.5 text-[11px] text-[#424849] leading-relaxed">
+                <span className="font-semibold text-[#16282d] block mb-0.5">
+                  Observasi Evaluasi Rubrik:
+                </span>
+                &ldquo;{item.insightText}&rdquo;
+              </div>
+            )}
           </article>
         ))}
       </div>

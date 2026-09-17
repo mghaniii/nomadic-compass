@@ -1,5 +1,6 @@
 "use client";
 
+import { memo } from "react";
 import { BrainCircuit, Flower2, ArrowRight } from "lucide-react";
 
 interface AntidoteCardProps {
@@ -9,15 +10,17 @@ interface AntidoteCardProps {
   principleContent?: string;
   reflectionsCount?: number;
   onReflect?: () => void;
+  onPrefetch?: () => void;
 }
 
-export function DistractionAntidoteCard({
+export const DistractionAntidoteCard = memo(function DistractionAntidoteCard({
   title = "De-masking Perbandingan Sosial",
   quote = "“Perjalananmu adalah garis linear yang unik, bukan algoritma validasi orang lain.”",
   principleTitle = "Prinsip Detoks Ego",
   principleContent = "Ukur pertumbuhan dari kedalaman pemahaman kemarin, bukan kecepatan orang lain.",
-  reflectionsCount = 42,
+  reflectionsCount = 0,
   onReflect,
+  onPrefetch,
 }: AntidoteCardProps) {
   return (
     <div className="rounded-xl bg-white p-4 flex flex-col justify-between shadow-xs border border-[#f0eee6] flex-1">
@@ -54,11 +57,15 @@ export function DistractionAntidoteCard({
 
       {/* Footer */}
       <div className="pt-2 mt-2 flex items-center justify-between border-t border-[#f0eee6]">
-        <span className="text-[11px] text-[#73787a]">Refleksi tersimpan #{reflectionsCount}</span>
+        <span className="text-[11px] text-[#73787a]">
+          {reflectionsCount > 0 ? `Refleksi tersimpan #${reflectionsCount}` : "Belum ada refleksi tersimpan"}
+        </span>
         <button
           type="button"
           onClick={onReflect}
-          className="text-[#496457] hover:text-[#16282d] text-[12px] font-semibold flex items-center gap-1 transition-colors"
+          onMouseEnter={onPrefetch}
+          onFocus={onPrefetch}
+          className="text-[#496457] hover:text-[#16282d] text-[12px] font-semibold flex items-center gap-1 transition-colors cursor-pointer"
         >
           <span>Renungkan</span>
           <ArrowRight className="h-3.5 w-3.5" />
@@ -66,4 +73,5 @@ export function DistractionAntidoteCard({
       </div>
     </div>
   );
-}
+});
+

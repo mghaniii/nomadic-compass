@@ -61,4 +61,46 @@ describe("QuotaGuard (Free-Tier-First Cost Control)", () => {
     guard.reset("groq");
     expect(guard.getUsage("groq").requests).toBe(0);
   });
+
+  describe("Azure OpenAI Embedding Token Budget", () => {
+    it("allows embedding requests within default 100k token limit", () => {
+      expect(guard.checkEmbeddingQuota(1000)).toBe(true);
+      expect(guard.getEmbeddingDailyLimit()).toBe(100_000);
+    });
+
+    it("tracks embedding requests and token consumption accurately", () => {
+      guard.consumeEmbeddingQuota(500);
+      guard.consumeEmbeddingQuota(1500);
+
+      const usage = guard.getEmbeddingUsage();
+      expect(usage.requests).toBe(2);
+      expect(usage.tokens).toBe(2000);
+      expect(usage.remainingTokens).toBe(98_000);
+    });
+
+    it("denies embedding when token limit is exceeded", () => {
+      process.env.AI_DAILY_LIMIT_AZURE_EMBEDDING = "2000";
+      const customGuard = new QuotaGuard();
+
+      expect(customGuard.checkEmbeddingQuota(1500)).toBe(true);
+      customGuard.consumeEmbeddingQuota(1500);
+
+      // Now 1500 tokens used out of 2000 limit. Asking for 600 more should fail.
+      expect(customGuard.checkEmbeddingQuota(600)).toBe(false);
+      // Asking for 500 should pass
+      expect(customGuard.checkEmbeddingQuota(500)).toBe(true);
+    });
+
+    it("resets embedding usage on resetEmbedding() or full reset()", () => {
+      guard.consumeEmbeddingQuota(5000);
+      expect(guard.getEmbeddingUsage().tokens).toBe(5000);
+
+      guard.resetEmbedding();
+      expect(guard.getEmbeddingUsage().tokens).toBe(0);
+
+      guard.consumeEmbeddingQuota(3000);
+      guard.reset();
+      expect(guard.getEmbeddingUsage().tokens).toBe(0);
+    });
+  });
 });

@@ -1,0 +1,334 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { evaluateSocraticAnswer, continueSocraticDialogue, getSubtopicsForTopic } from './socratic-evaluator';
+import { aiGateway } from './gateway';
+
+describe('evaluateSocraticAnswer', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('rejects answers that are too short without calling LLM', async () => {
+    const result = await evaluateSocraticAnswer({
+      topicTitle: 'JavaScript Dasar',
+      question: 'Jelaskan cara kerja closure.',
+      answer: 'apa',
+    });
+
+    expect(result.passed).toBe(false);
+    expect(result.score).toBeLessThan(0.7);
+    expect(result.feedback).toContain('terlalu singkat');
+  });
+
+  it('passes a well-reasoned answer when LLM evaluates score >= 0.70', async () => {
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        passed: true,
+        score: 0.88,
+        confidence: 0.95,
+        critical_misconception: false,
+        feedback: 'Penjelasan alur eksekusi closure dan lexical scope sangat tepat.',
+      }),
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      latencyMs: 150,
+    });
+
+    const result = await evaluateSocraticAnswer({
+      topicTitle: 'JavaScript Dasar',
+      question: 'Jelaskan cara kerja closure dan potensi memory leak.',
+      answer: 'Closure terjadi ketika inner function mempertahankan akses ke variabel di outer lexical scope bahkan setelah outer function selesai dieksekusi. Potensi memory leak muncul jika closure menahan referensi objek besar yang tidak lagi dipakai di memory heap.',
+    });
+
+    expect(result.passed).toBe(true);
+    expect(result.score).toBe(0.88);
+    expect(result.critical_misconception).toBe(false);
+    expect(result.feedback).toContain('sangat tepat');
+  });
+
+  it('rejects a vague / confused answer like "SOKRATIS# apa ya bingung"', async () => {
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        passed: false,
+        score: 0.2,
+        confidence: 0.9,
+        critical_misconception: false,
+        feedback: 'Tampaknya Anda masih bingung. Coba renungkan bagaimana closure mempertahankan referensi variabel.',
+      }),
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      latencyMs: 110,
+    });
+
+    const result = await evaluateSocraticAnswer({
+      topicTitle: 'JavaScript Dasar',
+      question: 'Jelaskan alur eksekusi.',
+      answer: 'apa ya bingung',
+    });
+
+    expect(result.passed).toBe(false);
+    expect(result.score).toBe(0.2);
+    expect(result.feedback).toContain('masih bingung');
+  });
+});
+
+describe('continueSocraticDialogue', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('Turn 1: returns friendly warm follow-up question when learner answers foundation question', async () => {
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        isCompleted: false,
+        score: 0.65,
+        hermesReply: 'Keren sekali pemahaman awalnya! Nah, kalau di browser, bagaimana JavaScript mengeksekusi kode tersebut di call stack?',
+        feedback: 'Pemahaman dasar tepat, dialektika berlanjut ke alur eksekusi runtime.',
+        critical_misconception: false,
+      }),
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      latencyMs: 120,
+    });
+
+    const result = await continueSocraticDialogue({
+      topicTitle: 'JavaScript Dasar',
+      history: [
+        {
+          role: 'hermes',
+          text: 'Menurut pemahamanmu sendiri, sebenarnya apa itu JavaScript Dasar dan apa peran utamanya?',
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      latestAnswer: 'JavaScript itu bahasa skrip di web untuk memanipulasi DOM dan bikin interaktivitas.',
+      turnCount: 1,
+    });
+
+    expect(result.isCompleted).toBe(false);
+    expect(result.score).toBe(0.65);
+    expect(result.hermesReply).toContain('Keren sekali');
+    expect(result.hermesReply).toContain('call stack');
+  });
+
+  it('Turn 2/3: creates a completion candidate without declaring final graduation', async () => {
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        isCompleted: true,
+        score: 0.92,
+        hermesReply: 'Luar biasa! Penjelasanmu tentang single thread, event loop, dan call stack sangat runtut dan tepat. Modul 01 resmi tuntas!',
+        feedback: 'Nalar konsep telah teruji kuat tanpa miskonsepsi kritis.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: [
+          'Async programming (callback, Promise, async/await, event loop)',
+        ],
+      }),
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      latencyMs: 140,
+    });
+
+    const result = await continueSocraticDialogue({
+      topicTitle: 'JavaScript Dasar',
+      history: [
+        {
+          role: 'hermes',
+          text: 'Menurut pemahamanmu sendiri, sebenarnya apa itu JavaScript Dasar dan apa peran utamanya?',
+          timestamp: new Date().toISOString(),
+        },
+        {
+          role: 'learner',
+          text: 'JavaScript itu bahasa skrip di web untuk bikin interaksi.',
+          timestamp: new Date().toISOString(),
+        },
+        {
+          role: 'hermes',
+          text: 'Mantap! Lalu bagaimana alur eksekusinya di browser saat menangani asynchronous?',
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      latestAnswer: 'JavaScript mengeksekusi synchronous code di call stack secara single-threaded. Ketika ada asynchronous operation seperti fetch atau setTimeout, ia didelegasikan ke Web APIs, dan saat selesai callback-nya masuk ke task queue sebelum diangkat kembali oleh Event Loop ke call stack ketika call stack kosong.',
+      turnCount: 2,
+      coveredSubtopics: [
+        'Peran JavaScript di browser (interaktivitas & DOM manipulation)',
+        'Tipe data & variabel (var/let/const, primitive vs reference type)',
+        'Fungsi & scope (function declaration, arrow function, closure, lexical scope)',
+        'Kontrol alur (if/else, ternary, loop: for/while/forEach)',
+      ],
+    });
+
+    expect(result.isCompleted).toBe(true);
+    expect(result.score).toBeGreaterThanOrEqual(0.70);
+    expect(result.hermesReply).toContain('menunggu validasi mendalam Hermes');
+    expect(result.hermesReply).not.toContain('Modul 02 resmi terbuka');
+    expect(result.newlyCoveredSubtopics).toContain('Async programming (callback, Promise, async/await, event loop)');
+  });
+
+  it('uses dynamic socraticSubtopics when provided instead of hardcoded dictionary', async () => {
+    const customSubtopics = [
+      'Konsep Dasar Kopi',
+      'Metode Roasting',
+      'Ekstraksi & Suhu Air',
+    ];
+
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        isCompleted: true,
+        score: 0.95,
+        hermesReply: 'Sempurna! Kamu memahami ketiga aspek fundamental barista. Modul 01 tuntas!',
+        feedback: 'Pemahaman materi barista lengkap.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: ['Ekstraksi & Suhu Air'],
+      }),
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      latencyMs: 130,
+    });
+
+    const result = await continueSocraticDialogue({
+      topicTitle: 'Teknik Barista Lanjutan', // Topik tidak ada di hardcoded dictionary
+      history: [],
+      latestAnswer: 'Suhu air 92-96 derajat Celcius ideal untuk melarutkan komponen rasa asam dan manis tanpa mengekstraksi kepahitan berlebih.',
+      turnCount: 3,
+      coveredSubtopics: ['Konsep Dasar Kopi', 'Metode Roasting'],
+      socraticSubtopics: customSubtopics,
+    });
+
+    expect(result.isCompleted).toBe(true);
+    expect(result.score).toBeGreaterThanOrEqual(0.70);
+    expect(result.newlyCoveredSubtopics).toContain('Ekstraksi & Suhu Air');
+  });
+
+  it('fails closed when every provider returns graceful degradation', async () => {
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: '',
+      provider: 'groq',
+      model: 'graceful-fallback',
+      latencyMs: 10,
+      isGracefulFallback: true,
+    });
+
+    const result = await continueSocraticDialogue({
+      topicTitle: 'JavaScript Dasar',
+      history: [],
+      latestAnswer: 'Saya menjelaskan seluruh konsep dengan cukup panjang untuk dievaluasi.',
+      turnCount: 7,
+      coveredSubtopics: getSubtopicsForTopic('JavaScript Dasar'),
+    });
+
+    expect(result.isCompleted).toBe(false);
+    expect(result.score).toBeLessThan(0.7);
+    expect(result.hermesReply).toContain('belum dapat dijadikan kandidat kelulusan');
+  });
+
+  describe('Hermes Multi-Persona Modes (sokratis, santai, sarkas, lecture)', () => {
+    it('applies santai persona directive and returns persona: "santai"', async () => {
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.6,
+          hermesReply: 'Keren bro! Analogi kamu pas banget kayak bikin kopi tubruk. Nah berikutnya, gimana menurutmu soal DOM?',
+          feedback: 'Pemahaman awal santai dan mengalir.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: ['Peran JavaScript di browser (interaktivitas & DOM manipulation)'],
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 120,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'JavaScript tuh ibarat otak dinamis di browser sob, bikin web nggak kaku kayak brosur cetak.',
+        turnCount: 1,
+        persona: 'santai',
+      });
+
+      expect(chatSpy).toHaveBeenCalled();
+      const calledMessages = chatSpy.mock.calls[0][0].messages;
+      const systemPrompt = calledMessages.find((m) => m.role === 'system')?.content || '';
+      expect(systemPrompt).toContain('TEMAN SANTAI');
+      expect(systemPrompt).toContain('Mode Persona Aktif: santai');
+      expect(result.persona).toBe('santai');
+      expect(result.hermesReply).toContain('bro');
+    });
+
+    it('applies sarkas persona directive and produces tough-love reprimand for too-short answers', async () => {
+      const shortResult = await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'ya gitu',
+        turnCount: 1,
+        persona: 'sarkas',
+      });
+
+      expect(shortResult.isCompleted).toBe(false);
+      expect(shortResult.persona).toBe('sarkas');
+      expect(shortResult.hermesReply).toContain('Jangan cuma ngetik formalitas');
+    });
+
+    it('applies sarkas persona directive to system prompt on standard answers', async () => {
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.65,
+          hermesReply: 'Bagus, akhirnya mikir juga! Tapi jangan puas dulu, gimana alur call stack-nya?',
+          feedback: 'Argumen lumayan, terus tantang.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: ['Peran JavaScript di browser (interaktivitas & DOM manipulation)'],
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 120,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'JavaScript menangani manipulasi elemen DOM di browser dan merespons klik atau input dari pengguna.',
+        turnCount: 1,
+        persona: 'sarkas',
+      });
+
+      expect(chatSpy).toHaveBeenCalled();
+      const calledMessages = chatSpy.mock.calls[0][0].messages;
+      const systemPrompt = calledMessages.find((m) => m.role === 'system')?.content || '';
+      expect(systemPrompt).toContain('COACH PEDAS');
+      expect(systemPrompt).toContain('Mode Persona Aktif: sarkas');
+      expect(result.persona).toBe('sarkas');
+    });
+
+    it('extracts Hermes emotional sentiment and cognitive friction properly', async () => {
+      vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.85,
+          hermesReply: 'Penjelasanmu sangat jernih dan tenang. Mari kita lanjutkan.',
+          feedback: 'Pemahaman konsep solid.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [],
+          sentiment: {
+            state: 'Tenang',
+            calm_score: 92,
+            cognitive_friction_detected: false,
+          },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'Next.js Architecture',
+        history: [],
+        latestAnswer: 'Server components merender HTML di server sehingga client bundle tetap ramping dan performa maksimal.',
+        turnCount: 1,
+        persona: 'sokratis',
+      });
+
+      expect(result.sentiment).toBeDefined();
+      expect(result.sentiment?.state).toBe('Tenang');
+      expect(result.sentiment?.calm_score).toBe(92);
+      expect(result.sentiment?.cognitive_friction_detected).toBe(false);
+    });
+  });
+});

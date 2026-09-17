@@ -18,6 +18,7 @@ import {
   CloudflareAdapter,
   GeminiAdapter,
   GroqAdapter,
+  XKiroAdapter,
   ProviderAdapter,
 } from "./providers";
 import { CircuitBreaker, globalCircuitBreaker } from "./circuit-breaker";
@@ -44,8 +45,8 @@ export class AiGateway {
   private readonly quotaGuard: QuotaGuard;
   private readonly adapters: Map<AiProvider, ProviderAdapter>;
 
-  // Strict priority order: A (Cloudflare) -> B (Gemini) -> C (Groq)
-  private readonly defaultPriorityOrder: AiProvider[] = ["cloudflare", "gemini", "groq"];
+  // Default priority order
+  private readonly defaultPriorityOrder: AiProvider[] = ["xkiro", "cloudflare", "gemini", "groq"];
 
   constructor(deps: GatewayDependencies = {}) {
     this.circuitBreaker = deps.circuitBreaker ?? globalCircuitBreaker;
@@ -55,6 +56,7 @@ export class AiGateway {
       this.adapters = deps.adapters;
     } else {
       this.adapters = new Map<AiProvider, ProviderAdapter>([
+        ["xkiro", new XKiroAdapter()],
         ["cloudflare", new CloudflareAdapter()],
         ["gemini", new GeminiAdapter()],
         ["groq", new GroqAdapter()],
@@ -69,7 +71,15 @@ export class AiGateway {
     capability: AiCapability = "text",
     preferred?: AiProvider
   ): AiProvider[] {
-    const candidates = this.defaultPriorityOrder.filter((provider) => {
+    const hasXkiro = Boolean(process.env.XKIRO_BASE_URL || process.env.XKIRO_API_KEY);
+    const priorityOrder: AiProvider[] =
+      capability === "vision"
+        ? ["xkiro", "gemini", "cloudflare", "groq"]
+        : hasXkiro
+        ? ["xkiro", "cloudflare", "gemini", "groq"]
+        : ["cloudflare", "gemini", "groq", "xkiro"];
+
+    const candidates = priorityOrder.filter((provider) => {
       const adapter = this.adapters.get(provider);
       return adapter ? adapter.supports(capability) : false;
     });

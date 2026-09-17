@@ -131,4 +131,66 @@ describe("HybridSearchEngine (3-Tier Search Orchestration)", () => {
     expect(res.tier).toBe(2);
     expect(res.source).toBe("tavily_web");
   });
+
+  it("uses lexical keyword fallback on knowledge_chunks when vector RPC returns empty", async () => {
+    const mockFrom = vi.fn().mockReturnValue({
+      select: vi.fn().mockReturnValue({
+        limit: vi.fn().mockReturnValue({
+          eq: vi.fn().mockReturnValue({
+            or: vi.fn().mockResolvedValue({
+              data: [
+                {
+                  id: "chunk-stat-1",
+                  source_id: "src-1",
+                  chunk_index: 0,
+                  content: "Modul rencana statistika untuk analisis data inferensial.",
+                  metadata: { title: "Modul Statistika.pdf" },
+                },
+              ],
+              error: null,
+            }),
+          }),
+        }),
+        or: vi.fn().mockReturnValue({
+          limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+        }),
+      }),
+    });
+
+    const clientWithTable = {
+      rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+      from: mockFrom,
+    } as unknown as SupabaseClient;
+
+    const results = await engine.searchInternalRag(
+      "rencana statistika",
+      "learner-uuid-1",
+      clientWithTable,
+      0.25,
+      5
+    );
+
+    expect(results).toHaveLength(1);
+    expect(results[0].content).toContain("rencana statistika");
+    expect(results[0].source).toBe("internal_rag");
+  });
+
+  it("strictly enforces internalOnly: true and never falls back to web when internal matches are empty", async () => {
+    vi.spyOn(engine, "searchInternalRag").mockResolvedValueOnce([]);
+    const tavilySpy = vi.spyOn(engine, "searchTavily");
+    const ddgsSpy = vi.spyOn(engine, "searchDdgsFallback");
+
+    const res = await engine.search({
+      query: "Topik bahasan yang tidak ada",
+      learnerId: "learner-uuid-1",
+      supabaseClient: mockSupabase as SupabaseClient,
+      internalOnly: true,
+    });
+
+    expect(res.tier).toBe(1);
+    expect(res.source).toBe("internal_rag");
+    expect(res.results).toEqual([]);
+    expect(tavilySpy).not.toHaveBeenCalled();
+    expect(ddgsSpy).not.toHaveBeenCalled();
+  });
 });
