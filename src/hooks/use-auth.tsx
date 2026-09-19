@@ -241,6 +241,32 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         .maybeSingle();
 
       if (!link?.learner_id) {
+        // No link yet — most likely a fresh email-only signup. The signup
+        // trigger (migration 017) provisions `profiles`/`accounts` but never
+        // `learners`; that happens lazily in `learningSession()` on the first
+        // Horizon API call. Ask the server to run that auto-provision now and
+        // hand us the row, otherwise `learner` stays null in the browser until
+        // a manual page reload. Failures degrade to the old null behaviour.
+        try {
+          const res = await fetch("/api/horizon/learner", {
+            headers: { "Content-Type": "application/json" },
+            cache: "no-store",
+          });
+          if (res.ok) {
+            const json = await res.json();
+            if (json?.data) {
+              setLearner({
+                id: json.data.id,
+                display_name: json.data.display_name,
+                timezone: json.data.timezone,
+                locale: json.data.locale,
+                persona_mode: json.data.persona_mode,
+              });
+            }
+          }
+        } catch (err) {
+          console.warn("[AuthProvider] learner ensure fallback failed:", err);
+        }
         return;
       }
 
