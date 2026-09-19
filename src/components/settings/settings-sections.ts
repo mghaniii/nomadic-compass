@@ -1,5 +1,4 @@
 import {
-  Coins,
   FileText,
   LayoutGrid,
   Palette,
@@ -7,7 +6,6 @@ import {
   Shield,
   Tags,
   User,
-  UsersRound,
   type LucideIcon,
 } from 'lucide-react';
 
@@ -27,8 +25,6 @@ export const SETTINGS_SECTIONS = [
   'whatsapp',
   'templates',
   'fields',
-  'deals',
-  'members',
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
@@ -49,10 +45,8 @@ export const SECTION_META: Record<SettingsSection, SectionMeta> = {
   security: { id: 'security', label: 'Login & security', icon: Shield, group: 'account' },
   appearance: { id: 'appearance', label: 'Appearance', icon: Palette, group: 'account' },
   whatsapp: { id: 'whatsapp', label: 'WhatsApp', icon: PlugZap, group: 'workspace' },
-  templates: { id: 'templates', label: 'Templates', icon: FileText, group: 'workspace' },
-  fields: { id: 'fields', label: 'Fields & tags', icon: Tags, group: 'workspace' },
-  deals: { id: 'deals', label: 'Deals & currency', icon: Coins, group: 'workspace' },
-  members: { id: 'members', label: 'Team members', icon: UsersRound, group: 'workspace' },
+  templates: { id: 'templates', label: 'Learning templates', icon: FileText, group: 'workspace' },
+  fields: { id: 'fields', label: 'Learning tags', icon: Tags, group: 'workspace' },
 };
 
 export const RAIL_GROUPS: { label: string | null; group: SectionMeta['group'] }[] = [

@@ -433,7 +433,7 @@ export class GroqAdapter implements ProviderAdapter {
 export class XKiroAdapter implements ProviderAdapter {
   public readonly provider: AiProvider = "xkiro";
   public readonly defaultTextModel =
-    process.env.XKIRO_TEXT_MODEL || "qwen/qwen3-vl-plus:free";
+    process.env.XKIRO_TEXT_MODEL || "qwen/qwen3.8-max:free";
   public readonly defaultVisionModel =
     process.env.XKIRO_VISION_MODEL || "qwen/qwen3-vl-plus:free";
 
@@ -466,8 +466,6 @@ export class XKiroAdapter implements ProviderAdapter {
           m.content.some((c) => c.type === "image_url")
       );
 
-    const model = options.model || (isVision ? this.defaultVisionModel : this.defaultTextModel);
-
     const client = new OpenAI({
       apiKey,
       baseURL,
@@ -485,17 +483,44 @@ export class XKiroAdapter implements ProviderAdapter {
       },
     }));
 
-    const completion = await client.chat.completions.create({
-      model,
-      messages: openAiMessages,
-      temperature: options.temperature ?? 0.3,
-      max_tokens: options.maxTokens,
-      response_format:
-        options.responseFormat?.type === "json_object"
-          ? { type: "json_object" }
-          : undefined,
-      tools: toolsParam,
-    });
+    // Tiered local candidate models: Qwen 3.8 Max (Primary) -> Atria-Dawn-Preview (Secondary) -> Atria-100m
+    const candidateModels = isVision
+      ? [this.defaultVisionModel, "qwen/qwen3-vl-plus:free"]
+      : Array.from(new Set([
+          options.model || this.defaultTextModel,
+          process.env.XKIRO_TEXT_MODEL || "qwen/qwen3.8-max:free",
+          "Atria-Dawn-Preview",
+          "atria-100mfree",
+        ]));
+
+    let completion: any;
+    let usedModel = candidateModels[0];
+    let lastError: unknown;
+
+    for (const modelCandidate of candidateModels) {
+      try {
+        completion = await client.chat.completions.create({
+          model: modelCandidate,
+          messages: openAiMessages,
+          temperature: options.temperature ?? 0.3,
+          max_tokens: options.maxTokens,
+          response_format:
+            options.responseFormat?.type === "json_object"
+              ? { type: "json_object" }
+              : undefined,
+          tools: toolsParam,
+        });
+        usedModel = modelCandidate;
+        break;
+      } catch (err: any) {
+        lastError = err;
+        console.warn(`[XKiroAdapter] Model ${modelCandidate} failed: ${err?.message || err}. Falling back to next local router candidate...`);
+      }
+    }
+
+    if (!completion) {
+      throw (lastError instanceof Error ? lastError : new Error("All local router candidate models failed."));
+    }
 
     const choice = completion.choices?.[0];
     const content = choice?.message?.content || "";
@@ -519,7 +544,7 @@ export class XKiroAdapter implements ProviderAdapter {
     return {
       content,
       provider: this.provider,
-      model,
+      model: usedModel || candidateModels[0],
       usage: {
         promptTokens: completion.usage?.prompt_tokens,
         completionTokens: completion.usage?.completion_tokens,

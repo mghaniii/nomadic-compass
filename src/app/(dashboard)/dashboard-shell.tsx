@@ -21,6 +21,32 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const closeSidebar = useCallback(() => setSidebarOpen(false), []);
 
+  // Desktop sidebar collapsed (icon-only) state with localStorage persistence
+  const [isCollapsed, setIsCollapsed] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("wacrm:sidebar:collapsed");
+      if (saved !== null) {
+        setIsCollapsed(saved === "true");
+      }
+    } catch {
+      // Ignore storage errors in restricted contexts
+    }
+  }, []);
+
+  const handleToggleCollapse = useCallback(() => {
+    setIsCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem("wacrm:sidebar:collapsed", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   useEffect(() => {
     if (!loading && !user) {
       router.push("/login");
@@ -35,10 +61,10 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   if (loading) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background">
+      <div className="flex h-screen items-center justify-center bg-[#fcf9f2] dark:bg-[#0c1416] text-[#1c1c17] dark:text-[#e5ede9] transition-colors duration-200">
         <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2d6a4f] dark:border-[#52b788] border-t-transparent" />
+          <p className="text-sm font-medium text-[#16282d]/70 dark:text-[#8ea5a0]">Memuat...</p>
         </div>
       </div>
     );
@@ -57,19 +83,26 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
 
   return (
     <div
-      className="flex h-screen overflow-hidden bg-[#fcf9f2] text-[#1c1c17]"
+      className="flex h-screen overflow-hidden bg-[#fcf9f2] dark:bg-[#0c1416] text-[#1c1c17] dark:text-[#e5ede9] transition-colors duration-200"
     >
       <Sidebar
         open={sidebarOpen}
         onClose={closeSidebar}
         compact={isCompactNav}
+        collapsed={isCollapsed}
+        onToggleCollapse={handleToggleCollapse}
       />
-      <div className="flex flex-1 flex-col overflow-hidden">
+      <div
+        className={cn(
+          "flex flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out",
+          isCollapsed ? "lg:pl-[6.5rem]" : "lg:pl-[17rem]"
+        )}
+      >
         {/* On /dashboard, /learning-paths, /inbox, and /pipelines, custom page layout handles header cleanly */}
         {!hideGlobalHeader && <Header onOpenSidebar={() => setSidebarOpen(true)} />}
         <main
           className={cn(
-            "flex-1 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden bg-[#fcf9f2]",
+            "flex-1 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden bg-[#fcf9f2] dark:bg-[#0c1416] text-[#1c1c17] dark:text-[#e5ede9]",
             pathname === "/inbox"
               ? "p-0 overflow-hidden h-full"
               : isCompactNav

@@ -142,7 +142,7 @@ export const MetacognitiveReflectModal = memo(function MetacognitiveReflectModal
     setSaving(true);
 
     const cfg = CONDITIONS.find((c) => c.id === selectedCondition) || CONDITIONS[0];
-    const generatedNote = `Sesi perenungan dan kesadaran diri: Kondisi [${cfg.label}]`;
+    const generatedNote = `[Refleksi Metadata] Kondisi [${cfg.label}]`;
 
     const success = await onSubmitReflection(
       generatedNote,

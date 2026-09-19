@@ -48,11 +48,11 @@ function PipelineBoardSkeleton() {
       {[1, 2, 3, 4].map((i) => (
         <div
           key={i}
-          className="rounded-2xl border border-[#ebe8e1] bg-white p-4 flex flex-col gap-3 min-h-[420px]"
+          className="rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-4 flex flex-col gap-3 min-h-[420px]"
         >
-          <div className="h-5 w-32 animate-pulse rounded-md bg-[#e5e2db]/60" />
-          <div className="h-24 w-full animate-pulse rounded-xl bg-[#f6f3ec]" />
-          <div className="h-24 w-full animate-pulse rounded-xl bg-[#f6f3ec]" />
+          <div className="h-5 w-32 animate-pulse rounded-md bg-[#e5e2db]/60 dark:bg-white/10" />
+          <div className="h-24 w-full animate-pulse rounded-xl bg-[#f6f3ec] dark:bg-[#152327]" />
+          <div className="h-24 w-full animate-pulse rounded-xl bg-[#f6f3ec] dark:bg-[#152327]" />
         </div>
       ))}
     </div>
@@ -73,7 +73,7 @@ const PipelineAnalytics = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-28 w-full animate-pulse rounded-2xl bg-[#e5e2db]/40 mb-4" />
+      <div className="h-28 w-full animate-pulse rounded-2xl bg-[#e5e2db]/40 dark:bg-white/10 mb-4" />
     ),
   }
 );
@@ -326,18 +326,18 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
   return (
     <>
       {/* Tab Switcher: Eksekusi & Bukti Fisik vs Matriks Alur (Kanban) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#ebe8e1] pb-3">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#ebe8e1] dark:border-white/10 pb-3">
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => setActiveTab('execution')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'execution'
-                ? 'bg-[#16282d] text-white shadow-2xs'
-                : 'bg-white border border-[#ebe8e1] text-[#73787a] hover:bg-[#f6f3ec]'
+                ? 'bg-[#16282d] dark:bg-[#2d6a4f] text-white shadow-2xs'
+                : 'bg-white dark:bg-[#101c1e] border border-[#ebe8e1] dark:border-white/10 text-[#73787a] dark:text-[#8ea5a0] hover:bg-[#f6f3ec] dark:hover:bg-[#152327]'
             }`}
           >
-            <Layers className="h-3.5 w-3.5 text-[#cbead9]" />
+            <Layers className="h-3.5 w-3.5 text-[#cbead9] dark:text-[#95d5b2]" />
             <span>Eksekusi & Bukti Fisik (3-Layer Safeguard)</span>
           </button>
 
@@ -346,11 +346,11 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
             onClick={() => setActiveTab('matrix')}
             className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
               activeTab === 'matrix'
-                ? 'bg-[#16282d] text-white shadow-2xs'
-                : 'bg-white border border-[#ebe8e1] text-[#73787a] hover:bg-[#f6f3ec]'
+                ? 'bg-[#16282d] dark:bg-[#2d6a4f] text-white shadow-2xs'
+                : 'bg-white dark:bg-[#101c1e] border border-[#ebe8e1] dark:border-white/10 text-[#73787a] dark:text-[#8ea5a0] hover:bg-[#f6f3ec] dark:hover:bg-[#152327]'
             }`}
           >
-            <GitBranch className="h-3.5 w-3.5 text-[#496457]" />
+            <GitBranch className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
             <span>Matriks Alur Belajar (Kanban Board)</span>
           </button>
         </div>
@@ -359,32 +359,32 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
         {activeTab === 'matrix' && (
           <div className="flex items-center gap-2">
             <DropdownMenu>
-              <DropdownMenuTrigger className="inline-flex items-center gap-2 rounded-xl border border-[#ebe8e1] bg-white px-3 py-1.5 text-xs font-semibold text-[#16282d] hover:bg-[#f6f3ec] shadow-2xs cursor-pointer">
-                <GitBranch className="h-3.5 w-3.5 text-[#496457]" />
+              <DropdownMenuTrigger className="inline-flex items-center gap-2 rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] px-3 py-1.5 text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#152327] shadow-2xs cursor-pointer">
+                <GitBranch className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
                 <span className="truncate max-w-[140px]">
                   {selectedPipeline?.name ?? 'Pilih Alur'}
                 </span>
-                <ChevronDown className="h-3 w-3 text-[#73787a]" />
+                <ChevronDown className="h-3 w-3 text-[#73787a] dark:text-[#8ea5a0]" />
               </DropdownMenuTrigger>
               <DropdownMenuContent
                 align="end"
-                className="w-56 border-[#ebe8e1] bg-white text-[#16282d] rounded-xl shadow-lg"
+                className="w-56 border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] text-[#16282d] dark:text-[#e5ede9] rounded-xl shadow-lg"
               >
                 {pipelines.map((p) => (
                   <DropdownMenuItem
                     key={p.id}
                     onClick={() => setSelectedPipelineId(p.id)}
-                    className="text-xs cursor-pointer"
+                    className="text-xs cursor-pointer focus:bg-[#f6f3ec] dark:focus:bg-[#152327] focus:text-[#16282d] dark:focus:text-[#e5ede9]"
                   >
-                    <GitBranch className="mr-2 h-3.5 w-3.5 text-[#496457]" />
+                    <GitBranch className="mr-2 h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
                     {p.name}
                   </DropdownMenuItem>
                 ))}
-                <DropdownMenuSeparator className="bg-[#ebe8e1]" />
+                <DropdownMenuSeparator className="bg-[#ebe8e1] dark:bg-white/10" />
                 {selectedPipeline && (
                   <DropdownMenuItem
                     onClick={() => setSettingsOpen(true)}
-                    className="text-xs cursor-pointer"
+                    className="text-xs cursor-pointer focus:bg-[#f6f3ec] dark:focus:bg-[#152327] focus:text-[#16282d] dark:focus:text-[#e5ede9]"
                   >
                     <Settings className="mr-2 h-3.5 w-3.5" />
                     Kelola Alur
@@ -398,7 +398,7 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
               canAct={canEditSettings}
               gateReason="membuat alur belajar"
               onClick={() => setNewPipelineOpen(true)}
-              className="border-[#ebe8e1] bg-white text-xs font-medium text-[#16282d] hover:bg-[#f6f3ec] rounded-xl shadow-2xs h-8"
+              className="border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] text-xs font-medium text-[#16282d] dark:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#152327] rounded-xl shadow-2xs h-8"
             >
               <Plus className="mr-1 h-3 w-3" />
               Alur Baru
@@ -409,7 +409,7 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
               gateReason="membuat misi"
               disabled={!selectedPipelineId || stages.length === 0}
               onClick={() => handleAddDeal()}
-              className="bg-[#16282d] text-white hover:bg-[#2c3e43] text-xs font-bold rounded-xl shadow-2xs h-8 px-3"
+              className="bg-[#16282d] dark:bg-[#2d6a4f] text-white hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-xs font-bold rounded-xl shadow-2xs h-8 px-3"
             >
               <Plus className="mr-1 h-3 w-3" />
               Tambah Misi
@@ -460,27 +460,27 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
 
       {/* New Pipeline Dialog */}
       <Dialog open={newPipelineOpen} onOpenChange={setNewPipelineOpen}>
-        <DialogContent className="sm:max-w-md bg-white border border-[#ebe8e1] rounded-2xl p-6 shadow-xl">
+        <DialogContent className="sm:max-w-md bg-white dark:bg-[#101c1e] border border-[#ebe8e1] dark:border-white/10 rounded-2xl p-6 shadow-xl text-[#16282d] dark:text-[#e5ede9]">
           <DialogHeader>
-            <DialogTitle className="text-base font-bold text-[#16282d]">
+            <DialogTitle className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
               Rancang Alur Pembelajaran Mandiri
             </DialogTitle>
           </DialogHeader>
           <div className="py-3 space-y-3">
-            <Label className="text-xs font-semibold text-[#16282d]">
+            <Label className="text-xs font-semibold text-[#16282d] dark:text-[#e5ede9]">
               Nama Alur Belajar / Proyek Kurikulum
             </Label>
             <Input
               value={newPipelineName}
               onChange={(e) => setNewPipelineName(e.target.value)}
               placeholder="Contoh: Penguasaan Arsitektur Distributed Agent"
-              className="border-[#ebe8e1] bg-[#f6f3ec]/60 text-xs text-[#16282d] rounded-xl focus-visible:ring-1 focus-visible:ring-[#496457]"
+              className="border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/60 dark:bg-[#152327] text-xs text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] rounded-xl focus-visible:ring-1 focus-visible:ring-[#496457] dark:focus-visible:ring-[#52b788]"
               onKeyDown={(e) => {
                 if (e.key === 'Enter') void handleCreatePipeline();
               }}
             />
-            <div className="rounded-xl border border-[#ebe8e1] bg-[#f6f3ec]/40 p-3 text-[11px] text-[#73787a] leading-relaxed">
-              <span className="font-semibold text-[#16282d] block mb-0.5">
+            <div className="rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/40 dark:bg-[#152327]/60 p-3 text-[11px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
+              <span className="font-semibold text-[#16282d] dark:text-[#e5ede9] block mb-0.5">
                 4 Tahap Tri-Nga Otomatis Diterapkan:
               </span>
               01 Paham (Ngerti) &rarr; 02 Renung (Ngroso) &rarr; 03 Aksi Nyata (Nglakoni) &rarr; 04 Karya Terverifikasi.
@@ -490,14 +490,14 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
             <Button
               variant="outline"
               onClick={() => setNewPipelineOpen(false)}
-              className="border-[#ebe8e1] text-xs font-medium text-[#73787a] hover:bg-[#f6f3ec] rounded-xl"
+              className="border-[#ebe8e1] dark:border-white/10 bg-transparent dark:bg-transparent text-xs font-medium text-[#73787a] dark:text-[#8ea5a0] hover:bg-[#f6f3ec] dark:hover:bg-[#152327] rounded-xl"
             >
               Batal
             </Button>
             <Button
               onClick={() => void handleCreatePipeline()}
               disabled={creating || !newPipelineName.trim()}
-              className="bg-[#16282d] text-white hover:bg-[#2c3e43] text-xs font-semibold rounded-xl"
+              className="bg-[#16282d] dark:bg-[#2d6a4f] text-white hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-xs font-semibold rounded-xl"
             >
               {creating ? 'Menyimpan...' : 'Buat Alur Belajar'}
             </Button>

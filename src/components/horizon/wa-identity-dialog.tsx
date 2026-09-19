@@ -94,17 +94,17 @@ export function WaIdentityDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="sm:max-w-[480px] bg-[#fcf9f2] text-[#16282d] border border-[#16282d]/10 p-6 shadow-xl rounded-2xl">
+      <DialogContent className="sm:max-w-[480px] bg-[#fcf9f2] dark:bg-[#101c1e] text-[#16282d] dark:text-[#e5ede9] border border-[#16282d]/10 dark:border-white/10 p-6 shadow-xl rounded-2xl">
         <DialogHeader className="space-y-2">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-[#2d6a4f]/10 text-[#2d6a4f] flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 text-[#2d6a4f] dark:text-[#95d5b2] flex items-center justify-center">
               <Phone className="w-5 h-5" />
             </div>
             <div>
-              <DialogTitle className="text-base font-bold text-[#16282d] tracking-tight">
+              <DialogTitle className="text-base font-bold text-[#16282d] dark:text-[#e5ede9] tracking-tight">
                 Tautkan Nomor WhatsApp Anda
               </DialogTitle>
-              <DialogDescription className="text-xs text-[#16282d]/70">
+              <DialogDescription className="text-xs text-[#16282d]/70 dark:text-[#8ea5a0]">
                 Hubungkan identitas asli untuk mengaktifkan data riil dan kurikulum mandiri.
               </DialogDescription>
             </div>
@@ -113,14 +113,14 @@ export function WaIdentityDialog({
 
         <form onSubmit={handleSubmit} className="space-y-4 pt-2">
           {errorMsg && (
-            <div className="p-3 rounded-lg bg-[#ffdbd0] text-[#793019] text-xs font-medium border border-[#ffb59f]/60">
+            <div className="p-3 rounded-lg bg-[#ffdbd0] dark:bg-[#422218] text-[#793019] dark:text-[#ffb59f] text-xs font-medium border border-[#ffb59f]/60 dark:border-[#ffb59f]/30">
               {errorMsg}
             </div>
           )}
 
           <div className="space-y-1.5">
-            <Label htmlFor="input-wa-name" className="text-xs font-semibold text-[#16282d]/80 flex items-center gap-1.5">
-              <User className="w-3.5 h-3.5 text-[#2d6a4f]" />
+            <Label htmlFor="input-wa-name" className="text-xs font-semibold text-[#16282d]/80 dark:text-[#8ea5a0] flex items-center gap-1.5">
+              <User className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
               Nama Lengkap / Panggilan
             </Label>
             <Input
@@ -129,13 +129,13 @@ export function WaIdentityDialog({
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Contoh: Alex Pratama"
-              className="bg-white border-[#16282d]/15 focus-visible:ring-[#2d6a4f] text-sm"
+              className="bg-white dark:bg-[#152327] border-[#16282d]/15 dark:border-white/10 text-[#16282d] dark:text-[#e5ede9] focus-visible:ring-[#2d6a4f] text-sm"
             />
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="input-wa-phone" className="text-xs font-semibold text-[#16282d]/80 flex items-center gap-1.5">
-              <Phone className="w-3.5 h-3.5 text-[#2d6a4f]" />
+            <Label htmlFor="input-wa-phone" className="text-xs font-semibold text-[#16282d]/80 dark:text-[#8ea5a0] flex items-center gap-1.5">
+              <Phone className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
               Nomor WhatsApp Aktif
             </Label>
             <div className="relative">
@@ -146,20 +146,20 @@ export function WaIdentityDialog({
                 value={phoneNumber}
                 onChange={(e) => setPhoneNumber(e.target.value)}
                 placeholder="0812-3456-7890 atau +62812..."
-                className="bg-white border-[#16282d]/15 focus-visible:ring-[#2d6a4f] text-sm font-mono"
+                className="bg-white dark:bg-[#152327] border-[#16282d]/15 dark:border-white/10 text-[#16282d] dark:text-[#e5ede9] focus-visible:ring-[#2d6a4f] text-sm font-mono"
               />
             </div>
-            <p className="text-[11px] text-[#16282d]/55 leading-tight">
+            <p className="text-[11px] text-[#16282d]/55 dark:text-[#8ea5a0] leading-tight">
               Format lokal (08xx) atau internasional (+62xx) akan dinormalisasi secara otomatis.
             </p>
           </div>
 
-          <div className="p-3 rounded-xl bg-white border border-[#16282d]/08 text-xs text-[#16282d]/70 space-y-1">
-            <div className="flex items-center gap-1.5 font-semibold text-[#2d6a4f]">
+          <div className="p-3 rounded-xl bg-white dark:bg-[#152327] border border-[#16282d]/08 dark:border-white/10 text-xs text-[#16282d]/70 dark:text-[#8ea5a0] space-y-1">
+            <div className="flex items-center gap-1.5 font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
               <ShieldCheck className="w-3.5 h-3.5" />
               Kedaulatan &amp; Privasi Data
             </div>
-            <p className="text-[11px] leading-relaxed text-[#16282d]/60">
+            <p className="text-[11px] leading-relaxed text-[#16282d]/60 dark:text-[#8ea5a0]">
               Nomor Anda disimpan dengan enkripsi hash SHA-256 dan hanya digunakan untuk sesi belajar mandiri, refleksi, dan verifikasi bukti fisik Anda.
             </p>
           </div>
@@ -170,14 +170,14 @@ export function WaIdentityDialog({
               variant="outline"
               onClick={onClose}
               disabled={isSubmitting}
-              className="border-[#16282d]/15 text-[#16282d]/70 hover:bg-[#16282d]/05 text-xs"
+              className="border-[#16282d]/15 dark:border-white/10 text-[#16282d]/70 dark:text-[#8ea5a0] hover:bg-[#16282d]/05 dark:hover:bg-[#152327] text-xs"
             >
               Batal
             </Button>
             <Button
               type="submit"
               disabled={isSubmitting}
-              className="bg-[#2d6a4f] hover:bg-[#22523d] text-white text-xs font-semibold flex items-center gap-1.5"
+              className="bg-[#2d6a4f] hover:bg-[#22523d] text-white text-xs font-semibold flex items-center gap-1.5 cursor-pointer shadow-xs"
             >
               {isSubmitting ? (
                 <>

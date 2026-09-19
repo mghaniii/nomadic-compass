@@ -2,6 +2,10 @@ import { NextResponse } from 'next/server';
 import crypto from 'node:crypto';
 import { createClient as createAdminClient } from '@supabase/supabase-js';
 import { createClient } from '@/lib/supabase/server';
+import {
+  attachPhoneToLearner,
+  mayMoveIdentityFrom,
+} from '@/lib/horizon/wa-identity';
 
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL || '';
@@ -95,62 +99,119 @@ export async function POST(req: Request) {
       });
     }
 
-    // 2. Check if identity exists in whatsapp_identities
+    // 2. Resolve the learner this auth user is already bound to. Linking a
+    // number must never spawn a *second* learner for the same person — that
+    // split is exactly what left the settings panel reading "Offline" while
+    // the identity row existed elsewhere.
+    const { data: activeLink } = await admin
+      .from('learner_auth_links')
+      .select('learner_id')
+      .eq('auth_user_id', authUserId)
+      .is('revoked_at', null)
+      .order('verified_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const sessionLearnerId = activeLink?.learner_id ?? null;
+
     let learnerId: string | null = null;
     const { data: existingIdentity } = await admin
       .from('whatsapp_identities')
-      .select('learner_id')
+      .select('id, learner_id')
       .eq('wa_id_hash', waIdHash)
       .maybeSingle();
 
     if (existingIdentity?.learner_id) {
-      learnerId = existingIdentity.learner_id;
-      // Update display name if provided
-      await admin
-        .from('learners')
-        .update({
-          display_name: finalDisplayName,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', learnerId);
-    } else {
-      // Create new learner record
-      const { data: newLearner, error: learnerErr } = await admin
-        .from('learners')
-        .insert({
-          display_name: finalDisplayName,
-          locale: 'id-ID',
-          timezone: 'Asia/Jakarta',
-          persona_mode: 'sokratis',
-          scheduler_mode: 'hybrid',
-        })
-        .select('id')
-        .single();
+      const identityOwnerId = existingIdentity.learner_id;
 
-      if (learnerErr || !newLearner) {
-        console.error('[direct-link] Error creating learner:', learnerErr);
+      if (identityOwnerId === sessionLearnerId) {
+        // Idempotent re-link: same number, same learner.
+        learnerId = identityOwnerId;
+      } else {
+        // The number is filed under a different learner. Take it over only
+        // when that learner isn't actively owned by another real user —
+        // otherwise refuse instead of silently splitting two accounts.
+        const mayMove = await mayMoveIdentityFrom(admin, authUserId, identityOwnerId);
+        if (!mayMove) {
+          return NextResponse.json(
+            {
+              error:
+                'Nomor WhatsApp sudah ditautkan ke akun pembelajar lain. Putuskan tautan dari akun tersebut sebelum menyambungkannya di sini.',
+            },
+            { status: 409 }
+          );
+        }
+        // Prefer the caller's existing learner so their learning history
+        // stays the centre of the system; the identity follows it.
+        learnerId = sessionLearnerId ?? identityOwnerId;
+        await admin
+          .from('whatsapp_identities')
+          .update({
+            learner_id: learnerId,
+            phone_number: e164,
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', existingIdentity.id);
+      }
+    } else {
+      // Number not registered yet.
+      let targetLearnerId = sessionLearnerId;
+      if (!targetLearnerId) {
+        // No learner at all yet — provision one (original behaviour).
+        const { data: newLearner, error: learnerErr } = await admin
+          .from('learners')
+          .insert({
+            display_name: finalDisplayName,
+            locale: 'id-ID',
+            timezone: 'Asia/Jakarta',
+            persona_mode: 'sokratis',
+            scheduler_mode: 'hybrid',
+          })
+          .select('id')
+          .single();
+
+        if (learnerErr || !newLearner) {
+          console.error('[direct-link] Error creating learner:', learnerErr);
+          return NextResponse.json(
+            { error: 'Gagal membuat profil pembelajar' },
+            { status: 500 }
+          );
+        }
+
+        targetLearnerId = newLearner.id;
+      }
+
+      try {
+        await attachPhoneToLearner(admin, targetLearnerId, e164);
+      } catch {
         return NextResponse.json(
-          { error: 'Gagal membuat profil pembelajar' },
-          { status: 500 }
+          { error: 'Nomor WhatsApp sudah ditautkan ke pembelajar lain.' },
+          { status: 409 }
         );
       }
 
-      learnerId = newLearner.id;
-
-      // Insert into whatsapp_identities
-      const { error: idErr } = await admin.from('whatsapp_identities').insert({
-        learner_id: learnerId,
-        wa_id_hash: waIdHash,
-        phone_number: e164,
-      });
-
-      if (idErr) {
-        console.warn('[direct-link] Warning creating whatsapp_identities:', idErr);
-      }
+      learnerId = targetLearnerId;
     }
 
-    // 3. Link auth user to learner
+    // Keep the learner's display name in sync with what they just entered.
+    await admin
+      .from('learners')
+      .update({
+        display_name: finalDisplayName,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', learnerId);
+
+    // 3. Retire any links to other learners, then bind this learner as the
+    // active one — so current_learner_id() resolves deterministically to the
+    // learner that now holds the identity.
     const now = new Date().toISOString();
+    await admin
+      .from('learner_auth_links')
+      .update({ revoked_at: now })
+      .eq('auth_user_id', authUserId)
+      .neq('learner_id', learnerId)
+      .is('revoked_at', null);
+
     await admin.from('learner_auth_links').upsert(
       {
         auth_user_id: authUserId,

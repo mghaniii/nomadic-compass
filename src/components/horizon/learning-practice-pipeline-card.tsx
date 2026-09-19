@@ -88,13 +88,13 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
 
       {!hasItems ? (
         /* Clean Zero-State Card */
-        <div className="rounded-xl bg-white p-5 border-2 border-dashed border-[#afcdbd]/50 shadow-xs flex flex-col items-center justify-center text-center gap-3 my-auto">
-          <div className="w-10 h-10 rounded-xl bg-[#cbead9]/50 text-[#496457] flex items-center justify-center shadow-2xs">
+        <div className="rounded-xl bg-white dark:bg-[#101c1e] p-5 border-2 border-dashed border-[#afcdbd]/50 dark:border-[#52b788]/30 shadow-xs flex flex-col items-center justify-center text-center gap-3 my-auto transition-colors">
+          <div className="w-10 h-10 rounded-xl bg-[#cbead9]/50 dark:bg-[#2d6a4f]/30 text-[#496457] dark:text-[#95d5b2] flex items-center justify-center shadow-2xs">
             <Compass className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-sm font-bold text-[#1c1c17]">Belum Ada Misi Praktik Aktif</h3>
-            <p className="text-xs text-[#424849] mt-1 max-w-sm leading-relaxed">
+            <h3 className="text-sm font-bold text-[#1c1c17] dark:text-[#e5ede9]">Belum Ada Misi Praktik Aktif</h3>
+            <p className="text-xs text-[#424849] dark:text-[#8ea5a0] mt-1 max-w-sm leading-relaxed">
               Mulailah dengan merancang atau memotong materi belajar mandiri pertama Anda di Peta Langkah Belajar.
             </p>
           </div>
@@ -109,9 +109,9 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
             <button
               type="button"
               onClick={handleWA}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#f0eee6] hover:bg-[#e5e2db] text-[#16282d] text-xs font-semibold transition-all"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 py-2.5 px-3 rounded-lg bg-[#f0eee6] dark:bg-[#16282d] hover:bg-[#e5e2db] dark:hover:bg-[#1e343a] text-[#16282d] dark:text-[#e5ede9] text-xs font-semibold transition-all"
             >
-              <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f]" />
+              <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
               <span>Chat WA Sokratis</span>
             </button>
           </div>
@@ -127,34 +127,34 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
               return (
                 <div
                   key={item.id}
-                  className="rounded-xl bg-white p-3 border-2 border-[#ffb59f] shadow-xs flex flex-col gap-2 relative overflow-hidden"
+                  className="rounded-xl bg-white dark:bg-[#101c1e] p-3 border-2 border-[#ffb59f] dark:border-[#ee8b6d]/50 shadow-xs flex flex-col gap-2 relative overflow-hidden transition-colors"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-start gap-1.5">
-                        <span className="h-2 w-2 rounded-full bg-[#69250f] animate-pulse shrink-0 mt-1" />
-                        <span className="text-[13px] font-bold text-[#1c1c17] leading-snug line-clamp-2">
+                        <span className="h-2 w-2 rounded-full bg-[#69250f] dark:bg-[#f87171] animate-pulse shrink-0 mt-1" />
+                        <span className="text-[13px] font-bold text-[#1c1c17] dark:text-[#e5ede9] leading-snug line-clamp-2">
                           {item.title}
                         </span>
                       </div>
-                      <p className="text-[11px] text-[#424849] mt-1 leading-snug">
+                      <p className="text-[11px] text-[#424849] dark:text-[#8ea5a0] mt-1 leading-snug">
                         {item.metaText || "Misi pembelajaran aktif. Selesaikan aksi nyata dan buktikan secara fisik."}
                       </p>
                     </div>
-                    <span className="text-[9px] font-bold uppercase text-[#793019] bg-[#ffdbd0] px-2 py-0.5 rounded shrink-0 whitespace-nowrap">
+                    <span className="text-[9px] font-bold uppercase text-[#793019] dark:text-[#fca5a5] bg-[#ffdbd0] dark:bg-[#5c2419] px-2 py-0.5 rounded shrink-0 whitespace-nowrap">
                       {item.badgeLabel === "Tuntas Terverifikasi (3-Layer)" ? "Tuntas (3-Layer)" : item.badgeLabel || "Sedang Berjalan"}
                     </span>
                   </div>
 
                   {/* Implementation Progress Bar (Screen.png & code.html) */}
-                  <div className="bg-[#f6f3ec] p-2 rounded-lg flex flex-col gap-1 border border-[#f0eee6]">
+                  <div className="bg-[#f6f3ec] dark:bg-[#152327] p-2 rounded-lg flex flex-col gap-1 border border-[#f0eee6] dark:border-white/10">
                     <div className="flex justify-between items-baseline">
-                      <span className="text-[11px] text-[#1c1c17] font-medium">Progres Implementasi</span>
-                      <span className="text-[11px] font-bold text-[#69250f]">{item.progressPercent ?? 60}%</span>
+                      <span className="text-[11px] text-[#1c1c17] dark:text-[#e5ede9] font-medium">Progres Implementasi</span>
+                      <span className="text-[11px] font-bold text-[#69250f] dark:text-[#f87171]">{item.progressPercent ?? 60}%</span>
                     </div>
-                    <div className="w-full h-1.5 rounded-full bg-[#e5e2db] overflow-hidden">
+                    <div className="w-full h-1.5 rounded-full bg-[#e5e2db] dark:bg-white/10 overflow-hidden">
                       <div
-                        className="h-full bg-[#69250f] rounded-full transition-all duration-500"
+                        className="h-full bg-[#69250f] dark:bg-[#f87171] rounded-full transition-all duration-500"
                         style={{ width: `${item.progressPercent ?? 60}%` }}
                       />
                     </div>
@@ -162,7 +162,7 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
 
                   {/* Prerequisite Alert if not ready for physical action */}
                   {!isReadyForAction && (
-                    <div className="flex items-center justify-between gap-1.5 p-2 rounded-lg bg-[#fffbeb] border border-[#fde68a] text-[10.5px] text-[#92400e]">
+                    <div className="flex items-center justify-between gap-1.5 p-2 rounded-lg bg-[#fffbeb] dark:bg-[#3d2c12] border border-[#fde68a] dark:border-amber-600/40 text-[10.5px] text-[#92400e] dark:text-[#fde68a]">
                       <span className="flex items-center gap-1 font-medium">
                         <Sparkles className="h-3 w-3 text-[#d97706] shrink-0" />
                         <span>Prasyarat: Lakukan Refleksi Batin dahulu sebelum aksi fisik.</span>
@@ -172,7 +172,7 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
                         onClick={onOpenReflect}
                         onMouseEnter={onPrefetchReflect}
                         onFocus={onPrefetchReflect}
-                        className="font-bold underline hover:text-[#78350f] shrink-0 cursor-pointer"
+                        className="font-bold underline hover:text-[#78350f] dark:hover:text-white shrink-0 cursor-pointer"
                       >
                         Renungkan
                       </button>
@@ -184,9 +184,9 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
                     <button
                       type="button"
                       onClick={handleWA}
-                      className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#16282d] text-white text-[10.5px] font-semibold hover:bg-[#2c3e43] active:bg-[#16282d] transition-all shadow-xs cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg bg-[#16282d] dark:bg-[#1a333a] text-white text-[10.5px] font-semibold hover:bg-[#2c3e43] dark:hover:bg-[#23454f] active:bg-[#16282d] transition-all shadow-xs cursor-pointer"
                     >
-                      <MessageSquare className="h-3.5 w-3.5 text-[#cbead9] shrink-0" />
+                      <MessageSquare className="h-3.5 w-3.5 text-[#cbead9] dark:text-[#95d5b2] shrink-0" />
                       <span>Chat WA Socratic</span>
                     </button>
 
@@ -201,8 +201,8 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
                       }}
                       className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg text-[10.5px] font-semibold transition-all shadow-xs cursor-pointer ${
                         isReadyForAction
-                          ? "bg-[#496457] text-white hover:bg-[#496457]/90 active:bg-[#324c40]"
-                          : "bg-[#e5e2db] text-[#73787a] hover:bg-[#d8d5cd]"
+                          ? "bg-[#496457] dark:bg-[#2d6a4f] text-white hover:bg-[#496457]/90 dark:hover:bg-[#3b8564] active:bg-[#324c40]"
+                          : "bg-[#e5e2db] dark:bg-white/10 text-[#73787a] dark:text-[#8ea5a0] hover:bg-[#d8d5cd] dark:hover:bg-white/15"
                       }`}
                       title={isReadyForAction ? "Unggah Bukti Nglakoni" : "Lakukan Refleksi Batin dahulu"}
                     >
@@ -213,20 +213,20 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
                     <button
                       type="button"
                       onClick={handlePrint}
-                      className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg border border-[#e5e2db] bg-[#f6f3ec] text-[#424849] text-[10.5px] font-medium hover:bg-[#ebe8e1] transition-all shadow-2xs cursor-pointer"
+                      className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] text-[10.5px] font-medium hover:bg-[#ebe8e1] dark:hover:bg-[#1d3137] transition-all shadow-2xs cursor-pointer"
                     >
-                      <Printer className="h-3.5 w-3.5 text-[#73787a] shrink-0" />
+                      <Printer className="h-3.5 w-3.5 text-[#73787a] dark:text-[#8ea5a0] shrink-0" />
                       <span>Cetak Kartu Diskusi</span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={onAudioAnswer}
-                      className="inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg border border-[#e5e2db] bg-[#f6f3ec] text-[#424849] text-[10.5px] font-medium hover:bg-[#ebe8e1] transition-all shadow-2xs cursor-pointer"
-                    >
-                      <Mic className="h-3.5 w-3.5 text-[#73787a] shrink-0" />
-                      <span>Jawab Suara (Groq)</span>
-                    </button>
+                    <div className="relative inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-lg border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#8ea5a0] text-[10.5px] font-medium cursor-not-allowed">
+                      <Mic className="h-3.5 w-3.5 text-[#73787a] dark:text-[#8ea5a0] shrink-0" />
+                      <span>Jawab Suara</span>
+                      <span className="text-[8px] bg-[#e5e2db] dark:bg-white/10 px-0.5 rounded text-[#73787a] dark:text-[#8ea5a0]">Coming Soon</span>
+                      <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 px-2 py-1 bg-[#16282d] text-white text-[10px] rounded whitespace-nowrap opacity-0 transition-opacity pointer-events-none hover:opacity-100">
+                        Fitur jawaban suara via Groq akan segera hadir
+                      </div>
+                    </div>
                   </div>
                 </div>
               );
@@ -236,27 +236,27 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
               return (
                 <div
                   key={item.id}
-                  className="rounded-xl bg-[#ffdbd0]/20 p-3 border border-[#ffdbd0]/60 shadow-xs flex flex-col gap-1.5"
+                  className="rounded-xl bg-[#ffdbd0]/20 dark:bg-[#3d1e16]/30 p-3 border border-[#ffdbd0]/60 dark:border-[#ee8b6d]/30 shadow-xs flex flex-col gap-1.5 transition-colors"
                 >
                   <div className="flex items-start justify-between gap-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-[13px]">🌫️</span>
-                      <span className="text-[12px] font-bold text-[#1c1c17] truncate">
+                      <Zap className="h-3.5 w-3.5 text-[#d97706] shrink-0" />
+                      <span className="text-[12px] font-bold text-[#1c1c17] dark:text-[#e5ede9] truncate">
                         {item.title}
                       </span>
                     </div>
-                    <span className="text-[9px] font-bold text-[#793019] bg-[#ffdbd0] px-1.5 py-0.5 rounded shrink-0">
+                    <span className="text-[9px] font-bold text-[#793019] dark:text-[#fca5a5] bg-[#ffdbd0] dark:bg-[#5c2419] px-1.5 py-0.5 rounded shrink-0">
                       {item.badgeLabel || "Retensi 45%"}
                     </span>
                   </div>
-                  <p className="text-[10.5px] text-[#424849] leading-normal pl-5 pb-0.5">
+                  <p className="text-[10.5px] text-[#424849] dark:text-[#8ea5a0] leading-normal pl-5 pb-0.5">
                     {item.metaText || "Grafik Ebbinghaus mendeteksi penurunan ingatan. Lakukan ulasan singkat sebelum sinapsis memudar."}
                   </p>
                   <div className="flex justify-end pl-5 pt-0.5">
                     <button
                       type="button"
                       onClick={onStartRecall}
-                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#69250f] hover:bg-[#4b1000] text-white text-[10.5px] font-semibold transition-opacity shadow-xs cursor-pointer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#69250f] dark:bg-[#8e2e13] hover:bg-[#4b1000] dark:hover:bg-[#69250f] text-white text-[10.5px] font-semibold transition-opacity shadow-xs cursor-pointer"
                     >
                       <Zap className="h-3 w-3" />
                       <span>Active Recall WA</span>
@@ -270,20 +270,21 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
               return (
                 <div
                   key={item.id}
-                  className="rounded-xl bg-[#f6f3ec] p-2.5 border border-[#f0eee6] flex flex-col gap-1 opacity-75"
+                  className="rounded-xl bg-[#f6f3ec] dark:bg-[#152327] p-2.5 border border-[#f0eee6] dark:border-white/10 flex flex-col gap-1 opacity-75 transition-colors"
                 >
                   <div className="flex items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5">
-                      <Lock className="text-[#73787a] h-3.5 w-3.5" />
-                      <span className="text-[12px] font-semibold text-[#73787a] truncate">
+                      <Lock className="text-[#73787a] dark:text-[#8ea5a0] h-3.5 w-3.5" />
+                      <span className="text-[12px] font-semibold text-[#73787a] dark:text-[#8ea5a0] truncate">
                         {item.title}
                       </span>
                     </div>
-                    <span className="text-[9px] uppercase font-semibold text-[#73787a] bg-[#f0eee6] px-1.5 py-0.5 rounded">
-                      🔒 Terkunci
+                    <span className="text-[9px] uppercase font-semibold text-[#73787a] dark:text-[#8ea5a0] bg-[#f0eee6] dark:bg-[#1a2d32] px-1.5 py-0.5 rounded flex items-center gap-1">
+                      <Lock className="w-2.5 h-2.5" />
+                      Terkunci
                     </span>
                   </div>
-                  <p className="text-[10px] text-[#73787a] leading-tight pl-5">
+                  <p className="text-[10px] text-[#73787a] dark:text-[#8ea5a0] leading-tight pl-5">
                     {item.lockedReason || "Terbuka otomatis setelah Proyek Item 2 diverifikasi melalui bukti foto aksi."}
                   </p>
                 </div>
@@ -294,33 +295,33 @@ export const LearningPracticePipelineCard = memo(function LearningPracticePipeli
             return (
               <div
                 key={item.id}
-                className="rounded-xl bg-white p-3 border border-[#496457]/30 shadow-xs flex flex-col gap-1.5 transition-all hover:border-[#496457]/50"
+                className="rounded-xl bg-white dark:bg-[#101c1e] p-3 border border-[#496457]/30 dark:border-white/10 shadow-xs flex flex-col gap-1.5 transition-all hover:border-[#496457]/50"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-1.5 min-w-0">
-                    <CheckCircle2 className="h-4 w-4 text-[#496457] shrink-0" />
-                    <span className="text-[12px] font-bold text-[#1c1c17] truncate">
+                    <CheckCircle2 className="h-4 w-4 text-[#496457] dark:text-[#95d5b2] shrink-0" />
+                    <span className="text-[12px] font-bold text-[#1c1c17] dark:text-[#e5ede9] truncate">
                       {item.title}
                     </span>
                   </div>
                   <span
                     className={`text-[9px] uppercase font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                      isCompleted ? "text-[#496457] bg-[#cbead9]/60" : "text-[#424849] bg-[#f0eee6]"
+                      isCompleted ? "text-[#496457] dark:text-[#95d5b2] bg-[#cbead9]/60 dark:bg-[#2d6a4f]/30" : "text-[#424849] dark:text-[#8ea5a0] bg-[#f0eee6] dark:bg-white/06"
                     }`}
                   >
                     {item.badgeLabel || "Selesai 100%"}
                   </span>
                 </div>
-                <div className="flex items-center gap-2 text-[10px] text-[#424849] pl-6">
-                  <span className="bg-[#f0eee6] px-1.5 py-0.5 rounded font-medium">
+                <div className="flex items-center gap-2 text-[10px] text-[#424849] dark:text-[#8ea5a0] pl-6">
+                  <span className="bg-[#f0eee6] dark:bg-[#18282c] px-1.5 py-0.5 rounded font-medium">
                     Teori &amp; Analogi (10 Menit)
                   </span>
                   {isCompleted ? (
-                    <span className="text-[#496457] font-semibold flex items-center gap-1">
-                      Ingatan: 95% <span className="h-1.5 w-1.5 rounded-full bg-[#496457]" />
+                    <span className="text-[#496457] dark:text-[#95d5b2] font-semibold flex items-center gap-1">
+                      Ingatan: 95% <span className="h-1.5 w-1.5 rounded-full bg-[#496457] dark:bg-[#52b788]" />
                     </span>
                   ) : (
-                    <span className="text-[#73787a] font-medium flex items-center gap-1">
+                    <span className="text-[#73787a] dark:text-[#8ea5a0] font-medium flex items-center gap-1">
                       Belum Dipelajari <span className="h-1.5 w-1.5 rounded-full bg-[#73787a]/40" />
                     </span>
                   )}

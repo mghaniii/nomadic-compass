@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), admin: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.create }));
-vi.mock('@/lib/automations/admin-client', () => ({ supabaseAdmin: mocks.admin }));
+vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mocks.admin }));
 import { command, learningSession, submitStoredUpload, uuid, type LearningSession } from './server';
 
 beforeEach(() => vi.clearAllMocks());
@@ -16,48 +16,32 @@ describe('learner authorization', () => {
     expect(mocks.create).not.toHaveBeenCalled();
   });
   it('auto-provisions learner identity if no link exists yet', async () => {
-    const scopedChain: Record<string, unknown> = {};
-    scopedChain.select = vi.fn().mockReturnValue(scopedChain);
-    scopedChain.eq = vi.fn().mockReturnValue(scopedChain);
-    scopedChain.is = vi.fn().mockReturnValue(scopedChain);
-    scopedChain.order = vi.fn().mockReturnValue(scopedChain);
-    scopedChain.limit = vi.fn().mockReturnValue(scopedChain);
-    scopedChain.maybeSingle = vi.fn().mockImplementation(async () => {
-      // First call for learner_auth_links returns null, second call for profiles returns account
-      return { data: { account_id: 'acc-1', account_role: 'owner' }, error: null };
-    });
-
-    const adminChain: Record<string, unknown> = {};
-    adminChain.insert = vi.fn().mockReturnValue(adminChain);
-    adminChain.select = vi.fn().mockReturnValue(adminChain);
-    adminChain.single = vi.fn().mockResolvedValue({ data: { id: 'new-learner-id' }, error: null });
-
     mocks.create.mockResolvedValue({
       auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'auth-a', email: 'test@example.com' } }, error: null }) },
-      from: vi.fn().mockReturnValue(scopedChain),
+      from: vi.fn().mockReturnValue({}),
     });
+
     mocks.admin.mockReturnValue({
-      from: vi.fn().mockReturnValue(adminChain),
-    });
-
-    // Mock maybeSingle specifically for learner_auth_links to return null, but for profiles to return account
-    let fromCallCount = 0;
-    mocks.create.mockResolvedValue({
-      auth: { getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'auth-a', email: 'test@example.com' } }, error: null }) },
-      from: vi.fn().mockImplementation(() => {
-        fromCallCount++;
-        const tableChain: Record<string, unknown> = {};
-        tableChain.select = vi.fn().mockReturnValue(tableChain);
-        tableChain.eq = vi.fn().mockReturnValue(tableChain);
-        tableChain.is = vi.fn().mockReturnValue(tableChain);
-        tableChain.order = vi.fn().mockReturnValue(tableChain);
-        tableChain.limit = vi.fn().mockReturnValue(tableChain);
-        if (fromCallCount === 1) {
-          tableChain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
-        } else {
-          tableChain.maybeSingle = vi.fn().mockResolvedValue({ data: { account_id: 'acc-1', account_role: 'owner' }, error: null });
+      from: vi.fn().mockImplementation((table: string) => {
+        const chain: Record<string, unknown> = {};
+        chain.select = vi.fn().mockReturnValue(chain);
+        chain.eq = vi.fn().mockReturnValue(chain);
+        chain.is = vi.fn().mockReturnValue(chain);
+        chain.order = vi.fn().mockReturnValue(chain);
+        chain.limit = vi.fn().mockReturnValue(chain);
+        chain.insert = vi.fn().mockReturnValue(chain);
+        chain.upsert = vi.fn().mockResolvedValue({ error: null });
+        if (table === 'learner_auth_links') {
+          chain.maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+        } else if (table === 'learners') {
+          chain.single = vi.fn().mockResolvedValue({ data: { id: 'new-learner-id' }, error: null });
+        } else if (table === 'profiles') {
+          chain.maybeSingle = vi.fn().mockResolvedValue({ data: { account_id: 'acc-1', account_role: 'owner' }, error: null });
+        } else if (table === 'accounts') {
+          chain.single = vi.fn().mockResolvedValue({ data: { id: 'acc-1' }, error: null });
+          chain.maybeSingle = vi.fn().mockResolvedValue({ data: { id: 'acc-1' }, error: null });
         }
-        return tableChain;
+        return chain;
       }),
     });
 

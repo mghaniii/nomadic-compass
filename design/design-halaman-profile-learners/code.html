@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+
+<html lang="id"><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1.0" name="viewport"/><link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20..48,100..700,0..1,-50..200" rel="stylesheet"/><link href="https://fonts.googleapis.com" rel="preconnect"/><link crossorigin="" href="https://fonts.gstatic.com" rel="preconnect"/><link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Plus+Jakarta+Sans:wght@600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/><style>@layer base { html, body { margin: 0; padding: 0; } body { overscroll-behavior: none; } main > :first-child { margin-top: 0 !important; } main > :last-child { margin-bottom: 0 !important; } } ::-webkit-scrollbar { display: none; } @keyframes breathe { 0%, 100% { opacity: 0.4; transform: scale(0.92); } 50% { opacity: 1; transform: scale(1.08); } } .animate-breathe { animation: breathe 3.5s ease-in-out infinite; }</style><script src="https://cdn.tailwindcss.com"></script><script id="tailwind-config">tailwind.config = { darkMode: "class", theme: { extend: { "colors": { "secondary-fixed": "#cbead9", "on-secondary-container": "#4f6a5d", "primary-fixed": "#d2e6ec", "surface-container-high": "#ebe8e1", "inverse-primary": "#b6cad0", "on-tertiary-fixed-variant": "#793019", "outline": "#73787a", "surface": "#fcf9f2", "on-secondary-fixed-variant": "#324c40", "tertiary-fixed": "#ffdbd0", "primary-container": "#2c3e43", "surface-bright": "#fcf9f2", "secondary-fixed-dim": "#afcdbd", "surface-container": "#f0eee6", "tertiary": "#4b1000", "secondary-container": "#cbead9", "surface-container-lowest": "#ffffff", "on-tertiary": "#ffffff", "on-tertiary-fixed": "#3a0a00", "on-primary-fixed-variant": "#384a4f", "secondary": "#496457", "on-primary": "#ffffff", "surface-tint": "#4f6167", "on-surface": "#1c1c17", "tertiary-fixed-dim": "#ffb59f", "primary": "#16282d", "surface-dim": "#dcdad3", "tertiary-container": "#69250f", "outline-variant": "#c2c7c9", "primary-fixed-dim": "#b6cad0", "on-background": "#1c1c17", "background": "#fcf9f2", "inverse-surface": "#31312c", "on-error": "#ffffff", "on-primary-container": "#95a9af", "on-surface-variant": "#424849", "error": "#ba1a1a", "surface-container-highest": "#e5e2db", "on-primary-fixed": "#0b1e23", "on-error-container": "#93000a", "error-container": "#ffdad6", "on-secondary": "#ffffff", "on-tertiary-container": "#ee8b6d", "inverse-on-surface": "#f3f1e9", "on-secondary-fixed": "#052016", "surface-container-low": "#f6f3ec", "surface-variant": "#e5e2db" }, "borderRadius": { "DEFAULT": "0.25rem", "lg": "0.5rem", "xl": "0.75rem", "full": "9999px" }, "spacing": { "space-md": "1rem", "space-3xl": "4rem", "page-margin-mobile": "1rem", "page-margin-tablet": "1.5rem", "grid-gutter-mobile": "0.75rem", "space-lg": "1.5rem", "page-margin-desktop": "3rem", "space-2xl": "3rem", "grid-gutter-tablet": "1rem", "grid-gutter-desktop": "1.5rem", "space-xs": "0.5rem", "space-xxs": "0.25rem", "space-sm": "0.75rem", "space-xl": "2rem" }, "fontFamily": { "display": [ "Plus Jakarta Sans" ], "label-sm": [ "Inter" ], "headline-lg-mobile": [ "Plus Jakarta Sans" ], "label-md": [ "Inter" ], "headline-lg": [ "Plus Jakarta Sans" ], "title-md": [ "Plus Jakarta Sans" ], "body-sm": [ "Inter" ], "headline-sm": [ "Plus Jakarta Sans" ], "headline-md": [ "Plus Jakarta Sans" ], "body-lg": [ "Inter" ], "display-mobile": [ "Plus Jakarta Sans" ], "body-md": [ "Inter" ] }, "fontSize": { "display": [ "48px", { "lineHeight": "56px", "letterSpacing": "-0.02em", "fontWeight": "700" } ], "label-sm": [ "11px", { "lineHeight": "16px", "letterSpacing": "0.04em", "fontWeight": "600" } ], "headline-lg-mobile": [ "26px", { "lineHeight": "34px", "letterSpacing": "-0.01em", "fontWeight": "600" } ], "label-md": [ "13px", { "lineHeight": "18px", "letterSpacing": "0.01em", "fontWeight": "500" } ], "headline-lg": [ "32px", { "lineHeight": "40px", "letterSpacing": "-0.015em", "fontWeight": "600" } ], "title-md": [ "16px", { "lineHeight": "24px", "fontWeight": "600" } ], "body-sm": [ "13px", { "lineHeight": "20px", "fontWeight": "400" } ], "headline-sm": [ "20px", { "lineHeight": "28px", "fontWeight": "600" } ], "headline-md": [ "24px", { "lineHeight": "32px", "letterSpacing": "-0.01em", "fontWeight": "600" } ], "body-lg": [ "18px", { "lineHeight": "28px", "fontWeight": "400" } ], "display-mobile": [ "34px", { "lineHeight": "42px", "letterSpacing": "-0.015em", "fontWeight": "700" } ], "body-md": [ "15px", { "lineHeight": "24px", "fontWeight": "400" } ] } } } };</script></head><body class="bg-surface text-on-surface font-body-md text-body-md min-h-screen"><aside class="fixed left-0 top-0 h-full w-20 bg-surface-container-low z-50 flex flex-col items-center justify-between py-space-lg shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="flex flex-col items-center gap-space-xl w-full"><a class="w-11 h-11 rounded-xl bg-primary-container flex items-center justify-center text-on-primary shadow-[0_2px_8px_-2px_rgba(44,62,67,0.1)] hover:bg-primary transition-colors" data-path="dashboard" href="#" title="Nomadic Compass"><span class="material-symbols-outlined text-[24px]">explore</span></a><nav class="flex flex-col items-center gap-space-xs w-full px-space-xs" data-active-classes="bg-secondary-container text-on-secondary-container shadow-sm"><a aria-current="page" class="w-12 h-12 rounded-xl flex items-center justify-center transition-all group relative bg-secondary-container text-on-secondary-container shadow-sm" data-path="dashboard" href="#" title="Dashboard"><span class="material-symbols-outlined text-[22px]">explore</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="learning-paths" href="#" title="Learning Paths"><span class="material-symbols-outlined text-[22px]">route</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="knowledge-vault" href="#" title="Knowledge Vault"><span class="material-symbols-outlined text-[22px]">local_library</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="whiteboard-canvas" href="#" title="Whiteboard Canvas"><span class="material-symbols-outlined text-[22px]">draw</span></a><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all group relative" data-path="discovery-library" href="#" title="Discovery &amp; Library"><span class="material-symbols-outlined text-[22px]">travel_explore</span></a></nav></div><div class="flex flex-col items-center gap-space-xs w-full px-space-xs"><a class="w-12 h-12 rounded-xl flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-all" data-path="settings" href="#" title="Pengaturan"><span class="material-symbols-outlined text-[22px]">settings</span></a></div></aside><div class="pl-20"><header class="fixed top-0 left-20 right-0 h-20 bg-surface/80 backdrop-blur-xl z-40 shadow-[0_1px_8px_rgba(0,0,0,0.04)]"><div class="h-20 w-full px-space-xl flex items-center justify-between gap-space-md"><div class="flex flex-col"><span class="font-title-md text-title-md text-on-surface font-semibold tracking-tight">Selamat pagi, Alif</span><span class="font-label-sm text-label-sm text-on-surface-variant">Sesi eksplorasi mandiri • Fokus berkesadaran</span></div><div class="flex items-center gap-space-sm"><div class="inline-flex items-center gap-space-xs bg-secondary-container/50 px-space-sm py-1 rounded-full text-secondary font-label-md text-label-md"><span class="w-2 h-2 rounded-full bg-secondary animate-breathe"></span><span>Kondisi Tenang</span></div><div class="inline-flex items-center gap-space-xs bg-tertiary-fixed px-space-sm py-1 rounded-full text-on-tertiary-fixed-variant font-label-md text-label-md font-medium"><span class="text-[14px]">🔥</span><span>14 Hari Aksi Nyata</span></div><div class="h-6 w-px bg-surface-container-highest mx-space-xxs hidden md:block"></div><button class="flex items-center gap-space-xs px-space-sm py-1.5 rounded-lg bg-surface-container-low text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors" type="button"><span class="material-symbols-outlined text-[18px]">search</span><span class="font-body-sm text-body-sm pr-space-xs hidden sm:inline">Cari berkas atau topik...</span><kbd class="hidden lg:inline-block font-label-sm text-label-sm text-outline bg-surface-container-highest px-1.5 py-0.5 rounded">⌘K</kbd></button><button class="w-9 h-9 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors relative" title="Notifikasi Sadar" type="button"><span class="material-symbols-outlined text-[20px]">notifications</span><span class="absolute top-2 right-2 w-2 h-2 rounded-full bg-tertiary-container"></span></button><div class="w-8 h-8 rounded-full bg-primary flex items-center justify-center shadow-sm"><span class="material-symbols-outlined text-on-primary text-[18px]">person</span></div></div></div></header><main class="w-full pt-20 px-space-xl pb-space-2xl bg-surface"><div class="flex flex-col w-full">
+<!-- PAGE HEADER & NAVIGATION ACTIONS -->
+<section class="flex flex-col gap-space-md mb-space-xl">
+<div class="flex items-center justify-between">
+<a class="inline-flex items-center gap-space-xs px-space-md py-1.5 rounded-full bg-surface-container-lowest shadow-sm text-on-surface-variant hover:text-on-surface hover:bg-surface-container transition-all text-label-md font-label-md group" data-path="dashboard" href="#">
+<span class="material-symbols-outlined text-[16px] transition-transform group-hover:-translate-x-1">arrow_back</span>
+<span>Kembali ke Cakrawala</span>
+</a>
+<div class="flex items-center gap-space-xs text-label-sm font-label-sm text-on-surface-variant">
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+<span>Sistem Kognitif Aktif v2.4</span>
+</div>
+</div>
+<div class="flex flex-col lg:flex-row lg:items-end justify-between gap-space-lg">
+<div class="flex flex-col gap-space-xxs max-w-2xl">
+<div class="flex items-center gap-space-sm">
+<h1 class="font-headline-lg text-headline-lg text-primary tracking-tight font-semibold">Pusat Kendali Diri &amp; Profil Pembelajar</h1>
+<span class="inline-flex items-center px-space-xs py-0.5 rounded bg-surface-container-high text-on-surface-variant font-label-sm text-label-sm">/profile</span>
+</div>
+<p class="font-body-md text-body-md text-on-surface-variant">
+          Kelola identitas, arah motivasi intrinsik, penjadwalan etis WhatsApp, dan kendali brankas karya nyata berbasis kesadaran.
+        </p>
+</div>
+<!-- Verified Status & Quick WA Action -->
+<div class="flex flex-wrap items-center gap-space-sm">
+<div class="inline-flex items-center gap-space-xs bg-secondary-container/60 px-space-md py-2 rounded-xl text-on-secondary-container font-label-md text-label-md shadow-sm">
+<span class="w-2.5 h-2.5 rounded-full bg-secondary animate-breathe"></span>
+<span class="font-semibold text-primary">WA Terhubung</span>
+<span class="text-on-secondary-container/80 font-body-sm">(+62 812-9012-8890)</span>
+</div>
+<button class="inline-flex items-center gap-space-xs px-space-md py-2 rounded-xl bg-surface-container-lowest text-primary hover:bg-surface-container shadow-sm font-label-md text-label-md transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">cell_tower</span>
+<span>Link WA Baru</span>
+</button>
+</div>
+</div>
+</section>
+<!-- ASYMMETRIC 2-COLUMN METASYSTEM GRID -->
+<div class="grid grid-cols-1 lg:grid-cols-12 gap-space-xl items-start">
+<!-- LEFT COLUMN: Identity, Compass, Metrics & Direct Actions (~1/3 Desktop: 4 cols) -->
+<aside class="lg:col-span-4 flex flex-col gap-space-lg lg:sticky lg:top-24">
+<!-- 1. Learner Identity Card -->
+<div class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm flex flex-col items-center text-center relative overflow-hidden">
+<div class="absolute top-0 inset-x-0 h-24 bg-gradient-to-b from-surface-container-low to-transparent"></div>
+<!-- Avatar Ring -->
+<div class="relative mt-space-sm mb-space-md group cursor-pointer">
+<div class="w-24 h-24 rounded-full bg-primary text-on-primary flex items-center justify-center font-display text-[30px] font-bold shadow-md shadow-primary/10 tracking-wider">
+            AL
+          </div>
+<button class="absolute bottom-0 right-0 w-8 h-8 rounded-full bg-secondary text-on-secondary flex items-center justify-center shadow-md hover:bg-on-secondary-fixed-variant transition-colors" title="Ubah Foto Profil" type="button">
+<span class="material-symbols-outlined text-[16px]">edit</span>
+</button>
+</div>
+<div class="flex flex-col items-center gap-space-xxs">
+<h2 class="font-headline-sm text-headline-sm text-primary font-semibold">Alif Pradipta</h2>
+<div class="inline-flex items-center gap-1.5 px-space-sm py-1 rounded-full bg-secondary-container/50 text-secondary font-label-sm text-label-sm font-medium">
+<span>Learner</span>
+<span>•</span>
+<span>Praktisi Nglakoni 🛠️</span>
+</div>
+</div>
+<!-- Metacognitive Style Chips -->
+<div class="flex flex-wrap justify-center gap-space-xs mt-space-md">
+<span class="inline-flex items-center gap-1 px-space-sm py-1 rounded-lg bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">
+<span>🧠</span> Pikir Sokratis
+          </span>
+<span class="inline-flex items-center gap-1 px-space-sm py-1 rounded-lg bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">
+<span>🌿</span> Pembelajar Mandiri
+          </span>
+<span class="inline-flex items-center gap-1 px-space-sm py-1 rounded-lg bg-surface-container-low text-on-surface-variant font-label-sm text-label-sm">
+<span>⚡</span> Deep Flow
+          </span>
+</div>
+<!-- Kompas Diri Sub-box -->
+<div class="w-full mt-space-lg rounded-xl bg-surface-container-low p-space-md text-left flex flex-col gap-space-xs">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-secondary font-semibold uppercase tracking-wider flex items-center gap-1">
+<span class="material-symbols-outlined text-[15px]">flag</span>
+              Target Utama (Desired Outcome)
+            </span>
+<button class="font-label-sm text-label-sm text-on-surface-variant hover:text-primary transition-colors flex items-center gap-0.5" type="button">
+<span>Ubah</span>
+<span class="material-symbols-outlined text-[13px]">edit</span>
+</button>
+</div>
+<p class="font-body-sm text-body-sm text-primary font-medium italic">
+            “Membangun Agentic AI mandiri dengan FastAPI &amp; Next.js untuk otomasi kurasi repositori riset nyata.”
+          </p>
+<div class="flex items-center gap-2 pt-space-xs text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-secondary">verified</span>
+<span>Tenggat Sadar: 28 Februari 2026</span>
+</div>
+</div>
+</div>
+<!-- 2. Quick Metacognitive Stats Grid -->
+<div class="rounded-xl bg-surface-container-lowest p-space-lg shadow-sm flex flex-col gap-space-md">
+<div class="flex items-center justify-between">
+<h3 class="font-title-md text-title-md text-primary font-semibold flex items-center gap-2">
+<span class="material-symbols-outlined text-secondary text-[20px]">analytics</span>
+            Indikator Ketekunan
+          </h3>
+<span class="font-label-sm text-label-sm text-on-surface-variant">Minggu ke-7</span>
+</div>
+<div class="grid grid-cols-2 gap-space-sm">
+<!-- Metric 1 -->
+<div class="bg-surface-container-low p-space-md rounded-xl flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Karya Fisik</span>
+<span class="w-2 h-2 rounded-full bg-secondary"></span>
+</div>
+<div class="my-space-xs">
+<span class="font-headline-md text-headline-md text-primary font-bold">12</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-medium truncate">Status Tuntas • Git</span>
+</div>
+<!-- Metric 2 -->
+<div class="bg-surface-container-low p-space-md rounded-xl flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Daya Retensi</span>
+<span class="material-symbols-outlined text-secondary text-[16px]">bolt</span>
+</div>
+<div class="my-space-xs">
+<span class="font-headline-md text-headline-md text-primary font-bold">82%</span>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-medium truncate">Kurva Ebbinghaus</span>
+</div>
+<!-- Metric 3 -->
+<div class="bg-surface-container-low p-space-md rounded-xl flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Streak Sadar</span>
+<span class="text-[14px]">🔥</span>
+</div>
+<div class="my-space-xs">
+<span class="font-headline-md text-headline-md text-primary font-bold">14 Hari</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-tertiary-fixed-variant font-medium truncate">Sirkadian Stabil</span>
+</div>
+<!-- Metric 4 -->
+<div class="bg-surface-container-low p-space-md rounded-xl flex flex-col justify-between">
+<div class="flex items-center justify-between">
+<span class="font-label-sm text-label-sm text-on-surface-variant">Layar Sadar</span>
+<span class="text-[14px]">🌿</span>
+</div>
+<div class="my-space-xs">
+<span class="font-headline-md text-headline-md text-primary font-bold">2j 15m</span>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium truncate">Bebas Kelelahan</span>
+</div>
+</div>
+<!-- Subtle Sparkline Indicator -->
+<div class="bg-surface-container-low p-space-md rounded-xl flex flex-col gap-1.5">
+<div class="flex items-center justify-between text-label-sm font-label-sm text-on-surface-variant">
+<span>Rerata Kedalaman Fokus Mingguan</span>
+<span class="text-secondary font-semibold">+18.4%</span>
+</div>
+<div class="w-full h-1.5 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-secondary" style="width: 76%;"></div>
+</div>
+</div>
+</div>
+<!-- 3. Primary Export Action -->
+<button class="w-full py-3 px-space-lg rounded-xl bg-primary text-on-primary hover:bg-primary-container font-label-md text-label-md font-semibold flex items-center justify-center gap-space-xs shadow-md transition-all" type="button">
+<span class="material-symbols-outlined text-[18px]">description</span>
+<span>Cetak Portofolio Ringkasan (PDF)</span>
+</button>
+<!-- Meta Security Seal -->
+<div class="flex items-center justify-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[14px] text-outline">verified_user</span>
+<span>Data dienkripsi end-to-end lokal • Tanpa iklan</span>
+</div>
+</aside>
+<!-- RIGHT COLUMN: Detailed Configuration & Vault Management (~2/3 Desktop: 8 cols) -->
+<main class="lg:col-span-8 flex flex-col gap-space-xl">
+<!-- SECTION 1: AI Chat Integration & Persona -->
+<section class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm flex flex-col gap-space-lg">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container-low flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">smart_toy</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary font-semibold">Sesi Chat &amp; Persona AI</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Metode panduan berpikir dalam dialog sokratis harian</p>
+</div>
+</div>
+<span class="self-start sm:self-auto inline-flex items-center px-space-sm py-1 rounded-full bg-surface-container-low text-secondary font-label-sm text-label-sm font-medium">
+            Hermes Nous Engine
+          </span>
+</div>
+<!-- Explanatory Notice Callout -->
+<div class="rounded-xl bg-secondary-container/40 p-space-md flex items-start gap-space-sm">
+<span class="material-symbols-outlined text-secondary text-[22px] shrink-0 mt-0.5">lightbulb</span>
+<div class="flex flex-col gap-0.5">
+<span class="font-title-md text-title-md text-on-secondary-fixed-variant font-semibold">Pengaturan Dinamis Terpadu</span>
+<p class="font-body-sm text-body-sm text-on-secondary-container">
+              Pemilihan Persona AI kini dikelola langsung di <strong>Halaman Chat Web</strong> agar adaptif dengan konteks materi yang sedang Anda bedah secara riil.
+            </p>
+</div>
+</div>
+<!-- Persona Preview Cards -->
+<div class="grid grid-cols-1 md:grid-cols-3 gap-space-md">
+<!-- Active Card: Sokratis -->
+<div class="rounded-xl bg-secondary-container/20 p-space-md flex flex-col justify-between gap-space-sm relative transition-all">
+<div class="flex items-center justify-between">
+<span class="text-[24px]">🏛️</span>
+<span class="inline-flex items-center gap-1 text-label-sm font-label-sm text-secondary font-semibold bg-surface-container-lowest px-2 py-0.5 rounded-full shadow-sm">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span> Aktif
+              </span>
+</div>
+<div class="flex flex-col gap-1">
+<h4 class="font-title-md text-title-md text-primary font-semibold">Sokratis (Pamong)</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Memandu via dialektika mendalam, membongkar asumsi awal &amp; memicu recall aktif.
+              </p>
+</div>
+<span class="font-label-sm text-label-sm text-secondary font-medium">Tingkat Intervensi: Terukur</span>
+</div>
+<!-- Inactive Card: Santai -->
+<div class="rounded-xl bg-surface-container-low p-space-md flex flex-col justify-between gap-space-sm hover:bg-surface-container transition-all">
+<div class="flex items-center justify-between">
+<span class="text-[24px]">😄</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">Tersedia</span>
+</div>
+<div class="flex flex-col gap-1">
+<h4 class="font-title-md text-title-md text-primary font-semibold">Santai (Teman Kopi)</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Penjelasan konsep dengan analogi pop kultur, santai tanpa intimidasi jargon.
+              </p>
+</div>
+<span class="font-label-sm text-label-sm text-on-surface-variant font-medium">Tingkat Intervensi: Ringan</span>
+</div>
+<!-- Inactive Card: Sarkas -->
+<div class="rounded-xl bg-surface-container-low p-space-md flex flex-col justify-between gap-space-sm hover:bg-surface-container transition-all">
+<div class="flex items-center justify-between">
+<span class="text-[24px]">😏</span>
+<span class="text-label-sm font-label-sm text-on-surface-variant">Tersedia</span>
+</div>
+<div class="flex flex-col gap-1">
+<h4 class="font-title-md text-title-md text-primary font-semibold">Sarkas (Coach Pedas)</h4>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Sindiran tajam pemicu aksi nyata, menolak alasan penundaan atau overthinking.
+              </p>
+</div>
+<span class="font-label-sm text-label-sm text-on-tertiary-fixed-variant font-medium">Tingkat Intervensi: Tinggi</span>
+</div>
+</div>
+<!-- Direct Navigation CTA -->
+<div class="pt-space-sm flex flex-col sm:flex-row items-center justify-between gap-space-md bg-surface-container-low/50 p-space-md rounded-xl">
+<div class="flex items-center gap-space-xs text-on-surface-variant font-body-sm text-body-sm">
+<span class="material-symbols-outlined text-[18px]">tune</span>
+<span>Ubah gaya persona secara instan kapan saja di tengah sesi dialektika.</span>
+</div>
+<a class="inline-flex items-center gap-space-xs px-space-lg py-2 rounded-xl bg-surface-container-lowest text-primary hover:bg-surface-container font-label-md text-label-md font-semibold shadow-sm transition-all shrink-0" data-path="whiteboard-canvas" href="#">
+<span>Buka Halaman Chat Web</span>
+<span class="material-symbols-outlined text-[16px]">north_east</span>
+</a>
+</div>
+</section>
+<!-- SECTION 2: Ethical WhatsApp Scheduling & Circadian DND -->
+<section class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm flex flex-col gap-space-lg">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container-low flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">notifications_paused</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary font-semibold">Penjadwalan Etis &amp; WhatsApp DND</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Melindungi ritme sirkadian dari banjir notifikasi tak berkesadaran</p>
+</div>
+</div>
+<span class="self-start sm:self-auto inline-flex items-center gap-1.5 px-space-sm py-1 rounded-full bg-secondary-container/50 text-secondary font-label-sm text-label-sm font-medium">
+<span class="w-1.5 h-1.5 rounded-full bg-secondary"></span>
+            Sirkadian Terlindungi
+          </span>
+</div>
+<!-- Quiet Hours Box -->
+<div class="rounded-xl bg-tertiary-fixed/40 p-space-md flex items-center gap-space-md">
+<div class="w-10 h-10 rounded-full bg-tertiary-fixed flex items-center justify-center shrink-0 text-on-tertiary-fixed">
+<span class="material-symbols-outlined text-[20px]">bedtime</span>
+</div>
+<div class="flex flex-col">
+<span class="font-title-md text-title-md text-primary font-semibold">Jam Bebas Gangguan (DND): 22:00 - 07:00 WIB</span>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+              Notifikasi prompt refleksi &amp; pengingat mikro WhatsApp otomatis ditahan agar masa istirahat biologis otak tidak terfragmentasi.
+            </p>
+</div>
+</div>
+<!-- Interactive Schedule Mode Options -->
+<div class="flex flex-col gap-space-sm" id="schedule-modes">
+<!-- Mode 1: Selected -->
+<label class="rounded-xl p-space-lg bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer flex items-start gap-space-md relative">
+<input checked="" class="mt-1 accent-primary w-4 h-4 cursor-pointer" name="schedule_mode" type="radio" value="hybrid"/>
+<div class="flex flex-col gap-1 pr-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="font-title-md text-title-md text-primary font-semibold">Mode Hibrida (Prediksi AI + Kepatuhan DND)</span>
+<span class="inline-flex items-center px-1.5 py-0.5 rounded bg-secondary-container text-on-secondary-container font-label-sm text-label-sm font-medium">Direkomendasikan</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                AI mendeteksi momen kesiapan kognitif Anda berdasarkan pola respon harian dan hanya mengirimkan kuis aktif di luar jendela jam tidur biologis.
+              </p>
+<div class="flex items-center gap-space-md mt-1 text-label-sm font-label-sm text-secondary">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">auto_awesome</span> Kuis Adaptif</span>
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">schedule</span> 10:30 &amp; 16:45 WIB</span>
+</div>
+</div>
+</label>
+<!-- Mode 2: Fixed Hours -->
+<label class="rounded-xl p-space-lg bg-surface-container-low hover:bg-surface-container transition-all cursor-pointer flex items-start gap-space-md relative">
+<input class="mt-1 accent-primary w-4 h-4 cursor-pointer" name="schedule_mode" type="radio" value="fixed"/>
+<div class="flex flex-col gap-1 pr-space-md">
+<div class="flex items-center gap-space-xs">
+<span class="font-title-md text-title-md text-primary font-semibold">Mode Jam Tetap (19:00 - 21:00 WIB)</span>
+</div>
+<p class="font-body-sm text-body-sm text-on-surface-variant">
+                Kirim pesan pemantik refleksi harian hanya pada rentang waktu spesifik setiap malam menjelang evaluasi harian selesai.
+              </p>
+<div class="flex items-center gap-space-md mt-1 text-label-sm font-label-sm text-on-surface-variant">
+<span class="flex items-center gap-1"><span class="material-symbols-outlined text-[14px]">lock_clock</span> Presisi Waktu Statis</span>
+</div>
+</div>
+</label>
+</div>
+<!-- Micro Config Row -->
+<div class="flex flex-wrap items-center justify-between gap-space-sm pt-space-xs">
+<div class="flex items-center gap-space-xs text-on-surface-variant font-label-sm text-label-sm">
+<span class="material-symbols-outlined text-[16px] text-secondary">shield</span>
+<span>Maksimal 3 pesan interaktif / 24 jam untuk mencegah kejenuhan kognitif.</span>
+</div>
+<button class="text-secondary hover:text-primary font-label-md text-label-md font-medium transition-colors flex items-center gap-1" type="button">
+<span>Ubah Format WhatsApp</span>
+<span class="material-symbols-outlined text-[16px]">chevron_right</span>
+</button>
+</div>
+</section>
+<!-- SECTION 3: Knowledge Vault & Metacognitive Governance -->
+<section class="rounded-xl bg-surface-container-lowest p-space-xl shadow-sm flex flex-col gap-space-lg">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-space-xs">
+<div class="flex items-center gap-space-sm">
+<div class="w-10 h-10 rounded-xl bg-surface-container-low flex items-center justify-center text-primary">
+<span class="material-symbols-outlined text-[22px]">database</span>
+</div>
+<div>
+<h2 class="font-headline-sm text-headline-sm text-primary font-semibold">Brankas Data &amp; Storage (Supabase pgvector)</h2>
+<p class="font-body-sm text-body-sm text-on-surface-variant">Basis pengetahuan mandiri untuk Retrieval-Augmented Generation (RAG)</p>
+</div>
+</div>
+<span class="self-start sm:self-auto inline-flex items-center gap-1 px-space-sm py-1 rounded-full bg-surface-container-low text-primary font-label-sm text-label-sm font-semibold">
+<span class="material-symbols-outlined text-[14px] text-secondary">memory</span>
+            RAG Vault Aktif
+          </span>
+</div>
+<!-- Storage Capacity Progress -->
+<div class="rounded-xl bg-surface-container-low p-space-lg flex flex-col gap-space-sm">
+<div class="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-label-md font-label-md">
+<span class="text-primary font-semibold">Kapasitas Brankas Vektor</span>
+<span class="text-on-surface-variant">2.4 MB / 50.0 MB • (12 Chunks Terindeks)</span>
+</div>
+<div class="w-full h-2 rounded-full bg-surface-container-highest overflow-hidden">
+<div class="h-full rounded-full bg-secondary" style="width: 4.8%;"></div>
+</div>
+<div class="flex items-center justify-between text-label-sm font-label-sm text-on-surface-variant">
+<span>Embedding Model: text-embedding-3-small</span>
+<span class="text-secondary font-medium">95.2% Ruang Tersedia</span>
+</div>
+</div>
+<!-- Vault Document Chips / Knowledge Artifacts -->
+<div class="flex flex-col gap-space-xs">
+<span class="font-label-sm text-label-sm text-on-surface-variant uppercase tracking-wider font-semibold">Dokumen Sumber Terindeks:</span>
+<div class="grid grid-cols-1 sm:grid-cols-2 gap-space-sm">
+<div class="rounded-xl bg-surface-container-low p-space-md flex items-center justify-between gap-space-sm hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs truncate">
+<span class="material-symbols-outlined text-secondary text-[20px]">picture_as_pdf</span>
+<span class="font-body-sm text-body-sm text-primary font-medium truncate">Buku_MLOps_2026.pdf</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-lowest text-secondary font-label-sm text-label-sm">8 Chunks</span>
+<button class="text-outline hover:text-error transition-colors" title="Lepas Dokumen" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+<div class="rounded-xl bg-surface-container-low p-space-md flex items-center justify-between gap-space-sm hover:bg-surface-container transition-colors">
+<div class="flex items-center gap-space-xs truncate">
+<span class="material-symbols-outlined text-secondary text-[20px]">picture_as_pdf</span>
+<span class="font-body-sm text-body-sm text-primary font-medium truncate">Dokumentasi_FastAPI.pdf</span>
+</div>
+<div class="flex items-center gap-space-xs shrink-0">
+<span class="inline-flex items-center px-2 py-0.5 rounded bg-surface-container-lowest text-secondary font-label-sm text-label-sm">4 Chunks</span>
+<button class="text-outline hover:text-error transition-colors" title="Lepas Dokumen" type="button">
+<span class="material-symbols-outlined text-[18px]">delete</span>
+</button>
+</div>
+</div>
+</div>
+</div>
+<!-- Vault Governance Actions Row -->
+<div class="flex flex-wrap items-center justify-between gap-space-md pt-space-xs">
+<button class="inline-flex items-center gap-space-xs px-space-md py-2 rounded-xl bg-surface-container-low hover:bg-surface-container text-primary font-label-md text-label-md font-medium transition-colors" id="btn-reset-memory" type="button">
+<span class="material-symbols-outlined text-[18px]">restart_alt</span>
+<span>Reset Memori Agent</span>
+</button>
+<button class="inline-flex items-center gap-space-xs px-space-md py-2 rounded-xl text-error hover:bg-error-container/40 font-label-md text-label-md font-medium transition-colors" type="button">
+<span class="material-symbols-outlined text-[18px]">logout</span>
+<span>Keluar (Logout)</span>
+</button>
+</div>
+</section>
+</main>
+</div>
+</div>
+<script>
+  // Simple micro-interaction for schedule mode change
+  const radioInputs = document.querySelectorAll('input[name="schedule_mode"]');
+  radioInputs.forEach(input => {
+    input.addEventListener('change', (e) => {
+      const parentCards = document.querySelectorAll('#schedule-modes label');
+      parentCards.forEach(card => card.classList.remove('ring-2', 'ring-secondary/40'));
+      if (e.target.checked) {
+        e.target.closest('label').classList.add('ring-2', 'ring-secondary/40');
+      }
+    });
+  });
+
+  // Reset Memory feedback
+  const resetBtn = document.getElementById('btn-reset-memory');
+  if (resetBtn) {
+    resetBtn.addEventListener('click', () => {
+      if (confirm('Apakah Anda yakin ingin menyegarkan jejak konteks memori Hermes? Dokumen PDF tetap aman di Brankas.')) {
+        const originalText = resetBtn.innerHTML;
+        resetBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] animate-spin">refresh</span><span>Menyegarkan...</span>';
+        setTimeout(() => {
+          resetBtn.innerHTML = '<span class="material-symbols-outlined text-[18px] text-secondary">check_circle</span><span>Memori Disegarkan</span>';
+          setTimeout(() => {
+            resetBtn.innerHTML = originalText;
+          }, 2000);
+        }, 800);
+      }
+    });
+  }
+</script></main></div></body></html>

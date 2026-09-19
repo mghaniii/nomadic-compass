@@ -16,6 +16,7 @@ import {
   CardTitle,
   CardDescription,
 } from '@/components/ui/card';
+import { glassCard } from './surfaces';
 
 const MIN_PASSWORD = 8;
 
@@ -81,7 +82,7 @@ export function PasswordForm() {
   };
 
   return (
-    <Card>
+    <Card className={glassCard}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-foreground">
           <KeyRound className="size-4 text-primary" />

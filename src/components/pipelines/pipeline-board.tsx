@@ -19,7 +19,6 @@ import { DealCard } from "./deal-card";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/currency";
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
@@ -197,21 +196,21 @@ function StageColumn({
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
 
   return (
-    <div className="flex w-[85vw] min-w-[260px] max-w-[320px] shrink-0 snap-start flex-col rounded-xl border border-[#ebe8e1] bg-[#f6f3ec]/80 p-4 shadow-2xs lg:w-auto lg:max-w-none lg:flex-1 lg:basis-[260px] lg:shrink lg:snap-none">
+    <div className="flex w-[85vw] min-w-[260px] max-w-[320px] shrink-0 snap-start flex-col rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/80 dark:bg-[#152327] p-4 shadow-2xs lg:w-auto lg:max-w-none lg:flex-1 lg:basis-[260px] lg:shrink lg:snap-none">
       {/* 3px colored top border */}
       <div
         className="-mx-4 -mt-4 h-[3px] rounded-t-xl"
         style={{ backgroundColor: stage.color }}
       />
       <div className="flex items-center justify-between pt-3">
-        <h3 className="truncate text-sm font-semibold text-[#16282d]">
+        <h3 className="truncate text-sm font-semibold text-[#16282d] dark:text-[#e5ede9]">
           {stage.name}
         </h3>
-        <span className="shrink-0 rounded-full bg-[#ffffff] border border-[#e5e2db] px-2 py-0.5 text-[11px] font-semibold text-[#424849]">
+        <span className="shrink-0 rounded-full bg-[#ffffff] dark:bg-[#101c1e] border border-[#e5e2db] dark:border-white/10 px-2 py-0.5 text-[11px] font-semibold text-[#424849] dark:text-[#8ea5a0]">
           {deals.length}
         </span>
       </div>
-      <p className="text-[11px] text-[#73787a] mt-0.5">
+      <p className="text-[11px] text-[#73787a] dark:text-[#8ea5a0] mt-0.5">
         {deals.length > 0 ? `${deals.length} Misi Aktif` : "Belum ada misi"}
       </p>
 
@@ -224,7 +223,7 @@ function StageColumn({
         }`}
       >
         {deals.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-lg border-2 border-dashed border-[#e5e2db] py-10 text-xs text-[#73787a]">
+          <div className="flex flex-1 items-center justify-center rounded-lg border-2 border-dashed border-[#e5e2db] dark:border-white/10 py-10 text-xs text-[#73787a] dark:text-[#8ea5a0]">
             Tarik misi ke sini
           </div>
         ) : (
@@ -244,9 +243,9 @@ function StageColumn({
         variant="ghost"
         size="sm"
         onClick={() => onAddDeal(stage.id)}
-        className="mt-3 w-full justify-start border border-dashed border-[#e5e2db] bg-[#ffffff] text-[#424849] hover:border-[#cbead9] hover:bg-[#ffffff] hover:text-[#16282d] text-xs font-medium"
+        className="mt-3 w-full justify-start border border-dashed border-[#e5e2db] dark:border-white/10 bg-[#ffffff] dark:bg-[#101c1e] text-[#424849] dark:text-[#8ea5a0] hover:border-[#cbead9] dark:hover:border-[#52b788]/40 hover:bg-[#ffffff] dark:hover:bg-[#152327] hover:text-[#16282d] dark:hover:text-[#e5ede9] text-xs font-medium"
       >
-        <Plus className="mr-1.5 h-3.5 w-3.5 text-[#496457]" />
+        <Plus className="mr-1.5 h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
         <span>Tambah Misi</span>
       </Button>
     </div>

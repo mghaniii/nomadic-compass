@@ -63,6 +63,7 @@ const SECURITY_HEADERS = [
 const nextConfig: NextConfig = {
   experimental: {
     cpus: 4,
+    optimizePackageImports: ["lucide-react", "date-fns"],
   },
   images: {
     remotePatterns: [

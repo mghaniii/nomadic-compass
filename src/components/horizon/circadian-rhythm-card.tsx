@@ -39,29 +39,29 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
 
   return (
     <div
-      className={`rounded-xl bg-white p-4 flex flex-col justify-between shadow-xs border transition-colors ${
+      className={`rounded-xl bg-white dark:bg-[#101c1e] text-[#1c1c17] dark:text-[#e5ede9] p-4 flex flex-col justify-between shadow-xs border transition-colors ${
         focusLevel === "warning" || focusLevel === "limit"
-          ? "border-[#fde68a]"
-          : "border-[#f0eee6]"
+          ? "border-[#fde68a] dark:border-amber-600/40"
+          : "border-[#f0eee6] dark:border-white/10"
       }`}
     >
       <div className="flex flex-col gap-2">
         {/* Header */}
         <div className="flex items-center justify-between">
-          <span className="text-[10px] uppercase tracking-wider text-[#73787a] font-semibold">
+          <span className="text-[10px] uppercase tracking-wider text-[#73787a] dark:text-[#8ea5a0] font-semibold">
             Ritme Sirkadian
           </span>
-          <Eye className="h-4 w-4 text-[#496457]" />
+          <Eye className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />
         </div>
 
         {/* Screen Time Metric */}
         <div className="flex items-center justify-between">
           <div className="flex flex-col">
-            <span className="text-[10px] text-[#424849]">
+            <span className="text-[10px] text-[#424849] dark:text-[#8ea5a0]">
               Paparan Layar Sadar
             </span>
             <div className="flex items-baseline gap-1.5">
-              <span className="text-[18px] text-[#1c1c17] font-bold font-mono">
+              <span className="text-[18px] text-[#1c1c17] dark:text-[#e5ede9] font-bold font-mono">
                 {screenTimeFormatted}
               </span>
               <span className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${badgeStyle}`}>
@@ -70,8 +70,8 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
             </div>
           </div>
           <div className="text-right">
-            <span className="text-[10px] text-[#73787a]">Batas: 4j 00m</span>
-            <div className="text-[11px] text-[#424849] font-medium">
+            <span className="text-[10px] text-[#73787a] dark:text-[#8ea5a0]">Batas: 4j 00m</span>
+            <div className="text-[11px] text-[#424849] dark:text-[#8ea5a0] font-medium">
               {lastBreakFormatted ? `Jeda: ${lastBreakFormatted}` : "Pomodoro 50/10"}
             </div>
           </div>
@@ -81,19 +81,19 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
         <div
           className={`p-2.5 rounded-lg flex items-center justify-between border transition-colors ${
             focusLevel === "warning" || focusLevel === "limit"
-              ? "bg-[#fffbeb] border-[#fde68a]"
-              : "bg-[#f6f3ec] border-[#f0eee6]"
+              ? "bg-[#fffbeb] dark:bg-[#3d2c12] border-[#fde68a] dark:border-amber-600/40"
+              : "bg-[#f6f3ec] dark:bg-[#152327] border-[#f0eee6] dark:border-white/10"
           }`}
         >
           <div className="flex flex-col min-w-0 pr-2">
-            <span className="text-[10px] font-semibold text-[#69250f] uppercase tracking-wide">
+            <span className="text-[10px] font-semibold text-[#69250f] dark:text-[#f87171] uppercase tracking-wide">
               {focusLevel === "limit"
                 ? "Batas Harian Tercapai"
                 : focusLevel === "warning"
                 ? "Disarankan Jeda Sekarang"
                 : "Istirahat Berkala • 20-20-20"}
             </span>
-            <p className="text-[11px] text-[#424849] leading-tight truncate">
+            <p className="text-[11px] text-[#424849] dark:text-[#8ea5a0] leading-tight truncate">
               {focusLevel === "limit"
                 ? "Otot siliaris mata butuh istirahat penuh."
                 : "Tatap 6 meter selama 20 detik."}
@@ -116,7 +116,7 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
             ) : hermesStatus === "fatigued_hold" ? (
               <Sparkles className="w-3.5 h-3.5 text-[#92400e] shrink-0" />
             ) : (
-              <ShieldCheck className="w-3.5 h-3.5 text-[#496457] shrink-0" />
+              <ShieldCheck className="w-3.5 h-3.5 text-[#496457] dark:text-[#95d5b2] shrink-0" />
             )}
             <span className="truncate">{hermesStatusLabel}</span>
           </div>

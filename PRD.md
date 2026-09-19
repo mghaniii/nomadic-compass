@@ -2,8 +2,9 @@
 
 ## Nomadic Compass: Personal Learning Command Center & Agentic Heutagogy System
 
-**Document Version:** 2.5.0  
-**Supersedes:** PRD v2.4.0  
+**Document Version:** 2.5.1 (Revised)  
+**Supersedes:** PRD v2.5.0  
+**Architectural Revisions:** ARS-20260917-01-REV2 (Commercial Sales Deletion & Core Protection)  
 **Status:** Master Revised Specification — Phase 1 Execution Ready  
 **Target Event:** AI Agent Hackfest & Innovation Competition  
 **Codebase Baseline Strategy:** Refactoring existing `wacrm` Open-Source WhatsApp CRM Codebase  
@@ -414,6 +415,51 @@ AI coding agent wajib:
 8. tidak mengeksekusi Phase 2;
 9. tidak menjalankan destructive migration;
 10. tidak mengubah file unrelated tanpa alasan.
+
+---
+
+## 2.7 ARCHITECTURAL REVISION: ELIMINASI MODUL SALES KOMERSIAL (ARS-20260917-01-REV2)
+
+**Nomor Dokumen:** ARS-20260917-01-REV2  
+**Status:** Resmi Berlaku (Phase 1 Refinement)  
+**Dasar:** Revisi atas Bagian 2.1 guna merampingkan bundle size dan memfokuskan 100% sistem pada *Personal Learning Command Center & Agentic Heutagogy*.
+
+### 1. Batasan Sistem yang Wajib Dilindungi (Protected Core)
+
+Modul-modul berikut dikonfirmasi sebagai fitur inti edukasi dan **dilarang dihapus atau dirusak**:
+
+1. **`/pipelines` — Papan Aksi Nyata (Nglakoni Board)**:
+   Wadah manifestasi 4 tahap Heutagogy Tri-Nga (*01 Paham, 02 Renung, 03 Aksi Nyata, 04 Karya Terverifikasi*), terhubung ke `topicId` dan `NglakoniWorkspace`.
+2. **`/dashboard` & `/workspace` — The Horizon Command Center**:
+   Bento Grid utama pembelajar (*Stepper Tri-Nga, Inner Horizon Quote, Circadian Rhythm, Memory Vault, Zen Focus, Brain Knowledge Vault*).
+3. **`/learning-paths` — Kurikulum & Pembongkaran Topik**:
+   Ruang penataan modul dan evaluasi pemahaman pembelajar.
+4. **`/inbox` — Ruang Dialog Sokratis**:
+   Ruang interaksi dialog reflektif antara pembelajar dan Agent Hermes.
+5. **Entitas Data Identitas Pembelajar (`contacts` di Database)**:
+   Tabel database `contacts` dan modul utilitas `src/lib/contacts/dedupe.ts` **tetap dipertahankan** karena nomor WhatsApp pengirim wajib terikat pada `contact_id` agar pesan masuk dapat disimpan dan dialirkan ke agen.
+6. **Infrastruktur Dasar WhatsApp**:
+   Webhook Meta, Media Ingest (Whisper STT), Outbound Send, dan Otentikasi `wa-challenge`.
+
+### 2. Modul Sales Lama yang Resmi Dieliminasi
+
+Pembersihan difokuskan secara presisi pada fitur penjualan murni:
+
+1. **Modul Broadcast Marketing**:
+   - Halaman UI: `src/app/(dashboard)/broadcasts` (seluruh sub-rute kampanye blast promosi).
+   - Endpoint API: `src/app/api/whatsapp/broadcast` beserta utilitas kalkulasi rasio pesan promosi.
+2. **Halaman Antarmuka Prospek Penjualan (`/contacts`)**:
+   - Halaman UI: `src/app/(dashboard)/contacts/page.tsx` beserta komponen modal impor prospek dan kartu profil calon pembeli dagang.
+   - *Safeguard*: Modul `custom-fields-manager.tsx` diamankan/dipindahkan terlebih dahulu karena dibutuhkan oleh halaman `/settings`.
+3. **Visual Flow Builder Pemasaran (`/flows` & `/automations`)**:
+   - Halaman UI: Folder `src/app/(dashboard)/flows` dan `src/app/(dashboard)/automations`.
+   - *Safeguard*: Webhook WhatsApp diputus dari pemanggilan engine flow/otomasi lama sebelum rute dihapus.
+
+### 3. Prosedur Eksekusi Bertahap (Zero-Risk Staging)
+
+1. **Tahap 1**: Cabut menu *Broadcasts*, *Contacts*, dan *Automations/Flows* dari `sidebar.tsx` dan `header.tsx`.
+2. **Tahap 2**: Refaktor `src/app/api/whatsapp/webhook/route.ts` untuk memutus ketergantungan pada `lib/flows` dan `lib/automations`, mengalirkan pesan langsung ke Hermes AI. Pindahkan dependensi `CustomFieldsPanel` pada `/settings`.
+3. **Tahap 3**: Hapus berkas halaman murni (`broadcasts/`, `contacts/page.tsx`, `flows/`, `automations/`) lalu validasi dengan `npm run build`.
 
 ---
 

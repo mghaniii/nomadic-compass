@@ -236,7 +236,7 @@ export function DealForm({
 
           const waData = await res.json();
           if (waData.delivered) {
-            toast.success('⚡ Misi disimpan & pengingat WhatsApp berhasil dikirim oleh Hermes Agent!');
+            toast.success('Misi disimpan & pengingat WhatsApp berhasil dikirim oleh Hermes Agent!');
           } else if (waData.needsPhoneNumber) {
             toast.info('Misi disimpan. Hubungkan nomor WhatsApp Anda di profil untuk menerima pengingat otomatis.');
           } else {
@@ -295,16 +295,16 @@ export function DealForm({
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
         side="right"
-        className="bg-white border-l border-[#ebe8e1] text-[#16282d] sm:max-w-xl w-full p-0 shadow-2xl"
+        className="bg-white dark:bg-[#101c1e] border-l border-[#ebe8e1] dark:border-white/10 text-[#16282d] dark:text-[#e5ede9] sm:max-w-xl w-full p-0 shadow-2xl"
       >
         <div className="flex h-full flex-col">
           {/* Header */}
-          <SheetHeader className="border-b border-[#ebe8e1] p-5 bg-[#faf8f5]">
-            <div className="flex items-center gap-2 text-[10px] font-bold text-[#2d6a4f] uppercase tracking-wider">
+          <SheetHeader className="border-b border-[#ebe8e1] dark:border-white/10 p-5 bg-[#faf8f5] dark:bg-[#152327]">
+            <div className="flex items-center gap-2 text-[10px] font-bold text-[#2d6a4f] dark:text-[#95d5b2] uppercase tracking-wider">
               <Sparkles className="w-3.5 h-3.5" />
               <span>Personal Learning Command Center</span>
             </div>
-            <SheetTitle className="text-[#16282d] font-bold text-base mt-0.5">
+            <SheetTitle className="text-[#16282d] dark:text-[#e5ede9] font-bold text-base mt-0.5">
               {deal ? 'Edit Misi Pembelajaran' : 'Rancang Misi & Agenda Baru'}
             </SheetTitle>
           </SheetHeader>
@@ -313,7 +313,7 @@ export function DealForm({
           <div className="flex-1 overflow-y-auto p-5 space-y-5 dialectic-scrollbar">
             {/* 1. Category Selector (3 Options) */}
             <div className="space-y-2">
-              <Label className="text-xs font-bold text-[#16282d]">
+              <Label className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
                 Pilih Kategori Misi
               </Label>
               <div className="grid grid-cols-3 gap-2">
@@ -324,15 +324,15 @@ export function DealForm({
                   className={cn(
                     'p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5',
                     category === 'study'
-                      ? 'bg-[#2d6a4f]/10 border-[#2d6a4f] shadow-xs ring-1 ring-[#2d6a4f]/30'
-                      : 'bg-[#faf8f5] border-[#ebe8e1] hover:bg-white hover:border-[#2d6a4f]/40'
+                      ? 'bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 border-[#2d6a4f] shadow-xs ring-1 ring-[#2d6a4f]/30'
+                      : 'bg-[#faf8f5] dark:bg-[#152327] border-[#ebe8e1] dark:border-white/10 hover:bg-white dark:hover:bg-[#1f353b] hover:border-[#2d6a4f]/40'
                   )}
                 >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f]">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f] dark:text-[#95d5b2]">
                     <BookOpen className="w-3.5 h-3.5" />
                     <span>Belajar</span>
                   </div>
-                  <p className="text-[10px] text-[#16282d]/60 leading-snug">
+                  <p className="text-[10px] text-[#16282d]/60 dark:text-[#8ea5a0] leading-snug">
                     Konsep, Sokratis, dan Active Recall
                   </p>
                 </button>
@@ -344,15 +344,15 @@ export function DealForm({
                   className={cn(
                     'p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5',
                     category === 'action'
-                      ? 'bg-[#d97706]/10 border-[#d97706] shadow-xs ring-1 ring-[#d97706]/30'
-                      : 'bg-[#faf8f5] border-[#ebe8e1] hover:bg-white hover:border-[#d97706]/40'
+                      ? 'bg-[#d97706]/10 dark:bg-[#d97706]/20 border-[#d97706] shadow-xs ring-1 ring-[#d97706]/30'
+                      : 'bg-[#faf8f5] dark:bg-[#152327] border-[#ebe8e1] dark:border-white/10 hover:bg-white dark:hover:bg-[#1f353b] hover:border-[#d97706]/40'
                   )}
                 >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#d97706]">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#d97706] dark:text-amber-400">
                     <Zap className="w-3.5 h-3.5" />
                     <span>Bertindak</span>
                   </div>
-                  <p className="text-[10px] text-[#16282d]/60 leading-snug">
+                  <p className="text-[10px] text-[#16282d]/60 dark:text-[#8ea5a0] leading-snug">
                     Aksi Nyata & Karya Proyek Fisik
                   </p>
                 </button>
@@ -364,15 +364,15 @@ export function DealForm({
                   className={cn(
                     'p-3 rounded-xl border text-left transition-all flex flex-col gap-1.5',
                     category === 'reminder'
-                      ? 'bg-[#4338ca]/10 border-[#4338ca] shadow-xs ring-1 ring-[#4338ca]/30'
-                      : 'bg-[#faf8f5] border-[#ebe8e1] hover:bg-white hover:border-[#4338ca]/40'
+                      ? 'bg-[#4338ca]/10 dark:bg-[#4338ca]/20 border-[#4338ca] shadow-xs ring-1 ring-[#4338ca]/30'
+                      : 'bg-[#faf8f5] dark:bg-[#152327] border-[#ebe8e1] dark:border-white/10 hover:bg-white dark:hover:bg-[#1f353b] hover:border-[#4338ca]/40'
                   )}
                 >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#4338ca]">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#4338ca] dark:text-indigo-400">
                     <BellRing className="w-3.5 h-3.5" />
                     <span>Pengingat</span>
                   </div>
-                  <p className="text-[10px] text-[#16282d]/60 leading-snug">
+                  <p className="text-[10px] text-[#16282d]/60 dark:text-[#8ea5a0] leading-snug">
                     Agenda Fleksibel & Tugas Kuliah
                   </p>
                 </button>
@@ -381,7 +381,7 @@ export function DealForm({
 
             {/* 2. Mission Title */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-[#16282d]">
+              <Label className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
                 {category === 'reminder' ? 'Judul Agenda / Tugas Pengingat' : 'Judul Misi Pembelajaran'}
               </Label>
               <Input
@@ -394,40 +394,40 @@ export function DealForm({
                     ? 'Contoh: Implementasikan antrean Redis & uji idempotency key'
                     : 'Contoh: Pahami perbedaan lexical scope dan closure di JavaScript'
                 }
-                className="border-[#ebe8e1] bg-[#faf8f5] text-xs sm:text-sm text-[#16282d] rounded-xl focus-visible:ring-1 focus-visible:ring-[#2d6a4f]"
+                className="border-[#ebe8e1] dark:border-white/10 bg-[#faf8f5] dark:bg-[#152327] text-xs sm:text-sm text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] rounded-xl focus-visible:ring-1 focus-visible:ring-[#2d6a4f] dark:focus-visible:ring-[#52b788]"
               />
             </div>
 
             {/* 3. Schedule & Focus Time (Conditional: reminder doesn't require focus minutes) */}
             {category === 'reminder' ? (
-              <div className="rounded-2xl border border-[#4338ca]/20 bg-[#4338ca]/5 p-3.5 space-y-2.5">
+              <div className="rounded-2xl border border-[#4338ca]/20 dark:border-[#4338ca]/40 bg-[#4338ca]/5 dark:bg-[#4338ca]/10 p-3.5 space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <Label className="text-xs font-bold text-[#4338ca] flex items-center gap-1.5">
+                  <Label className="text-xs font-bold text-[#4338ca] dark:text-indigo-400 flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5" />
                     <span>Jadwal & Waktu Pengingat Agenda</span>
                   </Label>
-                  <span className="text-[10px] text-[#4338ca]/80 font-medium">
+                  <span className="text-[10px] text-[#4338ca]/80 dark:text-indigo-300 font-medium">
                     Tanpa durasi fokus — fokus pada agenda
                   </span>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div className="space-y-1">
-                    <span className="text-[10px] text-[#16282d]/70 font-semibold">Tanggal Agenda:</span>
+                    <span className="text-[10px] text-[#16282d]/70 dark:text-[#8ea5a0] font-semibold">Tanggal Agenda:</span>
                     <Input
                       type="date"
                       value={dueDate}
                       onChange={(e) => setDueDate(e.target.value)}
-                      className="border-[#ebe8e1] bg-white text-xs text-[#16282d] rounded-xl h-9"
+                      className="border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#152327] text-xs text-[#16282d] dark:text-[#e5ede9] rounded-xl h-9"
                     />
                   </div>
                   <div className="space-y-1">
-                    <span className="text-[10px] text-[#16282d]/70 font-semibold">Jam Pelaksanaan:</span>
+                    <span className="text-[10px] text-[#16282d]/70 dark:text-[#8ea5a0] font-semibold">Jam Pelaksanaan:</span>
                     <Input
                       type="time"
                       value={dueTime}
                       onChange={(e) => setDueTime(e.target.value)}
                       placeholder="11:00"
-                      className="border-[#ebe8e1] bg-white text-xs text-[#16282d] rounded-xl h-9"
+                      className="border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#152327] text-xs text-[#16282d] dark:text-[#e5ede9] rounded-xl h-9"
                     />
                   </div>
                 </div>
@@ -436,26 +436,26 @@ export function DealForm({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {/* Date & Time */}
                 <div className="space-y-1.5">
-                  <Label className="text-xs font-bold text-[#16282d] flex items-center gap-1">
-                    <Calendar className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                  <Label className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] flex items-center gap-1">
+                    <Calendar className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
                     <span>Target Tanggal Selesai</span>
                   </Label>
                   <Input
                     type="date"
                     value={dueDate}
                     onChange={(e) => setDueDate(e.target.value)}
-                    className="border-[#ebe8e1] bg-[#faf8f5] text-xs text-[#16282d] rounded-xl h-9"
+                    className="border-[#ebe8e1] dark:border-white/10 bg-[#faf8f5] dark:bg-[#152327] text-xs text-[#16282d] dark:text-[#e5ede9] rounded-xl h-9"
                   />
                 </div>
 
                 {/* Focus Minutes Chips */}
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs font-bold text-[#16282d] flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                    <Label className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
                       <span>Durasi Menit Fokus</span>
                     </Label>
-                    <span className="text-[10px] font-mono font-bold text-[#2d6a4f]">
+                    <span className="text-[10px] font-mono font-bold text-[#2d6a4f] dark:text-[#95d5b2]">
                       {focusMinutes} Menit
                     </span>
                   </div>
@@ -468,8 +468,8 @@ export function DealForm({
                         className={cn(
                           'flex-1 py-1.5 rounded-lg text-xs font-mono font-bold border transition-colors',
                           focusMinutes === mins
-                            ? 'bg-[#16282d] text-white border-[#16282d]'
-                            : 'bg-[#faf8f5] text-[#16282d]/70 border-[#ebe8e1] hover:bg-white'
+                            ? 'bg-[#16282d] dark:bg-[#2d6a4f] text-white border-[#16282d] dark:border-[#2d6a4f]'
+                            : 'bg-[#faf8f5] dark:bg-[#152327] text-[#16282d]/70 dark:text-[#8ea5a0] border-[#ebe8e1] dark:border-white/10 hover:bg-white dark:hover:bg-[#1f353b]'
                         )}
                       >
                         {mins}m
@@ -482,13 +482,13 @@ export function DealForm({
 
             {/* 4. Stage Selector */}
             <div className="space-y-1.5">
-              <Label className="text-xs font-bold text-[#16282d]">
+              <Label className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
                 Tahap Siklus Tri-Nga
               </Label>
               <select
                 value={stageId}
                 onChange={(e) => setStageId(e.target.value)}
-                className="h-10 w-full rounded-xl border border-[#ebe8e1] bg-[#faf8f5] px-3 text-xs font-medium text-[#16282d] outline-none focus:border-[#2d6a4f]"
+                className="h-10 w-full rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#faf8f5] dark:bg-[#152327] px-3 text-xs font-medium text-[#16282d] dark:text-[#e5ede9] outline-none focus:border-[#2d6a4f] dark:focus:border-[#52b788]"
               >
                 {stages.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -501,14 +501,14 @@ export function DealForm({
             {/* 5. Notes & AI Motivation Box */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label className="text-xs font-bold text-[#16282d]">
+                <Label className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
                   Panduan & Catatan Eksekusi
                 </Label>
                 <button
                   type="button"
                   onClick={handleGenerateMotivation}
                   disabled={generatingMotivation || !title.trim()}
-                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2d6a4f] bg-[#2d6a4f]/10 hover:bg-[#2d6a4f]/20 px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40"
+                  className="inline-flex items-center gap-1 text-[11px] font-bold text-[#2d6a4f] dark:text-[#95d5b2] bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 hover:bg-[#2d6a4f]/20 dark:hover:bg-[#2d6a4f]/30 px-2.5 py-1 rounded-lg transition-colors disabled:opacity-40 cursor-pointer"
                 >
                   {generatingMotivation ? (
                     <>
@@ -517,8 +517,8 @@ export function DealForm({
                     </>
                   ) : (
                     <>
-                      <Sparkles className="w-3 h-3 text-[#2d6a4f]" />
-                      <span>✨ Buat Motivasi Hermes</span>
+                      <Sparkles className="w-3 h-3 text-[#2d6a4f] dark:text-[#95d5b2]" />
+                      <span>Buat Motivasi Hermes</span>
                     </>
                   )}
                 </button>
@@ -529,17 +529,17 @@ export function DealForm({
                 onChange={(e) => setNotes(e.target.value)}
                 rows={3}
                 placeholder="Tuliskan catatan atau instruksi spesifik yang ingin diingat..."
-                className="border-[#ebe8e1] bg-[#faf8f5] text-xs sm:text-sm text-[#16282d] rounded-xl focus-visible:ring-1 focus-visible:ring-[#2d6a4f]"
+                className="border-[#ebe8e1] dark:border-white/10 bg-[#faf8f5] dark:bg-[#152327] text-xs sm:text-sm text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] rounded-xl focus-visible:ring-1 focus-visible:ring-[#2d6a4f] dark:focus-visible:ring-[#52b788]"
               />
 
               {/* Motivation Preview Banner */}
               {motivationText && (
-                <div className="p-3 rounded-xl border border-[#2d6a4f]/25 bg-[#cbead9]/20 space-y-1 animate-in fade-in duration-200">
-                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#2d6a4f] uppercase tracking-wider">
-                    <Sparkles className="w-3 h-3 text-[#2d6a4f]" />
+                <div className="p-3 rounded-xl border border-[#2d6a4f]/25 dark:border-[#52b788]/30 bg-[#cbead9]/20 dark:bg-[#1a382b]/50 space-y-1 animate-in fade-in duration-200">
+                  <div className="flex items-center gap-1.5 text-[10px] font-bold text-[#2d6a4f] dark:text-[#95d5b2] uppercase tracking-wider">
+                    <Sparkles className="w-3 h-3 text-[#2d6a4f] dark:text-[#95d5b2]" />
                     <span>Pesan Semangat Pamong Hermes (AI):</span>
                   </div>
-                  <p className="text-xs text-[#16282d]/85 italic leading-relaxed">
+                  <p className="text-xs text-[#16282d]/85 dark:text-[#e5ede9]/85 italic leading-relaxed">
                     &ldquo;{motivationText}&rdquo;
                   </p>
                 </div>
@@ -547,28 +547,28 @@ export function DealForm({
             </div>
 
             {/* 6. WhatsApp Proactive Reminder Option */}
-            <div className="p-3.5 rounded-2xl border border-[#ebe8e1] bg-[#faf8f5] space-y-3">
+            <div className="p-3.5 rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-[#faf8f5] dark:bg-[#152327] space-y-3">
               <label className="flex items-start gap-2.5 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={sendWhatsApp}
                   onChange={(e) => setSendWhatsApp(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded border-[#ebe8e1] text-[#2d6a4f] focus:ring-[#2d6a4f]"
+                  className="mt-0.5 h-4 w-4 rounded border-[#ebe8e1] dark:border-white/10 text-[#2d6a4f] focus:ring-[#2d6a4f]"
                 />
                 <div>
-                  <span className="text-xs font-bold text-[#16282d] flex items-center gap-1.5">
-                    <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f]" />
+                  <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] flex items-center gap-1.5">
+                    <MessageSquare className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
                     Tembakkan Pengingat Proaktif ke WhatsApp
                   </span>
-                  <p className="text-[11px] text-[#16282d]/65 mt-0.5 leading-relaxed">
+                  <p className="text-[11px] text-[#16282d]/65 dark:text-[#8ea5a0] mt-0.5 leading-relaxed">
                     Hermes Agent akan otomatis mengirim pesan WA lengkap dengan jadwal, durasi fokus, dan pesan motivasi.
                   </p>
                 </div>
               </label>
 
               {sendWhatsApp && (
-                <div className="pt-2 border-t border-[#ebe8e1]/60">
-                  <Label className="text-[11px] font-semibold text-[#16282d]/70 block mb-1">
+                <div className="pt-2 border-t border-[#ebe8e1]/60 dark:border-white/10">
+                  <Label className="text-[11px] font-semibold text-[#16282d]/70 dark:text-[#8ea5a0] block mb-1">
                     Nomor WhatsApp Penerima (Opsional jika sudah ada di profil):
                   </Label>
                   <Input
@@ -576,7 +576,7 @@ export function DealForm({
                     value={phoneNumber}
                     onChange={(e) => setPhoneNumber(e.target.value)}
                     placeholder="Contoh: 08123456789 atau 628123456789"
-                    className="border-[#ebe8e1] bg-white text-xs text-[#16282d] rounded-xl h-8"
+                    className="border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] text-xs text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] rounded-xl h-8"
                   />
                 </div>
               )}
@@ -584,8 +584,8 @@ export function DealForm({
 
             {/* 7. Status Actions if editing existing deal */}
             {deal && (
-              <div className="space-y-2 rounded-xl border border-[#ebe8e1] bg-[#faf8f5] p-3.5">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-[#16282d]/50">
+              <div className="space-y-2 rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#faf8f5] dark:bg-[#152327] p-3.5">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-[#16282d]/50 dark:text-[#8ea5a0]">
                   Status Penyelesaian
                 </p>
                 <div className="flex gap-2">
@@ -625,19 +625,19 @@ export function DealForm({
           </div>
 
           {/* Footer CTA */}
-          <div className="border-t border-[#ebe8e1] bg-white p-4">
+          <div className="border-t border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-4">
             <div className="flex gap-2">
               <Button
                 variant="outline"
                 onClick={() => onOpenChange(false)}
-                className="flex-1 border-[#ebe8e1] text-xs font-semibold text-[#16282d]/70 hover:bg-[#faf8f5] rounded-xl"
+                className="flex-1 border-[#ebe8e1] dark:border-white/10 text-xs font-semibold text-[#16282d]/70 dark:text-[#8ea5a0] hover:bg-[#faf8f5] dark:hover:bg-[#152327] rounded-xl"
               >
                 Batal
               </Button>
               <Button
                 onClick={handleSave}
                 disabled={saving || !title.trim() || !stageId}
-                className="flex-1 bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-xl shadow-xs"
+                className="flex-1 bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-white text-xs font-bold rounded-xl shadow-xs"
               >
                 {saving ? (
                   <>
@@ -655,13 +655,13 @@ export function DealForm({
             {deal && (
               <div className="mt-2.5 text-center">
                 {confirmDelete ? (
-                  <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs">
-                    <span className="text-rose-800 text-[11px]">Hapus misi ini?</span>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 dark:border-rose-900/50 bg-rose-50 dark:bg-rose-950/30 px-3 py-1.5 text-xs">
+                    <span className="text-rose-800 dark:text-rose-300 text-[11px]">Hapus misi ini?</span>
                     <div className="flex gap-1.5">
                       <button
                         type="button"
                         onClick={() => setConfirmDelete(false)}
-                        className="text-[11px] text-[#16282d]/60 px-2 py-0.5 rounded"
+                        className="text-[11px] text-[#16282d]/60 dark:text-[#8ea5a0] px-2 py-0.5 rounded cursor-pointer"
                       >
                         Batal
                       </button>
@@ -669,7 +669,7 @@ export function DealForm({
                         type="button"
                         onClick={handleDelete}
                         disabled={deleting}
-                        className="bg-rose-600 text-white text-[11px] font-bold px-2 py-0.5 rounded"
+                        className="bg-rose-600 text-white text-[11px] font-bold px-2 py-0.5 rounded cursor-pointer"
                       >
                         {deleting ? 'Menghapus...' : 'Ya, Hapus'}
                       </button>
@@ -679,7 +679,7 @@ export function DealForm({
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(true)}
-                    className="inline-flex items-center gap-1 text-[11px] text-rose-600 hover:text-rose-700"
+                    className="inline-flex items-center gap-1 text-[11px] text-rose-600 dark:text-rose-400 hover:text-rose-700 dark:hover:text-rose-300 cursor-pointer"
                   >
                     <Trash2 className="h-3 w-3" />
                     <span>Hapus Misi</span>

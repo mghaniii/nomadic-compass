@@ -179,33 +179,33 @@ export default function LearningPathsPage() {
               type="button"
               onClick={handleOpenSidebar}
               aria-label="Buka navigasi"
-              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e5e2db] bg-[#ffffff] text-[#424849] hover:bg-[#f6f3ec] active:bg-[#e5e2db] lg:hidden shrink-0 shadow-2xs"
+              className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#e5e2db] dark:border-white/10 bg-[#ffffff] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] active:bg-[#e5e2db] lg:hidden shrink-0 shadow-2xs"
             >
               <Menu className="h-4 w-4" />
             </button>
-            <div className="w-9 h-9 rounded-xl bg-[#cbead9] flex items-center justify-center text-[#496457] shadow-2xs shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-[#cbead9] dark:bg-[#1b4332] flex items-center justify-center text-[#496457] dark:text-[#95d5b2] shadow-2xs shrink-0">
               <BookOpen className="h-5 w-5" />
             </div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#16282d] tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-[#16282d] dark:text-[#e5ede9] tracking-tight">
               Kurikulum & Peta Langkah Belajar
             </h1>
           </div>
-          <p className="text-xs sm:text-sm text-[#424849] max-w-2xl">
+          <p className="text-xs sm:text-sm text-[#424849] dark:text-[#8ea5a0] max-w-2xl">
             Atur target belajar mandiri dan biarkan AI memotongnya menjadi modul mikro berbasis aksi nyata (Metode Nglakoni).
           </p>
         </div>
 
         <div className="flex items-center gap-2.5 flex-wrap self-start md:self-auto">
-          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ebe8e1] text-[#16282d] text-xs font-semibold shadow-2xs border border-[#e5e2db]">
-            <span className="w-2 h-2 rounded-full bg-[#496457]" />
+          <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#ebe8e1] dark:bg-[#152327] text-[#16282d] dark:text-[#e5ede9] text-xs font-semibold shadow-2xs border border-[#e5e2db] dark:border-white/10">
+            <span className="w-2 h-2 rounded-full bg-[#496457] dark:bg-[#52b788]" />
             <span>{data.activeTargetCount} Target Aktif</span>
           </div>
 
           <Link
             href="/inbox"
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#ffffff] text-[#16282d] shadow-2xs hover:bg-[#f6f3ec] border border-[#e5e2db] text-xs font-semibold transition-all"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#ffffff] dark:bg-[#152327] text-[#16282d] dark:text-[#e5ede9] shadow-2xs hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] border border-[#e5e2db] dark:border-white/10 text-xs font-semibold transition-all"
           >
-            <MessageSquare className="h-3.5 w-3.5 text-[#496457]" />
+            <MessageSquare className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
             <span>Sync via WA</span>
           </Link>
 
@@ -213,7 +213,7 @@ export default function LearningPathsPage() {
             type="button"
             onClick={() => refetch()}
             disabled={loading}
-            className="w-8 h-8 rounded-xl bg-[#ffffff] flex items-center justify-center text-[#424849] hover:text-[#16282d] hover:bg-[#f6f3ec] shadow-2xs border border-[#e5e2db] transition-colors"
+            className="w-8 h-8 rounded-xl bg-[#ffffff] dark:bg-[#152327] flex items-center justify-center text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] shadow-2xs border border-[#e5e2db] dark:border-white/10 transition-colors"
             title="Muat Ulang Target"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -221,7 +221,7 @@ export default function LearningPathsPage() {
 
           <button
             type="button"
-            className="w-8 h-8 rounded-xl bg-[#ffffff] flex items-center justify-center text-[#424849] hover:text-[#16282d] hover:bg-[#f6f3ec] shadow-2xs border border-[#e5e2db] transition-colors"
+            className="w-8 h-8 rounded-xl bg-[#ffffff] dark:bg-[#152327] flex items-center justify-center text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] shadow-2xs border border-[#e5e2db] dark:border-white/10 transition-colors"
             title="Filter & Status"
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />

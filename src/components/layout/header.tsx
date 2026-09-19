@@ -21,11 +21,7 @@ import { ModeToggle } from "@/components/layout/mode-toggle";
 const pageTitles: Record<string, string> = {
   "/dashboard": "The Horizon",
   "/inbox": "Dialog Sokratis",
-  "/contacts": "Jejaring Belajar",
   "/pipelines": "Alur Misi & Praktik",
-  "/broadcasts": "Spaced Broadcast",
-  "/automations": "Otomasi Belajar",
-  "/flows": "Alur Materi",
   "/settings": "Ritme & Preferensi",
 };
 
@@ -54,7 +50,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
     "U";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[#16282d]/08 bg-[#fcf9f2] text-[#16282d] px-4 lg:px-6">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 rounded-2xl mx-3 mt-3 border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec]/80 dark:bg-slate-900/60 backdrop-blur-xl shadow-sm text-[#16282d] dark:text-slate-200 px-4 lg:px-6 transition-colors duration-200">
       <div className="flex min-w-0 items-center gap-2">
         {/* Hamburger — mobile only. 44×44 hit target per Apple HIG. */}
         <button

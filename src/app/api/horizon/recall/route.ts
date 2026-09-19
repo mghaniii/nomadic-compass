@@ -1,13 +1,18 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { submitRecallEvaluation, getOrCreateLearnerId } from '@/lib/horizon/service';
-import { supabaseAdmin } from '@/lib/automations/admin-client';
+import { submitRecallEvaluation, getOrCreateLearnerId, ZEN_QUIZ_REFLECTION_PREFIX } from '@/lib/horizon/service';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import {
   generateZenQuiz,
   evaluateZenQuizEssay,
   type ZenQuizMCQ,
   type ZenQuizEssay,
 } from '@/lib/ai/zen-quiz-generator';
+import {
+  calculateEbbinghausRetention,
+  calculateNextStability,
+  ACTIVE_RECALL_CONFIG,
+} from '@/lib/horizon/ebbinghaus';
 
 const FALLBACK_AUTH_ID = '00000000-0000-0000-0000-000000000001';
 
@@ -173,12 +178,21 @@ export async function GET(req: Request) {
       }
     }
 
+    const dynamicRetention = existingItem
+      ? calculateEbbinghausRetention({
+          lastReviewedAt: existingItem.last_reviewed_at,
+          createdAt: existingItem.created_at,
+          stabilityHours: existingItem.stability_hours,
+          baseRetention: existingItem.retention_estimate,
+        }).retention
+      : 0.45;
+
     return NextResponse.json({
       success: true,
       topicId: targetTopic?.id || requestedTopicId || 'temp-topic',
       topicTitle,
       itemId: existingItem?.id || `item-${Date.now()}`,
-      retentionEstimate: existingItem?.retention_estimate ?? 0.45,
+      retentionEstimate: dynamicRetention,
       questions: quizData,
     });
   } catch (error) {
@@ -257,15 +271,35 @@ export async function POST(req: Request) {
             recallItemId = existingItem?.id;
           }
 
+          let existingStability: number | undefined = undefined;
+          let hasPreviousReview = false;
+          if (recallItemId) {
+            const { data: itemData } = await dbClient
+              .from('recall_items')
+              .select('stability_hours, last_reviewed_at')
+              .eq('id', recallItemId)
+              .maybeSingle();
+            existingStability = itemData?.stability_hours;
+            hasPreviousReview = !!itemData?.last_reviewed_at;
+          }
+
+          const nextStability = calculateNextStability(
+            existingStability,
+            finalScore,
+            !hasPreviousReview
+          );
+          const nextRetention = passed ? 1.0 : Math.max(ACTIVE_RECALL_CONFIG.MIN_RETENTION_FLOOR, finalScore);
+          const nextReviewDate = new Date(Date.now() + nextStability * 3600 * 1000).toISOString();
+
           if (recallItemId) {
             await dbClient
               .from('recall_items')
               .update({
-                retention_estimate: passed ? 1.0 : Math.max(0.4, finalScore),
-                stability_hours: passed ? 72.0 : 24.0,
+                retention_estimate: nextRetention,
+                stability_hours: nextStability,
                 status: passed ? 'mastered' : 'fog',
                 last_reviewed_at: new Date().toISOString(),
-                next_review_at: new Date(Date.now() + (passed ? 72 : 24) * 3600 * 1000).toISOString(),
+                next_review_at: nextReviewDate,
                 updated_at: new Date().toISOString(),
               })
               .eq('id', recallItemId);
@@ -277,11 +311,11 @@ export async function POST(req: Request) {
                 topic_id: targetTopicId,
                 prompt: `Zen Focus: ${body.topicTitle || 'Active Recall'}`,
                 rubric: JSON.stringify(questions),
-                retention_estimate: passed ? 1.0 : Math.max(0.4, finalScore),
-                stability_hours: passed ? 72.0 : 24.0,
+                retention_estimate: nextRetention,
+                stability_hours: nextStability,
                 status: passed ? 'mastered' : 'fog',
                 last_reviewed_at: new Date().toISOString(),
-                next_review_at: new Date(Date.now() + (passed ? 72 : 24) * 3600 * 1000).toISOString(),
+                next_review_at: nextReviewDate,
               })
               .select('id')
               .single();
@@ -297,16 +331,18 @@ export async function POST(req: Request) {
               score: finalScore,
               feedback: essayResult.feedback,
               pre_retention: 0.45,
-              post_stability: passed ? 72.0 : 24.0,
+              post_stability: nextStability,
               evaluated_by_provider: 'hermes',
             });
           }
 
           // C. Record in reflections (Ngroso Pillar)
+          // Tagged so the dashboard can distinguish this evaluation answer from a
+          // genuine learner self-reflection (see isZenQuizReflection in horizon service).
           await dbClient.from('reflections').insert({
             learner_id: learnerId,
             topic_id: targetTopicId,
-            reflection_notes: essayAnswer,
+            reflection_notes: `${ZEN_QUIZ_REFLECTION_PREFIX} ${essayAnswer}`,
             confidence_rating: Math.max(1, Math.min(5, Math.round(finalScore * 5))),
             difficulty_rating: 3,
             energy_level: 4,

@@ -185,21 +185,21 @@ export function LearningContextSidebar({
   return (
     <aside
       className={cn(
-        'w-full bg-white flex flex-col h-full overflow-y-auto dialectic-scrollbar p-5 gap-5 select-none shrink-0',
+        'w-full bg-white dark:bg-[#101c1e] text-[#16282d] dark:text-[#e5ede9] flex flex-col h-full overflow-y-auto dialectic-scrollbar p-5 gap-5 select-none shrink-0 transition-colors duration-200',
         className
       )}
     >
       {/* Executive Header */}
-      <div className="flex items-center justify-between pb-3.5 border-b border-[#16282d]/08">
+      <div className="flex items-center justify-between pb-3.5 border-b border-[#16282d]/08 dark:border-white/10">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-[#16282d] text-[#fcf9f2] flex items-center justify-center shadow-xs">
+          <div className="w-8 h-8 rounded-xl bg-[#16282d] dark:bg-[#182a2e] text-[#fcf9f2] flex items-center justify-center shadow-xs">
             <Compass className="w-4 h-4 text-[#95d5b2]" />
           </div>
           <div>
-            <h3 className="text-xs font-bold uppercase tracking-wider text-[#16282d]">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-[#16282d] dark:text-[#e5ede9]">
               Konteks Dialektika
             </h3>
-            <p className="text-[10px] text-[#16282d]/50 font-mono">Pamong Belajar Mandiri</p>
+            <p className="text-[10px] text-[#16282d]/50 dark:text-[#e5ede9]/50 font-mono">Pamong Belajar Mandiri</p>
           </div>
         </div>
         <div className="flex items-center gap-2">
@@ -217,7 +217,7 @@ export function LearningContextSidebar({
               type="button"
               onClick={onCollapse}
               title="Ciutkan ke Bilah Ikon (Layar Luas)"
-              className="p-1.5 rounded-lg text-[#16282d]/50 hover:text-[#16282d] hover:bg-[#16282d]/06 transition-colors"
+              className="p-1.5 rounded-lg text-[#16282d]/50 dark:text-[#e5ede9]/50 hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#16282d]/06 dark:hover:bg-white/08 transition-colors"
             >
               <PanelRightClose className="w-3.5 h-3.5" />
             </button>
@@ -226,14 +226,14 @@ export function LearningContextSidebar({
       </div>
 
       {/* Card 1: Fokus Materi Sprint Aktif (Bento Style) */}
-      <div className="p-4 rounded-2xl bg-[#fcf9f2] border border-[#16282d]/08 shadow-2xs space-y-3">
+      <div className="p-4 rounded-2xl bg-[#fcf9f2] dark:bg-[#142327] border border-[#16282d]/08 dark:border-white/10 shadow-2xs space-y-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#2d6a4f] uppercase tracking-wider">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#2d6a4f] animate-pulse" />
+          <div className="flex items-center gap-1.5 text-[10px] font-semibold text-[#2d6a4f] dark:text-[#95d5b2] uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#2d6a4f] dark:bg-[#52b788] animate-pulse" />
             {isCompleted ? 'Modul 01 Tuntas' : 'Sprint Belajar Aktif'}
           </div>
           {score > 0 && (
-            <span className="text-[10px] font-mono font-bold text-[#2d6a4f] bg-[#2d6a4f]/10 px-2 py-0.5 rounded-md">
+            <span className="text-[10px] font-mono font-bold text-[#2d6a4f] dark:text-[#95d5b2] bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/25 px-2 py-0.5 rounded-md">
               Skor: {Math.round(score * 100)}%
             </span>
           )}
@@ -246,27 +246,27 @@ export function LearningContextSidebar({
               type="button"
               onClick={() => setIsTopicDropdownOpen((prev) => !prev)}
               disabled={isSwitchingTopic}
-              className="w-full flex items-center justify-between p-2 rounded-xl bg-white border border-[#16282d]/10 hover:border-[#2d6a4f]/40 hover:bg-[#faf8f5] transition-all text-left shadow-2xs group"
+              className="w-full flex items-center justify-between p-2 rounded-xl bg-white dark:bg-[#182a2e] border border-[#16282d]/10 dark:border-white/10 hover:border-[#2d6a4f]/40 hover:bg-[#faf8f5] dark:hover:bg-[#1f343a] transition-all text-left shadow-2xs group"
             >
               <div className="flex items-center gap-2 overflow-hidden flex-1 mr-1">
-                <Compass className="w-3.5 h-3.5 text-[#2d6a4f] shrink-0 group-hover:rotate-45 transition-transform" />
-                <span className="text-[11px] font-bold text-[#16282d] truncate">
+                <Compass className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2] shrink-0 group-hover:rotate-45 transition-transform" />
+                <span className="text-[11px] font-bold text-[#16282d] dark:text-[#e5ede9] truncate">
                   {isSwitchingTopic ? 'Beralih kurikulum...' : activeTopic}
                 </span>
               </div>
               <ChevronDown
                 className={cn(
-                  'w-3.5 h-3.5 text-[#16282d]/50 transition-transform shrink-0',
+                  'w-3.5 h-3.5 text-[#16282d]/50 dark:text-[#e5ede9]/50 transition-transform shrink-0',
                   isTopicDropdownOpen && 'rotate-180'
                 )}
               />
             </button>
 
             {isTopicDropdownOpen && (
-              <div className="absolute z-30 top-full mt-1.5 left-0 right-0 bg-white border border-[#16282d]/12 rounded-xl shadow-lg p-1.5 space-y-1 max-h-56 overflow-y-auto dialectic-scrollbar animate-in fade-in slide-in-from-top-1 duration-150">
-                <div className="px-2 py-1 text-[9px] font-mono uppercase tracking-wider text-[#16282d]/45 font-bold border-b border-[#16282d]/06 flex items-center justify-between">
+              <div className="absolute z-30 top-full mt-1.5 left-0 right-0 bg-white dark:bg-[#142327] border border-[#16282d]/12 dark:border-white/10 rounded-xl shadow-lg p-1.5 space-y-1 max-h-56 overflow-y-auto dialectic-scrollbar animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="px-2 py-1 text-[9px] font-mono uppercase tracking-wider text-[#16282d]/45 dark:text-[#e5ede9]/45 font-bold border-b border-[#16282d]/06 dark:border-white/10 flex items-center justify-between">
                   <span>Pilih Kurikulum Belajar</span>
-                  <span className="text-[#2d6a4f] font-mono">{availableTopics.length} Topik</span>
+                  <span className="text-[#2d6a4f] dark:text-[#95d5b2] font-mono">{availableTopics.length} Topik</span>
                 </div>
                 {availableTopics.map((topic) => {
                   const isCurrent = topic.id === topicId || topic.title === activeTopic;
@@ -283,18 +283,18 @@ export function LearningContextSidebar({
                       className={cn(
                         'w-full text-left p-2 rounded-lg text-xs flex items-center justify-between transition-colors',
                         isCurrent
-                          ? 'bg-[#cbead9]/35 text-[#1b4332] font-bold'
-                          : 'hover:bg-[#f6f3ec] text-[#16282d]/80'
+                          ? 'bg-[#cbead9]/35 dark:bg-[#2d6a4f]/30 text-[#1b4332] dark:text-[#95d5b2] font-bold'
+                          : 'hover:bg-[#f6f3ec] dark:hover:bg-white/06 text-[#16282d]/80 dark:text-[#e5ede9]/80'
                       )}
                     >
                       <span className="truncate pr-2">{topic.title}</span>
                       <div className="flex items-center gap-1.5 shrink-0">
                         {topic.status === 'active' && (
-                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[#2d6a4f]/10 text-[#2d6a4f] font-semibold">
+                          <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/25 text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">
                             Aktif
                           </span>
                         )}
-                        {isCurrent && <Check className="w-3.5 h-3.5 text-[#2d6a4f]" />}
+                        {isCurrent && <Check className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />}
                       </div>
                     </button>
                   );
@@ -305,29 +305,29 @@ export function LearningContextSidebar({
         )}
 
         <div>
-          <h4 className="text-xs font-bold text-[#16282d] leading-snug">
+          <h4 className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] leading-snug">
             {activeTopic}
           </h4>
-          <p className="text-[11px] text-[#16282d]/65 mt-1 leading-relaxed line-clamp-3">
+          <p className="text-[11px] text-[#16282d]/65 dark:text-[#e5ede9]/65 mt-1 leading-relaxed line-clamp-3">
             {topicDescription}
           </p>
         </div>
 
         {/* Mini progress bar */}
         <div className="space-y-1.5 pt-1">
-          <div className="flex items-center justify-between text-[10px] font-mono text-[#16282d]/60">
+          <div className="flex items-center justify-between text-[10px] font-mono text-[#16282d]/60 dark:text-[#e5ede9]/60">
             <span>Cakupan Sub-Topik</span>
-            <span className="font-bold text-[#2d6a4f]">
+            <span className="font-bold text-[#2d6a4f] dark:text-[#95d5b2]">
               {coveredCount}/{totalSubtopics} ({progressPercent}%)
             </span>
           </div>
-          <div className="w-full h-1.5 rounded-full bg-[#16282d]/10 overflow-hidden">
+          <div className="w-full h-1.5 rounded-full bg-[#16282d]/10 dark:bg-white/10 overflow-hidden">
             <div
-              className="h-full bg-[#2d6a4f] rounded-full transition-all duration-500"
+              className="h-full bg-[#2d6a4f] dark:bg-[#52b788] rounded-full transition-all duration-500"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
-          <div className="text-[9px] text-[#16282d]/45">
+          <div className="text-[9px] text-[#16282d]/45 dark:text-[#e5ede9]/45">
             Syarat lulus: minimal {minToPass} sub-topik teruji (70%)
           </div>
         </div>
@@ -337,10 +337,10 @@ export function LearningContextSidebar({
       {subtopics.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#16282d]/50">
+            <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#16282d]/50 dark:text-[#e5ede9]/50">
               Area Materi yang Diuji
             </h4>
-            <span className="text-[10px] font-mono text-[#2d6a4f]">
+            <span className="text-[10px] font-mono text-[#2d6a4f] dark:text-[#95d5b2]">
               {coveredCount}/{totalSubtopics}
             </span>
           </div>
@@ -359,17 +359,17 @@ export function LearningContextSidebar({
                   className={cn(
                     'p-2 rounded-xl text-[11px] leading-relaxed flex items-start gap-2 border transition-all cursor-pointer',
                     isCovered
-                      ? 'bg-[#cbead9]/30 border-[#2d6a4f]/25 text-[#1b4332]'
-                      : 'bg-white border-[#16282d]/08 text-[#16282d]/80 hover:bg-[#f6f3ec] hover:border-[#2d6a4f]/30'
+                      ? 'bg-[#cbead9]/30 dark:bg-[#2d6a4f]/25 border-[#2d6a4f]/25 dark:border-[#52b788]/30 text-[#1b4332] dark:text-[#95d5b2]'
+                      : 'bg-white dark:bg-[#142327] border-[#16282d]/08 dark:border-white/10 text-[#16282d]/80 dark:text-[#e5ede9]/80 hover:bg-[#f6f3ec] dark:hover:bg-[#1b2d32] hover:border-[#2d6a4f]/30'
                   )}
                   title={isCovered ? 'Sub-topik sudah terbukti dikuasai' : 'Klik untuk mengajukan pertanyaan tentang sub-topik ini'}
                 >
                   {isCovered ? (
-                    <CheckCircle2 className="w-3.5 h-3.5 text-[#2d6a4f] shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2] shrink-0 mt-0.5" />
                   ) : (
-                    <span className="w-3.5 h-3.5 rounded-full border border-[#16282d]/30 shrink-0 mt-0.5" />
+                    <span className="w-3.5 h-3.5 rounded-full border border-[#16282d]/30 dark:border-white/30 shrink-0 mt-0.5" />
                   )}
-                  <span className={cn('flex-1', isCovered ? 'line-through text-[#1b4332]/70' : 'font-medium')}>
+                  <span className={cn('flex-1', isCovered ? 'line-through text-[#1b4332]/70 dark:text-[#95d5b2]/70' : 'font-medium')}>
                     {st}
                   </span>
                 </div>
@@ -380,16 +380,16 @@ export function LearningContextSidebar({
       )}
 
       {/* Card 3: Peta Alur Tri-Nga (Ki Hadjar Dewantara) */}
-      <div className="p-4 rounded-2xl bg-[#fcf9f2] border border-[#16282d]/10 shadow-2xs space-y-3.5">
+      <div className="p-4 rounded-2xl bg-[#fcf9f2] dark:bg-[#142327] border border-[#16282d]/10 dark:border-white/10 shadow-2xs space-y-3.5">
         {/* Header & Milestone Status */}
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-1.5">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-[#16282d]">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-[#16282d] dark:text-[#e5ede9]">
                 Alur Pedagogis Tri-Nga
               </h4>
             </div>
-            <p className="text-[10px] text-[#16282d]/50 font-medium">
+            <p className="text-[10px] text-[#16282d]/50 dark:text-[#e5ede9]/50 font-medium">
               Ki Hadjar Dewantara • Nomadic Compass
             </p>
           </div>
@@ -397,13 +397,13 @@ export function LearningContextSidebar({
             className={cn(
               'text-[10px] font-mono font-bold px-2 py-0.5 rounded-full border',
               completedStages === 3
-                ? 'bg-[#2d6a4f]/15 border-[#2d6a4f]/30 text-[#2d6a4f]'
+                ? 'bg-[#2d6a4f]/15 border-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]'
                 : completedStages > 0
-                ? 'bg-[#d97706]/15 border-[#d97706]/30 text-[#d97706]'
-                : 'bg-[#16282d]/05 border-[#16282d]/10 text-[#16282d]/60'
+                ? 'bg-[#d97706]/15 border-[#d97706]/30 text-[#d97706] dark:text-[#fde68a]'
+                : 'bg-[#16282d]/05 border-[#16282d]/10 dark:border-white/10 text-[#16282d]/60 dark:text-[#e5ede9]/60'
             )}
           >
-            {completedStages === 3 ? '🏆 3/3 Paripurna' : `${completedStages}/3 Selesai`}
+            {completedStages === 3 ? '3/3 Paripurna' : `${completedStages}/3 Selesai`}
           </span>
         </div>
 
@@ -412,19 +412,19 @@ export function LearningContextSidebar({
           <div
             className={cn(
               'rounded-full transition-all duration-500',
-              ngertiPassed ? 'bg-[#2d6a4f]' : 'bg-[#16282d]/15'
+              ngertiPassed ? 'bg-[#2d6a4f] dark:bg-[#52b788]' : 'bg-[#16282d]/15 dark:bg-white/10'
             )}
           />
           <div
             className={cn(
               'rounded-full transition-all duration-500',
-              nglakoniVerified ? 'bg-[#2d6a4f]' : nglakoniUnlocked ? 'bg-[#d97706]' : 'bg-[#16282d]/15'
+              nglakoniVerified ? 'bg-[#2d6a4f] dark:bg-[#52b788]' : nglakoniUnlocked ? 'bg-[#d97706] dark:bg-amber-500' : 'bg-[#16282d]/15 dark:bg-white/10'
             )}
           />
           <div
             className={cn(
               'rounded-full transition-all duration-500',
-              hasReflection ? 'bg-[#2d6a4f]' : ngrosoUnlocked ? 'bg-[#3b82f6]' : 'bg-[#16282d]/15'
+              hasReflection ? 'bg-[#2d6a4f] dark:bg-[#52b788]' : ngrosoUnlocked ? 'bg-[#3b82f6] dark:bg-blue-500' : 'bg-[#16282d]/15 dark:bg-white/10'
             )}
           />
         </div>
@@ -438,14 +438,14 @@ export function LearningContextSidebar({
               className={cn(
                 'absolute -left-[15px] top-6 bottom-[-14px] transition-all duration-300',
                 ngertiPassed
-                  ? 'w-0.5 bg-[#2d6a4f]'
-                  : 'w-0 border-l border-dashed border-[#16282d]/25'
+                  ? 'w-0.5 bg-[#2d6a4f] dark:bg-[#52b788]'
+                  : 'w-0 border-l border-dashed border-[#16282d]/25 dark:border-white/20'
               )}
             />
 
             <div
               className={cn(
-                'absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ring-4 ring-[#fcf9f2] shadow-xs transition-all z-10',
+                'absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ring-4 ring-[#fcf9f2] dark:ring-[#142327] shadow-xs transition-all z-10',
                 ngertiPassed ? 'bg-[#2d6a4f] text-white' : 'bg-[#2d6a4f] text-white ring-emerald-500/30'
               )}
             >
@@ -456,24 +456,24 @@ export function LearningContextSidebar({
               className={cn(
                 'p-3 rounded-xl border border-l-4 transition-all text-xs space-y-1',
                 ngertiPassed
-                  ? 'bg-[#e8f5e9] border-[#2d6a4f]/30 border-l-[#2d6a4f]'
-                  : 'bg-[#e8f5e9] border-[#2d6a4f]/40 border-l-[#2d6a4f] shadow-xs'
+                  ? 'bg-[#e8f5e9] dark:bg-[#153428] border-[#2d6a4f]/30 dark:border-[#52b788]/30 border-l-[#2d6a4f] dark:border-l-[#52b788]'
+                  : 'bg-[#e8f5e9] dark:bg-[#153428] border-[#2d6a4f]/40 dark:border-[#52b788]/40 border-l-[#2d6a4f] dark:border-l-[#52b788] shadow-xs'
               )}
             >
               <div className="flex items-center justify-between">
-                <span className="font-bold text-[#1b4332]">01. Ngerti (Paham Konsep)</span>
+                <span className="font-bold text-[#1b4332] dark:text-[#d1fae5]">01. Ngerti (Paham Konsep)</span>
                 {ngertiPassed ? (
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#2d6a4f]/20 text-[#1b4332]">
+                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#2d6a4f]/20 dark:bg-[#2d6a4f]/40 text-[#1b4332] dark:text-[#d1fae5]">
                     Lolos {ngertiScore}%
                   </span>
                 ) : (
-                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#2d6a4f]/20 text-[#1b4332] flex items-center gap-1">
-                    <span className="w-1.5 h-1.5 rounded-full bg-[#2d6a4f] animate-pulse" />
+                  <span className="text-[10px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#2d6a4f]/20 dark:bg-[#2d6a4f]/40 text-[#1b4332] dark:text-[#d1fae5] flex items-center gap-1">
+                    <span className="w-1.5 h-1.5 rounded-full bg-[#2d6a4f] dark:bg-[#52b788] animate-pulse" />
                     Sedang Aktif
                   </span>
                 )}
               </div>
-              <p className="text-[11px] text-[#1b4332]/80 leading-relaxed">
+              <p className="text-[11px] text-[#1b4332]/80 dark:text-[#d1fae5]/80 leading-relaxed">
                 {ngertiPassed
                   ? `Uji Sokratis tuntas. Seluruh ${ngertiCovered} sub-topik terbukti dikuasai lewat dialektika Hermes.`
                   : `Bimbingan dialektika Sokratis di ruang ini. Teruji: ${ngertiCovered}/${ngertiTotal} sub-topik.`}
@@ -488,21 +488,21 @@ export function LearningContextSidebar({
               className={cn(
                 'absolute -left-[15px] top-6 bottom-[-14px] transition-all duration-300',
                 nglakoniVerified
-                  ? 'w-0.5 bg-[#2d6a4f]'
+                  ? 'w-0.5 bg-[#2d6a4f] dark:bg-[#52b788]'
                   : nglakoniUnlocked
-                  ? 'w-0.5 bg-[#d97706]/60'
-                  : 'w-0 border-l border-dashed border-[#16282d]/20'
+                  ? 'w-0.5 bg-[#d97706]/60 dark:bg-amber-500/60'
+                  : 'w-0 border-l border-dashed border-[#16282d]/20 dark:border-white/20'
               )}
             />
 
             <div
               className={cn(
-                'absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ring-4 ring-[#fcf9f2] shadow-xs transition-all z-10',
+                'absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ring-4 ring-[#fcf9f2] dark:ring-[#142327] shadow-xs transition-all z-10',
                 nglakoniVerified
                   ? 'bg-[#2d6a4f] text-white'
                   : nglakoniUnlocked
                   ? 'bg-[#d97706] text-white ring-amber-500/30'
-                  : 'bg-[#16282d]/12 text-[#16282d]/40'
+                  : 'bg-[#16282d]/12 dark:bg-white/10 text-[#16282d]/40 dark:text-[#e5ede9]/40'
               )}
             >
               {nglakoniVerified ? <Check className="w-3 h-3 text-white" /> : '02'}
@@ -512,10 +512,10 @@ export function LearningContextSidebar({
               className={cn(
                 'p-3 rounded-xl border transition-all text-xs space-y-1.5',
                 nglakoniVerified
-                  ? 'bg-[#e8f5e9] border-[#2d6a4f]/30 border-l-4 border-l-[#2d6a4f]'
+                  ? 'bg-[#e8f5e9] dark:bg-[#153428] border-[#2d6a4f]/30 dark:border-[#52b788]/30 border-l-4 border-l-[#2d6a4f] dark:border-l-[#52b788]'
                   : nglakoniUnlocked
-                  ? 'bg-[#fef3c7] border-[#d97706]/40 border-l-4 border-l-[#d97706] shadow-xs'
-                  : 'bg-[#16282d]/[0.02] border-[#16282d]/10 border-l-2 border-l-[#16282d]/20 text-[#16282d]/50'
+                  ? 'bg-[#fef3c7] dark:bg-[#3d2c12] border-[#d97706]/40 dark:border-amber-600/40 border-l-4 border-l-[#d97706] dark:border-l-amber-500 shadow-xs'
+                  : 'bg-[#16282d]/[0.02] dark:bg-white/[0.02] border-[#16282d]/10 dark:border-white/10 border-l-2 border-l-[#16282d]/20 dark:border-l-white/20 text-[#16282d]/50 dark:text-[#e5ede9]/50'
               )}
             >
               <div className="flex items-center justify-between">
@@ -523,10 +523,10 @@ export function LearningContextSidebar({
                   className={cn(
                     'font-bold',
                     nglakoniVerified
-                      ? 'text-[#1b4332]'
+                      ? 'text-[#1b4332] dark:text-[#d1fae5]'
                       : nglakoniUnlocked
-                      ? 'text-[#92400e]'
-                      : 'text-[#16282d]/60'
+                      ? 'text-[#92400e] dark:text-[#fde68a]'
+                      : 'text-[#16282d]/60 dark:text-[#e5ede9]/60'
                   )}
                 >
                   02. Nglakoni (Aksi Nyata)
@@ -535,12 +535,12 @@ export function LearningContextSidebar({
                   className={cn(
                     'text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded flex items-center gap-1',
                     nglakoniVerified
-                      ? 'bg-[#2d6a4f]/20 text-[#1b4332]'
+                      ? 'bg-[#2d6a4f]/20 dark:bg-[#2d6a4f]/40 text-[#1b4332] dark:text-[#d1fae5]'
                       : nglakoniStatus === 'pending'
-                      ? 'bg-[#d97706]/20 text-[#92400e]'
+                      ? 'bg-[#d97706]/20 dark:bg-[#d97706]/40 text-[#92400e] dark:text-[#fde68a]'
                       : nglakoniUnlocked
-                      ? 'bg-[#d97706]/20 text-[#92400e]'
-                      : 'bg-[#16282d]/06 text-[#16282d]/45'
+                      ? 'bg-[#d97706]/20 dark:bg-[#d97706]/40 text-[#92400e] dark:text-[#fde68a]'
+                      : 'bg-[#16282d]/06 dark:bg-white/08 text-[#16282d]/45 dark:text-[#e5ede9]/45'
                   )}
                 >
                   {nglakoniVerified ? (
@@ -561,10 +561,10 @@ export function LearningContextSidebar({
               <p className={cn(
                 'text-[11px] leading-relaxed',
                 nglakoniVerified
-                  ? 'text-[#1b4332]/80'
+                  ? 'text-[#1b4332]/80 dark:text-[#d1fae5]/80'
                   : nglakoniUnlocked
-                  ? 'text-[#92400e]/85'
-                  : 'text-[#16282d]/50'
+                  ? 'text-[#92400e]/85 dark:text-[#fde68a]/85'
+                  : 'text-[#16282d]/50 dark:text-[#e5ede9]/50'
               )}>
                 {nglakoniVerified
                   ? 'Karya fisik penerapan konsep telah diverifikasi Pamong & AI Vision.'
@@ -581,26 +581,26 @@ export function LearningContextSidebar({
                     <Link
                       href={topicId ? `/pipelines?topicId=${topicId}` : '/pipelines'}
                       title="Lihat Galeri Karya Terverifikasi di Nglakoni Workspace"
-                      className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white border border-[#2d6a4f]/25 hover:border-[#2d6a4f]/60 hover:bg-[#cbead9]/15 text-[#1b4332] shadow-2xs hover:shadow-xs transition-all duration-200 group"
+                      className="w-full flex items-center justify-between p-2.5 rounded-xl bg-white dark:bg-[#16282d] border border-[#2d6a4f]/25 dark:border-white/10 hover:border-[#2d6a4f]/60 hover:bg-[#cbead9]/15 dark:hover:bg-[#1f373d] text-[#1b4332] dark:text-[#95d5b2] shadow-2xs hover:shadow-xs transition-all duration-200 group"
                     >
                       <div className="flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-lg bg-[#2d6a4f]/10 text-[#2d6a4f] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                        <div className="w-6 h-6 rounded-lg bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/25 text-[#2d6a4f] dark:text-[#95d5b2] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                           <Sparkles className="w-3.5 h-3.5" />
                         </div>
-                        <span className="text-xs font-bold text-[#16282d] group-hover:text-[#2d6a4f] transition-colors">
+                        <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] group-hover:text-[#2d6a4f] dark:group-hover:text-[#95d5b2] transition-colors">
                           Lihat Galeri Karya
                         </span>
                       </div>
-                      <div className="flex items-center gap-1 text-[10px] font-mono text-[#2d6a4f] font-semibold">
+                      <div className="flex items-center gap-1 text-[10px] font-mono text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">
                         <span>Galeri</span>
-                        <ArrowUpRight className="w-3.5 h-3.5 text-[#2d6a4f] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                        <ArrowUpRight className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </div>
                     </Link>
                   ) : (
                     <Link
                       href={topicId ? `/pipelines?topicId=${topicId}` : '/pipelines'}
                       title="Buka Workspace Nglakoni untuk unggah bukti karya fisik"
-                      className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#16282d] hover:bg-[#2c3e43] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
+                      className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#16282d] dark:bg-[#1d353b] hover:bg-[#2c3e43] dark:hover:bg-[#274850] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
                     >
                       <div className="flex items-center gap-2">
                         <div className="w-6 h-6 rounded-lg bg-white/15 text-[#95d5b2] flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
@@ -625,12 +625,12 @@ export function LearningContextSidebar({
           <div className="relative">
             <div
               className={cn(
-                'absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ring-4 ring-[#fcf9f2] shadow-xs transition-all z-10',
+                'absolute -left-6 top-0.5 w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ring-4 ring-[#fcf9f2] dark:ring-[#142327] shadow-xs transition-all z-10',
                 hasReflection
                   ? 'bg-[#2d6a4f] text-white'
                   : ngrosoUnlocked
                   ? 'bg-[#4f46e5] text-white ring-indigo-500/30'
-                  : 'bg-[#16282d]/12 text-[#16282d]/40'
+                  : 'bg-[#16282d]/12 dark:bg-white/10 text-[#16282d]/40 dark:text-[#e5ede9]/40'
               )}
             >
               {hasReflection ? <Check className="w-3 h-3 text-white" /> : '03'}
@@ -640,10 +640,10 @@ export function LearningContextSidebar({
               className={cn(
                 'p-3 rounded-xl border transition-all text-xs space-y-1',
                 hasReflection
-                  ? 'bg-[#e8f5e9] border-[#2d6a4f]/30 border-l-4 border-l-[#2d6a4f]'
+                  ? 'bg-[#e8f5e9] dark:bg-[#153428] border-[#2d6a4f]/30 dark:border-[#52b788]/30 border-l-4 border-l-[#2d6a4f] dark:border-l-[#52b788]'
                   : ngrosoUnlocked
-                  ? 'bg-[#e0e7ff] border-[#4f46e5]/40 border-l-4 border-l-[#4f46e5] shadow-xs'
-                  : 'bg-[#16282d]/[0.02] border-[#16282d]/10 border-l-2 border-l-[#16282d]/20 text-[#16282d]/50'
+                  ? 'bg-[#e0e7ff] dark:bg-[#1e1e4a] border-[#4f46e5]/40 dark:border-indigo-400/40 border-l-4 border-l-[#4f46e5] dark:border-l-indigo-400 shadow-xs'
+                  : 'bg-[#16282d]/[0.02] dark:bg-white/[0.02] border-[#16282d]/10 dark:border-white/10 border-l-2 border-l-[#16282d]/20 dark:border-l-white/20 text-[#16282d]/50 dark:text-[#e5ede9]/50'
               )}
             >
               <div className="flex items-center justify-between">
@@ -651,10 +651,10 @@ export function LearningContextSidebar({
                   className={cn(
                     'font-bold',
                     hasReflection
-                      ? 'text-[#1b4332]'
+                      ? 'text-[#1b4332] dark:text-[#d1fae5]'
                       : ngrosoUnlocked
-                      ? 'text-[#3730a3]'
-                      : 'text-[#16282d]/60'
+                      ? 'text-[#3730a3] dark:text-[#c7d2fe]'
+                      : 'text-[#16282d]/60 dark:text-[#e5ede9]/60'
                   )}
                 >
                   03. Ngroso (Retensi Nalar)
@@ -663,10 +663,10 @@ export function LearningContextSidebar({
                   className={cn(
                     'text-[10px] font-mono font-semibold px-1.5 py-0.2 rounded flex items-center gap-1',
                     hasReflection
-                      ? 'bg-[#2d6a4f]/20 text-[#1b4332]'
+                      ? 'bg-[#2d6a4f]/20 dark:bg-[#2d6a4f]/40 text-[#1b4332] dark:text-[#d1fae5]'
                       : ngrosoUnlocked
-                      ? 'bg-[#4f46e5]/20 text-[#3730a3]'
-                      : 'bg-[#16282d]/06 text-[#16282d]/45'
+                      ? 'bg-[#4f46e5]/20 dark:bg-[#4f46e5]/40 text-[#3730a3] dark:text-[#c7d2fe]'
+                      : 'bg-[#16282d]/06 dark:bg-white/08 text-[#16282d]/45 dark:text-[#e5ede9]/45'
                   )}
                 >
                   {hasReflection ? (
@@ -684,10 +684,10 @@ export function LearningContextSidebar({
               <p className={cn(
                 'text-[11px] leading-relaxed',
                 hasReflection
-                  ? 'text-[#1b4332]/80'
+                  ? 'text-[#1b4332]/80 dark:text-[#d1fae5]/80'
                   : ngrosoUnlocked
-                  ? 'text-[#3730a3]/85'
-                  : 'text-[#16282d]/50'
+                  ? 'text-[#3730a3]/85 dark:text-[#c7d2fe]/85'
+                  : 'text-[#16282d]/50 dark:text-[#e5ede9]/50'
               )}>
                 {hasReflection
                   ? `Refleksi filosofis tercatat di Memory Vault. Retensi nalar: ${retentionRate}%.`
@@ -702,14 +702,14 @@ export function LearningContextSidebar({
                     type="button"
                     onClick={onOpenQuiz}
                     title="Buka Zen Focus Quiz untuk membersihkan memory fog dan validasi Modul 03"
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#2d6a4f] hover:bg-[#1b4332] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
+                    className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#2d6a4f] dark:bg-[#1f543d] hover:bg-[#1b4332] dark:hover:bg-[#2d6a4f] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
                   >
                     <div className="flex items-center gap-2">
                       <div className="w-6 h-6 rounded-lg bg-white/15 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
                         <Sparkles className="w-3.5 h-3.5 text-[#95d5b2]" />
                       </div>
                       <span className="text-xs font-bold text-[#fcf9f2]">
-                        {hasReflection ? 'Uji Ulang Retensi Zen 🧠' : 'Mulai Kuis Zen Focus 🧠'}
+                        {hasReflection ? 'Uji Ulang Retensi Zen' : 'Mulai Kuis Zen Focus'}
                       </span>
                     </div>
                     <div className="flex items-center gap-1 text-[10px] font-mono text-[#95d5b2] font-semibold">
@@ -727,10 +727,10 @@ export function LearningContextSidebar({
       {/* Card 4: Pustaka Pemantik Dialektika Cepat */}
       <div className="space-y-2.5 flex-1">
         <div className="flex items-center justify-between">
-          <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#16282d]/50">
+          <h4 className="text-[11px] font-bold uppercase tracking-wider text-[#16282d]/50 dark:text-[#e5ede9]/50">
             Pemantik Dialektika Cepat
           </h4>
-          <span className="text-[10px] text-[#2d6a4f] font-semibold">1-Klik Input</span>
+          <span className="text-[10px] text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">1-Klik Input</span>
         </div>
 
         <div className="space-y-2">
@@ -746,20 +746,20 @@ export function LearningContextSidebar({
                     onCollapse?.();
                   }
                 }}
-                className="w-full text-left p-2.5 rounded-xl bg-white border border-[#16282d]/08 hover:border-[#2d6a4f]/50 hover:bg-[#fcf9f2] hover:shadow-xs transition-all duration-200 group relative"
+                className="w-full text-left p-2.5 rounded-xl bg-white dark:bg-[#142327] border border-[#16282d]/08 dark:border-white/10 hover:border-[#2d6a4f]/50 hover:bg-[#fcf9f2] dark:hover:bg-[#192d33] hover:shadow-xs transition-all duration-200 group relative"
               >
                 <div className="flex items-center justify-between mb-0.5">
                   <div className="flex items-center gap-1.5">
-                    <IconComponent className="w-3.5 h-3.5 text-[#2d6a4f] group-hover:scale-110 transition-transform" />
-                    <span className="text-xs font-bold text-[#16282d] group-hover:text-[#2d6a4f] transition-colors">
+                    <IconComponent className="w-3.5 h-3.5 text-[#2d6a4f] dark:text-[#95d5b2] group-hover:scale-110 transition-transform" />
+                    <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] group-hover:text-[#2d6a4f] dark:group-hover:text-[#95d5b2] transition-colors">
                       {item.label}
                     </span>
                   </div>
-                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[#16282d]/05 text-[#16282d]/60 font-semibold group-hover:bg-[#2d6a4f]/10 group-hover:text-[#2d6a4f]">
+                  <span className="text-[9px] font-mono px-1.5 py-0.2 rounded bg-[#16282d]/05 dark:bg-white/06 text-[#16282d]/60 dark:text-[#e5ede9]/60 font-semibold group-hover:bg-[#2d6a4f]/10 group-hover:text-[#2d6a4f] dark:group-hover:text-[#95d5b2]">
                     {item.tag}
                   </span>
                 </div>
-                <p className="text-[10px] text-[#16282d]/50 pl-5">
+                <p className="text-[10px] text-[#16282d]/50 dark:text-[#e5ede9]/50 pl-5">
                   {item.subtext}
                 </p>
               </button>
@@ -769,17 +769,17 @@ export function LearningContextSidebar({
       </div>
 
       {/* Card 5: Ruang Belajar Privat */}
-      <div className="p-3.5 rounded-2xl bg-[#f4efe4]/70 border border-[#16282d]/08 space-y-1.5">
-        <div className="flex items-center justify-between text-xs font-bold text-[#16282d]">
+      <div className="p-3.5 rounded-2xl bg-[#f4efe4]/70 dark:bg-[#142327] border border-[#16282d]/08 dark:border-white/10 space-y-1.5">
+        <div className="flex items-center justify-between text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
           <span className="flex items-center gap-1.5">
-            <ShieldCheck className="w-4 h-4 text-[#2d6a4f]" />
+            <ShieldCheck className="w-4 h-4 text-[#2d6a4f] dark:text-[#95d5b2]" />
             Ruang Belajar Privat
           </span>
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#2d6a4f]/15 text-[#2d6a4f] font-semibold">
+          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#2d6a4f]/15 dark:bg-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">
             Tersinkronisasi
           </span>
         </div>
-        <p className="text-[10px] text-[#16282d]/65 leading-relaxed">
+        <p className="text-[10px] text-[#16282d]/65 dark:text-[#e5ede9]/65 leading-relaxed">
           Dialog reflektif ini tersimpan privat dan tersinkronisasi otomatis antara WhatsApp bot dan Web Workspace.
         </p>
       </div>

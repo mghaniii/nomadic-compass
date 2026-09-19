@@ -36,6 +36,14 @@ interface Profile {
   account_role: AccountRole | null;
 }
 
+interface Learner {
+  id: string;
+  display_name: string;
+  timezone: string;
+  locale: string;
+  persona_mode: 'sokratis' | 'santai' | 'sarkas';
+}
+
 interface AccountSummary {
   id: string;
   name: string;
@@ -47,6 +55,7 @@ interface AccountSummary {
 interface AuthContextValue {
   user: User | null;
   profile: Profile | null;
+  learner: Learner | null;
   /**
    * Session-level loading. Flips to false as soon as we know whether
    * a user is signed in, *without* waiting for the profile row. Use
@@ -62,11 +71,16 @@ interface AuthContextValue {
    * and may take the "not opted in" branch incorrectly.
    */
   profileLoading: boolean;
+  learnerLoading: boolean;
   signOut: () => Promise<void>;
   /** Re-fetch the current user's profile row — call after a save from
    *  the settings form so header/sidebar reflect the change without a
    *  full page reload. */
   refreshProfile: () => Promise<void>;
+  /** Re-fetch the current user's learner data — call after a save from
+   *  the settings form so the UI reflects the change without a
+   *  full page reload. */
+  refreshLearner: () => Promise<void>;
 
   // ----------------------------------------------------------
   // Account-scoped context (added by the account-sharing series)
@@ -113,6 +127,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [learner, setLearner] = useState<Learner | null>(null);
   const [account, setAccount] = useState<AccountSummary | null>(null);
   const [loading, setLoading] = useState(true);
   // Tracked separately from `loading`. The session settles fast (one
@@ -120,6 +135,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // settles later. Callers that gate on `profile.*` need to know which
   // window they're in — see the type doc above.
   const [profileLoading, setProfileLoading] = useState(true);
+  const [learnerLoading, setLearnerLoading] = useState(true);
 
   // Shared across init, auth-state-change listener, and the exposed
   // refreshProfile() callback. Reads the current session's user id and
@@ -206,6 +222,60 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const fetchLearner = useCallback(async (userId: string) => {
+    const supabase = createClient();
+    setLearnerLoading(true);
+    try {
+      // `learners` is keyed by its own UUID, not the auth uid — the link table
+      // is the only bridge. Querying `.eq('id', userId)` always missed, so
+      // `learner` was permanently null in the browser. Both reads are covered
+      // by RLS (learner_auth_links by auth.uid(), learners by
+      // current_learner_id()), so no service role is needed here.
+      const { data: link } = await supabase
+        .from("learner_auth_links")
+        .select("learner_id")
+        .eq("auth_user_id", userId)
+        .is("revoked_at", null)
+        .order("verified_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (!link?.learner_id) {
+        return;
+      }
+
+      const { data, error } = await supabase
+        .from("learners")
+        .select("id, display_name, timezone, locale, persona_mode")
+        .eq("id", link.learner_id)
+        .maybeSingle();
+
+      if (error) {
+        console.error("[AuthProvider] fetchLearner error:", {
+          message: error.message,
+          details: error.details,
+          hint: error.hint,
+          code: error.code,
+        });
+        return;
+      }
+
+      if (data) {
+        setLearner({
+          id: data.id,
+          display_name: data.display_name,
+          timezone: data.timezone,
+          locale: data.locale,
+          persona_mode: data.persona_mode,
+        });
+      }
+    } catch (err) {
+      console.error("[AuthProvider] fetchLearner threw:", err);
+    } finally {
+      setLearnerLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
     const supabase = createClient();
     let mounted = true;
@@ -237,6 +307,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           // profile enriches async. Callers that need to branch on
           // profile data gate on `profileLoading` instead.
           fetchProfile(currentUser.id);
+          fetchLearner(currentUser.id);
         } else {
           // No user → no profile to load. Flip profileLoading off so
           // pages that gate on it don't wait forever on the logged-out
@@ -262,10 +333,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (currentUser) {
         fetchProfile(currentUser.id);
+        fetchLearner(currentUser.id);
       } else {
         setProfile(null);
+        setLearner(null);
         setAccount(null);
         setProfileLoading(false);
+        setLearnerLoading(false);
       }
 
       setLoading(false);
@@ -276,7 +350,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       clearTimeout(safetyTimer);
       subscription.unsubscribe();
     };
-  }, [fetchProfile]);
+  }, [fetchProfile, fetchLearner]);
 
   const signOut = useCallback(async () => {
     const supabase = createClient();
@@ -291,6 +365,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (!user?.id) return;
     await fetchProfile(user.id);
   }, [user?.id, fetchProfile]);
+
+  const refreshLearner = useCallback(async () => {
+    if (!user?.id) return;
+    await fetchLearner(user.id);
+  }, [user?.id, fetchLearner]);
 
   // Derive the role booleans once per profile change rather than on
   // every consumer render. Cheap regardless, but the memo also gives
@@ -316,10 +395,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         profile,
+        learner,
         loading,
         profileLoading,
+        learnerLoading,
         signOut,
         refreshProfile,
+        refreshLearner,
         account,
         defaultCurrency: account?.default_currency ?? DEFAULT_CURRENCY,
         ...derived,
@@ -344,12 +426,15 @@ export function useAuth(): AuthContextValue {
     return {
       user: null,
       profile: null,
+      learner: null,
       loading: false,
       profileLoading: false,
+      learnerLoading: false,
       signOut: async () => {
         window.location.href = "/login";
       },
       refreshProfile: async () => {},
+      refreshLearner: async () => {},
       account: null,
       defaultCurrency: DEFAULT_CURRENCY,
       accountId: null,

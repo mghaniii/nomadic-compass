@@ -20,11 +20,13 @@ import {
   Code2,
   ArrowUp,
   ChevronDown,
+  ChevronUp,
   BookOpen,
   Smartphone,
   Menu,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { ModeToggle } from '@/components/layout/mode-toggle';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
@@ -91,28 +93,28 @@ const PERSONA_THEME: Record<
   { bg: string; shadow: string; badgeBg: string; badgeText: string }
 > = {
   sokratis: {
-    bg: 'bg-white',
-    shadow: 'shadow-[0_2px_14px_-2px_rgba(27,67,50,0.07),0_1px_4px_rgba(0,0,0,0.03)]',
-    badgeBg: 'bg-[#2d6a4f]/08',
-    badgeText: 'text-[#2d6a4f]',
+    bg: 'bg-white dark:bg-[#142327] border border-transparent dark:border-white/08',
+    shadow: 'shadow-[0_2px_14px_-2px_rgba(27,67,50,0.07),0_1px_4px_rgba(0,0,0,0.03)] dark:shadow-none',
+    badgeBg: 'bg-[#2d6a4f]/08 dark:bg-[#2d6a4f]/25',
+    badgeText: 'text-[#2d6a4f] dark:text-[#95d5b2]',
   },
   santai: {
-    bg: 'bg-white',
-    shadow: 'shadow-[0_2px_14px_-2px_rgba(217,119,6,0.08),0_1px_4px_rgba(0,0,0,0.03)]',
-    badgeBg: 'bg-[#d97706]/10',
-    badgeText: 'text-[#b45309]',
+    bg: 'bg-white dark:bg-[#142327] border border-transparent dark:border-white/08',
+    shadow: 'shadow-[0_2px_14px_-2px_rgba(217,119,6,0.08),0_1px_4px_rgba(0,0,0,0.03)] dark:shadow-none',
+    badgeBg: 'bg-[#d97706]/10 dark:bg-[#d97706]/25',
+    badgeText: 'text-[#b45309] dark:text-[#fcd34d]',
   },
   sarkas: {
-    bg: 'bg-white',
-    shadow: 'shadow-[0_2px_14px_-2px_rgba(225,29,72,0.08),0_1px_4px_rgba(0,0,0,0.03)]',
-    badgeBg: 'bg-[#e11d48]/10',
-    badgeText: 'text-[#be123c]',
+    bg: 'bg-white dark:bg-[#142327] border border-transparent dark:border-white/08',
+    shadow: 'shadow-[0_2px_14px_-2px_rgba(225,29,72,0.08),0_1px_4px_rgba(0,0,0,0.03)] dark:shadow-none',
+    badgeBg: 'bg-[#e11d48]/10 dark:bg-[#e11d48]/25',
+    badgeText: 'text-[#be123c] dark:text-[#fda4af]',
   },
   lecture: {
-    bg: 'bg-white',
-    shadow: 'shadow-[0_2px_14px_-2px_rgba(79,70,229,0.08),0_1px_4px_rgba(0,0,0,0.03)]',
-    badgeBg: 'bg-[#4f46e5]/10',
-    badgeText: 'text-[#4338ca]',
+    bg: 'bg-white dark:bg-[#142327] border border-transparent dark:border-white/08',
+    shadow: 'shadow-[0_2px_14px_-2px_rgba(79,70,229,0.08),0_1px_4px_rgba(0,0,0,0.03)] dark:shadow-none',
+    badgeBg: 'bg-[#4f46e5]/10 dark:bg-[#4f46e5]/25',
+    badgeText: 'text-[#4338ca] dark:text-[#a5b4fc]',
   },
 };
 
@@ -134,7 +136,7 @@ function renderFormattedInline(text: string, keyPrefix: string, isUser: boolean)
           key={key}
           className={cn(
             'tracking-normal',
-            isUser ? 'text-white font-bold' : 'text-[#122024] font-bold'
+            isUser ? 'text-white font-bold' : 'text-[#122024] dark:text-[#f8fcf9] font-bold'
           )}
         >
           {part.slice(2, -2)}
@@ -149,7 +151,7 @@ function renderFormattedInline(text: string, keyPrefix: string, isUser: boolean)
             'font-mono text-[11px] sm:text-xs px-1.5 py-0.5 rounded-md font-medium inline-block my-0.5 align-baseline',
             isUser
               ? 'bg-white/20 text-[#a3e6be]'
-              : 'bg-[#f4efe4] text-[#1b4332]'
+              : 'bg-[#f4efe4] dark:bg-white/10 text-[#1b4332] dark:text-[#95d5b2]'
           )}
         >
           {part.slice(1, -1)}
@@ -158,7 +160,7 @@ function renderFormattedInline(text: string, keyPrefix: string, isUser: boolean)
     }
     if (part.startsWith('*') && part.endsWith('*') && part.length >= 2) {
       return (
-        <em key={key} className={cn('italic', isUser ? 'text-white/90' : 'text-[#16282d]/85')}>
+        <em key={key} className={cn('italic', isUser ? 'text-white/90' : 'text-[#16282d]/85 dark:text-[#e5ede9]/90')}>
           {part.slice(1, -1)}
         </em>
       );
@@ -186,7 +188,7 @@ function renderTextSection(text: string, keyPrefix: string, isUser: boolean) {
               key={lineKey}
               className={cn(
                 'text-[13.5px] sm:text-[14px] font-bold mt-3.5 mb-1.5 tracking-tight',
-                isUser ? 'text-white' : 'text-[#2d6a4f]'
+                isUser ? 'text-white' : 'text-[#2d6a4f] dark:text-[#95d5b2]'
               )}
             >
               {renderFormattedInline(trimmed.slice(4), lineKey, isUser)}
@@ -199,7 +201,7 @@ function renderTextSection(text: string, keyPrefix: string, isUser: boolean) {
               key={lineKey}
               className={cn(
                 'text-[15px] sm:text-base font-bold mt-4 mb-2 tracking-tight flex items-center gap-1.5',
-                isUser ? 'text-white' : 'text-[#1b4332]'
+                isUser ? 'text-white' : 'text-[#1b4332] dark:text-[#95d5b2]'
               )}
             >
               {renderFormattedInline(trimmed.slice(3), lineKey, isUser)}
@@ -214,13 +216,13 @@ function renderTextSection(text: string, keyPrefix: string, isUser: boolean) {
               <span
                 className={cn(
                   'w-1.5 h-1.5 rounded-full mt-2 shrink-0',
-                  isUser ? 'bg-white/80' : 'bg-[#2d6a4f]'
+                  isUser ? 'bg-white/80' : 'bg-[#2d6a4f] dark:bg-[#52b788]'
                 )}
               />
               <div
                 className={cn(
                   'flex-1 text-[13.5px] sm:text-[14.5px] leading-[1.7]',
-                  isUser ? 'text-white/95' : 'text-[#1a2e26]'
+                  isUser ? 'text-white/95' : 'text-[#1a2e26] dark:text-[#e5ede9]'
                 )}
               >
                 {renderFormattedInline(trimmed.slice(2), lineKey, isUser)}
@@ -237,7 +239,7 @@ function renderTextSection(text: string, keyPrefix: string, isUser: boolean) {
               <span
                 className={cn(
                   'font-mono text-[10.5px] font-bold px-1.5 py-0.2 rounded-md mt-0.5 shrink-0 select-none',
-                  isUser ? 'bg-white/20 text-white' : 'bg-[#2d6a4f]/10 text-[#2d6a4f]'
+                  isUser ? 'bg-white/20 text-white' : 'bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]'
                 )}
               >
                 {numMatch[1]}
@@ -245,7 +247,7 @@ function renderTextSection(text: string, keyPrefix: string, isUser: boolean) {
               <div
                 className={cn(
                   'flex-1 text-[13.5px] sm:text-[14.5px] leading-[1.7]',
-                  isUser ? 'text-white/95' : 'text-[#1a2e26]'
+                  isUser ? 'text-white/95' : 'text-[#1a2e26] dark:text-[#e5ede9]'
                 )}
               >
                 {renderFormattedInline(numMatch[2], lineKey, isUser)}
@@ -260,7 +262,7 @@ function renderTextSection(text: string, keyPrefix: string, isUser: boolean) {
             key={lineKey}
             className={cn(
               'font-sans text-[13.5px] sm:text-[14.5px] leading-[1.7] tracking-normal',
-              isUser ? 'text-white/95' : 'text-[#1a2e26]'
+              isUser ? 'text-white/95' : 'text-[#1a2e26] dark:text-[#e5ede9]'
             )}
           >
             {renderFormattedInline(trimmed, lineKey, isUser)}
@@ -343,7 +345,9 @@ interface SocraticDialogViewProps {
   initialTopicId?: string;
 }
 
-export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps = {}) {
+export function SocraticDialogView({
+  initialTopicId,
+}: SocraticDialogViewProps = {}) {
   const searchParams = useSearchParams();
   // Prioritas: prop > URL query param
   const urlTopicId = searchParams?.get('topicId') ?? null;
@@ -387,6 +391,32 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
   const [sidebarWidth, setSidebarWidth] = useState<number>(DEFAULT_SIDEBAR_WIDTH);
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+
+  // Top Navbar Zen-Collapse State (localStorage persisted, hydration safe)
+  const [isNavbarHidden, setIsNavbarHidden] = useState(false);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('wacrm:inbox:navbar-hidden');
+      if (saved !== null) {
+        setIsNavbarHidden(saved === 'true');
+      }
+    } catch {
+      // Ignore storage errors in sandboxed contexts
+    }
+  }, []);
+
+  const handleToggleNavbar = useCallback(() => {
+    setIsNavbarHidden((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem('wacrm:inbox:navbar-hidden', String(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  }, []);
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const isAtBottomRef = useRef<boolean>(true);
@@ -573,8 +603,12 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
       const cached = cacheKey ? localStorage.getItem(cacheKey) : null;
       if (cached) {
         const parsed = JSON.parse(cached);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed);
+        const cleanParsed = (Array.isArray(parsed) ? parsed : []).filter(
+          (m: DialogMessage) =>
+            !m.content?.includes('apa komponen terpenting yang sedang Anda bangun saat ini')
+        );
+        if (cleanParsed.length > 0) {
+          setMessages(cleanParsed);
         } else {
           setMessages([
             {
@@ -1008,7 +1042,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
       }
 
       if (json.data?.isCompleted) {
-        toast.success('🎉 Luar biasa! Evaluasi Sokratis tuntas dan Modul 02 kini terbuka!');
+        toast.success('Luar biasa! Evaluasi Sokratis tuntas dan Modul 02 kini terbuka!');
       } else if (json.data?.evaluation?.status === 'queued') {
         toast.info('Jawaban menjadi kandidat. Hermes sedang menjalankan validasi mendalam.');
       }
@@ -1016,26 +1050,16 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
       const errorMsg = err instanceof Error ? err.message : 'Koneksi terputus';
       toast.error(errorMsg);
 
-      const fallbackMsg: DialogMessage = {
-        id: `fallback-${Date.now()}`,
+      const noticeMsg: DialogMessage = {
+        id: `notice-${Date.now()}`,
         role: 'assistant',
-        content:
-          'Maaf, terdapat kendala koneksi sementara pada AI Gateway. Mari kita renungkan intisari konsep ini: apa komponen terpenting yang sedang Anda bangun saat ini?',
+        content: `Terjadi kendala saat mengirim pesan (${errorMsg}). Silakan coba klik kirim kembali.`,
         persona: personaToUse,
-        provider: 'local-synthesizer',
+        provider: 'system',
         channel: 'web',
         timestamp: new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }),
       };
-      setMessages((prev) => {
-        const next = [...prev, fallbackMsg];
-        try {
-          const cacheKey = getMessagesKey(activeTopic?.id ?? selectedTopicId);
-          if (cacheKey) localStorage.setItem(cacheKey, JSON.stringify(next));
-        } catch {
-          // Ignored
-        }
-        return next;
-      });
+      setMessages((prev) => [...prev, noticeMsg]);
     } finally {
       setIsLoading(false);
       if (textareaRef.current) {
@@ -1064,19 +1088,26 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
   };
 
   return (
-    <div className="flex-1 flex h-full overflow-hidden bg-[#fcf9f2]">
+    <div className="flex-1 flex h-full overflow-hidden bg-[#fcf9f2] dark:bg-[#0c1416] transition-colors duration-200">
       {/* Center Conversational Stage */}
       <div className="flex-1 flex flex-col h-full overflow-hidden">
-        {/* Executive Header Strip with High-Status Compact Persona Selector */}
-        <div className="px-3 sm:px-6 py-2 border-b border-[#ebe8e1] bg-white flex items-center justify-between gap-2.5 select-none shrink-0 shadow-2xs z-30">
-          <div className="flex items-center gap-2">
+        {/* Executive Unified Header Strip */}
+        <div
+          className={cn(
+            "px-3 sm:px-6 border-b border-[#ebe8e1] dark:border-white/08 bg-[#fcf9f2] dark:bg-[#0c1416] flex items-center justify-between gap-2.5 select-none shrink-0 z-30 transition-all duration-300 ease-in-out",
+            isNavbarHidden
+              ? "max-h-0 py-0 border-b-0 opacity-0 pointer-events-none overflow-hidden"
+              : "max-h-28 py-2.5 opacity-100"
+          )}
+        >
+          <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
             {/* Mobile Hamburger Drawer Trigger */}
             <button
               type="button"
               onClick={() => {
                 window.dispatchEvent(new CustomEvent('open-sidebar'));
               }}
-              className="lg:hidden w-8 h-8 rounded-xl bg-[#f6f3ec] hover:bg-[#16282d] text-[#16282d] hover:text-white flex items-center justify-center transition-colors border border-[#16282d]/10 shrink-0"
+              className="lg:hidden w-8 h-8 rounded-xl bg-[#f6f3ec] dark:bg-[#16262a] hover:bg-[#16282d] text-[#16282d] dark:text-[#e5ede9] hover:text-white flex items-center justify-center transition-colors border border-[#16282d]/10 dark:border-white/10 shrink-0"
               title="Buka Menu Navigasi"
             >
               <Menu className="w-4 h-4" />
@@ -1084,117 +1115,117 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
 
             {/* Persona Selector Dropdown Pill */}
             <div ref={personaMenuRef} className="relative">
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={() => setIsPersonaMenuOpen(!isPersonaMenuOpen)}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#f6f3ec] hover:bg-[#ebe8e1] border border-[#16282d]/10 text-xs font-semibold text-[#16282d] transition-all shadow-2xs group disabled:opacity-60 disabled:cursor-not-allowed"
-              title="Ganti gaya dialektika pamong"
-            >
-              <div className="w-5 h-5 rounded-lg bg-[#16282d] text-[#95d5b2] flex items-center justify-center shrink-0 shadow-2xs">
-                <Sparkles className="w-3 h-3" />
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-[10px] text-[#16282d]/45 uppercase tracking-wider font-mono hidden sm:inline">
-                  Persona:
-                </span>
-                <span className="font-bold text-[#16282d]">
-                  {PERSONA_CONFIG[activePersona].label}
-                </span>
-              </div>
-              <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#2d6a4f]/10 text-[#2d6a4f]">
-                {PERSONA_CONFIG[activePersona].badge}
-              </span>
-              <ChevronDown
-                className={cn(
-                  'w-3.5 h-3.5 text-[#16282d]/50 transition-transform duration-200',
-                  isPersonaMenuOpen ? 'rotate-180 text-[#16282d]' : ''
-                )}
-              />
-            </button>
-
-            {/* Floating Persona Menu Modal/Card */}
-            {isPersonaMenuOpen && (
-              <div className="absolute left-0 top-full mt-2 w-76 sm:w-84 bg-white border border-[#16282d]/10 rounded-2xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150">
-                <div className="px-3 py-2 border-b border-[#16282d]/06 mb-1">
-                  <p className="text-xs font-bold text-[#16282d]">Gaya Dialektika Pamong</p>
-                  <p className="text-[10px] text-[#16282d]/50 leading-normal">
-                    Pilih pendekatan pedagogis yang paling tepat untuk ritme belajarmu hari ini.
-                  </p>
+              <button
+                type="button"
+                disabled={isLoading}
+                onClick={() => setIsPersonaMenuOpen(!isPersonaMenuOpen)}
+                className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#f6f3ec] dark:bg-[#16262a] hover:bg-[#ebe8e1] dark:hover:bg-[#1c2e33] border border-[#16282d]/10 dark:border-white/10 text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] transition-all shadow-2xs group disabled:opacity-60 disabled:cursor-not-allowed"
+                title="Ganti gaya dialektika pamong"
+              >
+                <div className="w-5 h-5 rounded-lg bg-[#16282d] dark:bg-[#1b363d] text-[#95d5b2] flex items-center justify-center shrink-0 shadow-2xs">
+                  <Sparkles className="w-3 h-3" />
                 </div>
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[10px] text-[#16282d]/45 dark:text-[#8ea5a0] uppercase tracking-wider font-mono hidden md:inline">
+                    Persona:
+                  </span>
+                  <span className="font-bold text-[#16282d] dark:text-[#e5ede9]">
+                    {PERSONA_CONFIG[activePersona].label}
+                  </span>
+                </div>
+                <span className="text-[9px] font-mono font-bold px-1.5 py-0.2 rounded bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]">
+                  {PERSONA_CONFIG[activePersona].badge}
+                </span>
+                <ChevronDown
+                  className={cn(
+                    'w-3.5 h-3.5 text-[#16282d]/50 dark:text-[#8ea5a0] transition-transform duration-200',
+                    isPersonaMenuOpen ? 'rotate-180 text-[#16282d] dark:text-white' : ''
+                  )}
+                />
+              </button>
 
-                <div className="space-y-1">
-                  {(Object.keys(PERSONA_CONFIG) as PersonaType[]).map((key) => {
-                    const cfg = PERSONA_CONFIG[key];
-                    const isSelected = activePersona === key;
-                    const IconComponent = cfg.icon;
-                    return (
-                      <button
-                        key={key}
-                        type="button"
-                        onClick={() => {
-                          setActivePersona(key);
-                          setIsPersonaMenuOpen(false);
-                          toast.success(`Mode persona aktif: ${cfg.label}`);
-                        }}
-                        className={cn(
-                          'w-full text-left p-2.5 rounded-xl flex items-start gap-3 transition-colors',
-                          isSelected
-                            ? 'bg-[#f4efe4] text-[#16282d] border border-[#2d6a4f]/20'
-                            : 'hover:bg-[#f6f3ec] text-[#16282d]/80 border border-transparent'
-                        )}
-                      >
-                        <div
+              {/* Floating Persona Menu Modal/Card */}
+              {isPersonaMenuOpen && (
+                <div className="absolute left-0 top-full mt-2 w-76 sm:w-84 bg-white dark:bg-[#142327] border border-[#16282d]/10 dark:border-white/10 rounded-2xl shadow-xl p-2 z-50 animate-in fade-in slide-in-from-top-2 duration-150 text-[#16282d] dark:text-[#e5ede9]">
+                  <div className="px-3 py-2 border-b border-[#16282d]/06 dark:border-white/08 mb-1">
+                    <p className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">Gaya Dialektika Pamong</p>
+                    <p className="text-[10px] text-[#16282d]/50 dark:text-[#8ea5a0] leading-normal">
+                      Pilih pendekatan pedagogis yang paling tepat untuk ritme belajarmu hari ini.
+                    </p>
+                  </div>
+
+                  <div className="space-y-1">
+                    {(Object.keys(PERSONA_CONFIG) as PersonaType[]).map((key) => {
+                      const cfg = PERSONA_CONFIG[key];
+                      const isSelected = activePersona === key;
+                      const IconComponent = cfg.icon;
+                      return (
+                        <button
+                          key={key}
+                          type="button"
+                          onClick={() => {
+                            setActivePersona(key);
+                            setIsPersonaMenuOpen(false);
+                            toast.success(`Mode persona aktif: ${cfg.label}`);
+                          }}
                           className={cn(
-                            'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5',
+                            'w-full text-left p-2.5 rounded-xl flex items-start gap-3 transition-colors',
                             isSelected
-                              ? 'bg-[#16282d] text-[#95d5b2]'
-                              : 'bg-white border border-[#16282d]/10 text-[#16282d]/60'
+                              ? 'bg-[#f4efe4] dark:bg-[#1d353b] text-[#16282d] dark:text-[#e5ede9] border border-[#2d6a4f]/20'
+                              : 'hover:bg-[#f6f3ec] dark:hover:bg-white/06 text-[#16282d]/80 dark:text-[#94a8a4] border border-transparent'
                           )}
                         >
-                          <IconComponent className="w-3.5 h-3.5" />
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center justify-between gap-1.5">
-                            <span className="text-xs font-bold text-[#16282d] truncate">
-                              {cfg.label}
-                            </span>
-                            <span
-                              className={cn(
-                                'text-[9px] font-mono px-1.5 py-0.2 rounded font-bold uppercase shrink-0',
-                                isSelected
-                                  ? 'bg-[#2d6a4f] text-white'
-                                  : 'bg-[#16282d]/06 text-[#16282d]/50'
-                              )}
-                            >
-                              {cfg.badge}
-                            </span>
+                          <div
+                            className={cn(
+                              'w-7 h-7 rounded-lg flex items-center justify-center shrink-0 mt-0.5',
+                              isSelected
+                                ? 'bg-[#16282d] text-[#95d5b2]'
+                                : 'bg-white dark:bg-[#1a2d32] border border-[#16282d]/10 dark:border-white/10 text-[#16282d]/60 dark:text-[#8ea5a0]'
+                            )}
+                          >
+                            <IconComponent className="w-3.5 h-3.5" />
                           </div>
-                          <p className="text-[10px] text-[#2d6a4f] font-medium font-sans">
-                            {cfg.tagline}
-                          </p>
-                          <p className="text-[10px] text-[#16282d]/55 line-clamp-2 mt-0.5 leading-snug">
-                            {cfg.roleDesc}
-                          </p>
-                        </div>
-                        {isSelected && (
-                          <Check className="w-4 h-4 text-[#2d6a4f] shrink-0 mt-1" />
-                        )}
-                      </button>
-                    );
-                  })}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center justify-between gap-1.5">
+                              <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] truncate">
+                                {cfg.label}
+                              </span>
+                              <span
+                                className={cn(
+                                  'text-[9px] font-mono px-1.5 py-0.2 rounded font-bold uppercase shrink-0',
+                                  isSelected
+                                    ? 'bg-[#2d6a4f] text-white'
+                                    : 'bg-[#16282d]/06 dark:bg-white/10 text-[#16282d]/50 dark:text-[#8ea5a0]'
+                                )}
+                              >
+                                {cfg.badge}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-[#2d6a4f] dark:text-[#52b788] font-medium font-sans">
+                              {cfg.tagline}
+                            </p>
+                            <p className="text-[10px] text-[#16282d]/55 dark:text-[#8ea5a0] line-clamp-2 mt-0.5 leading-snug">
+                              {cfg.roleDesc}
+                            </p>
+                          </div>
+                          {isSelected && (
+                            <Check className="w-4 h-4 text-[#2d6a4f] dark:text-[#52b788] shrink-0 mt-1" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
-        </div>
 
           <div className="flex items-center gap-2 sm:gap-2.5">
-            <div className="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f4efe4] border border-[#2d6a4f]/15 text-[11px] font-mono text-[#2d6a4f]">
-              <span className="w-1.5 h-1.5 rounded-full bg-[#2d6a4f] animate-pulse" />
+            <div className="hidden xl:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f4efe4] dark:bg-[#16262a] border border-[#2d6a4f]/15 dark:border-[#52b788]/20 text-[11px] font-mono text-[#2d6a4f] dark:text-[#95d5b2]">
+              <span className="w-1.5 h-1.5 rounded-full bg-[#2d6a4f] dark:bg-[#52b788] animate-pulse" />
               <span className="font-semibold">Satu Ingatan Aktif</span>
-              <span className="text-[#16282d]/25">&bull;</span>
-              <span className="text-[10px] text-[#16282d]/50">Web & WA Sync</span>
+              <span className="text-[#16282d]/25 dark:text-white/20">&bull;</span>
+              <span className="text-[10px] text-[#16282d]/50 dark:text-[#8ea5a0]">Web & WA Sync</span>
             </div>
 
             <button
@@ -1202,7 +1233,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
               disabled={isLoading}
               onClick={handleResetDialog}
               title="Mulai Topik Baru (Segarkan Sesi)"
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#16282d]/60 hover:text-[#16282d] hover:bg-[#16282d]/05 border border-[#16282d]/08 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#16282d]/60 dark:text-[#94a8a4] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#16282d]/05 dark:hover:bg-white/06 border border-[#16282d]/08 dark:border-white/10 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span className="hidden sm:inline text-[11px]">Topik Baru</span>
@@ -1217,7 +1248,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all border',
                 isCollapsed
                   ? 'bg-[#2d6a4f] text-white border-[#2d6a4f] shadow-xs hover:bg-[#24543f]'
-                  : 'bg-white text-[#16282d]/70 hover:text-[#16282d] hover:bg-[#16282d]/05 border-[#16282d]/10 shadow-2xs'
+                  : 'bg-white dark:bg-[#142327] text-[#16282d]/70 dark:text-[#94a8a4] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#16282d]/05 dark:hover:bg-white/06 border-[#16282d]/10 dark:border-white/10 shadow-2xs'
               )}
             >
               {isCollapsed ? (
@@ -1232,11 +1263,38 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                 </>
               )}
             </button>
+
+            {/* Zen Mode: Hide Navbar Button */}
+            <button
+              type="button"
+              onClick={handleToggleNavbar}
+              title="Sembunyikan Navbar Atas (Mode Zen)"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-medium text-[#16282d]/60 dark:text-[#94a8a4] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#16282d]/05 dark:hover:bg-white/06 border border-[#16282d]/08 dark:border-white/10 transition-colors cursor-pointer"
+            >
+              <ChevronUp className="w-3.5 h-3.5" />
+              <span className="hidden lg:inline text-[11px]">Sembunyikan</span>
+            </button>
+
+            <ModeToggle className="h-8 w-8 rounded-lg bg-[#f6f3ec] dark:bg-[#16262a] border border-[#16282d]/08 dark:border-white/10" />
           </div>
         </div>
 
         {/* Message Stream Canvas Container with Interactive Scrollbar */}
         <div className="relative flex-1 flex flex-col min-h-0">
+          {/* Floating Pill Trigger to Restore Hidden Navbar */}
+          {isNavbarHidden && (
+            <div className="absolute top-3 left-1/2 -translate-x-1/2 z-50">
+              <button
+                type="button"
+                onClick={handleToggleNavbar}
+                title="Tampilkan kembali Navbar Atas"
+                className="flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#16282d] text-white dark:bg-[#1b363d] dark:text-[#95d5b2] shadow-xl border border-black/10 dark:border-white/10 text-xs font-semibold hover:scale-105 hover:bg-[#2d6a4f] dark:hover:bg-[#244b55] transition-all cursor-pointer group"
+              >
+                <ChevronDown className="w-4 h-4 text-[#95d5b2] group-hover:translate-y-0.5 transition-transform" />
+                <span>Tampilkan Navigasi</span>
+              </button>
+            </div>
+          )}
           <div
             ref={scrollRef}
             onScroll={handleScroll}
@@ -1267,13 +1325,13 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
 
           {messages.length === 0 && (
             <div className="flex flex-col items-center justify-center h-full text-center px-4 py-12 max-w-md mx-auto space-y-3 select-none">
-              <div className="w-12 h-12 rounded-2xl bg-[#16282d] text-[#95d5b2] flex items-center justify-center shadow-md">
+              <div className="w-12 h-12 rounded-2xl bg-[#16282d] dark:bg-[#152327] border border-transparent dark:border-white/10 text-[#95d5b2] flex items-center justify-center shadow-md">
                 <Compass className="w-6 h-6" />
               </div>
-              <h3 className="text-base font-bold text-[#16282d]">
+              <h3 className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
                 {activeTopic?.title || 'Sesi Dialektika Sokratis'}
               </h3>
-              <p className="text-xs text-[#16282d]/65 leading-relaxed">
+              <p className="text-xs text-[#16282d]/65 dark:text-[#8ea5a0] leading-relaxed">
                 {activeTopic?.description || 'Ketik pertanyaan atau pemahaman awalmu di bawah untuk memulai dialog nalar bersama Hermes.'}
               </p>
             </div>
@@ -1296,9 +1354,9 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                   className={cn(
                     'text-xs sm:text-sm leading-relaxed relative group transition-all',
                     isUser
-                      ? 'w-fit max-w-[85%] sm:max-w-[75%] px-4.5 py-3 sm:px-5 sm:py-3.5 rounded-[20px] rounded-tr-xs bg-gradient-to-br from-[#1d4735] to-[#153828] text-white shadow-[0_2px_10px_-2px_rgba(27,67,50,0.25)] ml-auto'
+                      ? 'w-fit max-w-[85%] sm:max-w-[75%] px-4.5 py-3 sm:px-5 sm:py-3.5 rounded-[20px] rounded-tr-xs bg-gradient-to-br from-[#1d4735] to-[#153828] dark:from-[#235841] dark:to-[#1a4432] text-white shadow-[0_2px_10px_-2px_rgba(27,67,50,0.25)] dark:border dark:border-[#2d6a4f]/40 ml-auto'
                       : cn(
-                          'w-fit max-w-[92%] sm:max-w-[85%] lg:max-w-[80%] px-5 py-4 sm:px-6 sm:py-4.5 rounded-[20px] rounded-tl-xs text-[#1a2e26] mr-auto',
+                          'w-fit max-w-[92%] sm:max-w-[85%] lg:max-w-[80%] px-5 py-4 sm:px-6 sm:py-4.5 rounded-[20px] rounded-tl-xs text-[#1a2e26] dark:text-[#e5ede9] mr-auto',
                           personaTheme.bg,
                           personaTheme.shadow
                         )
@@ -1325,7 +1383,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                           {personaCfg.label}
                         </span>
                         {msg.channel === 'whatsapp' && (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#25d366]/15 text-[#128c7e] font-semibold text-[10px]">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#25d366]/15 text-[#128c7e] dark:text-[#25d366] font-semibold text-[10px]">
                             <Smartphone className="w-2.5 h-2.5 text-[#25d366]" /> WhatsApp
                           </span>
                         )}
@@ -1340,7 +1398,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                   <div
                     className={cn(
                       'flex items-center justify-between pt-2.5 mt-2 text-[10px]',
-                      isUser ? 'text-white/60' : 'text-[#16282d]/45'
+                      isUser ? 'text-white/60' : 'text-[#16282d]/45 dark:text-[#8ea5a0]'
                     )}
                   >
                     {!isUser ? (
@@ -1348,10 +1406,10 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                         <button
                           type="button"
                           onClick={() => handleCopy(msg.id, msg.content)}
-                          className="hover:text-[#2d6a4f] hover:bg-[#2d6a4f]/08 px-2 py-1 rounded-md flex items-center gap-1.5 transition-colors font-medium text-[11px]"
+                          className="hover:text-[#2d6a4f] dark:hover:text-[#52b788] hover:bg-[#2d6a4f]/08 dark:hover:bg-white/06 px-2 py-1 rounded-md flex items-center gap-1.5 transition-colors font-medium text-[11px] text-[#16282d]/70 dark:text-[#8ea5a0]"
                         >
                           {copiedId === msg.id ? (
-                            <Check className="w-3 h-3 text-[#2d6a4f]" />
+                            <Check className="w-3 h-3 text-[#2d6a4f] dark:text-[#52b788]" />
                           ) : (
                             <Copy className="w-3 h-3" />
                           )}
@@ -1361,7 +1419,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                         <button
                           type="button"
                           onClick={() => handleSaveToReflection(msg.content)}
-                          className="hover:text-[#2d6a4f] hover:bg-[#2d6a4f]/08 px-2 py-1 rounded-md flex items-center gap-1.5 transition-colors font-medium text-[11px] hidden sm:flex"
+                          className="hover:text-[#2d6a4f] dark:hover:text-[#52b788] hover:bg-[#2d6a4f]/08 dark:hover:bg-white/06 px-2 py-1 rounded-md flex items-center gap-1.5 transition-colors font-medium text-[11px] text-[#16282d]/70 dark:text-[#8ea5a0] hidden sm:flex"
                         >
                           <BookMarked className="w-3 h-3" />
                           <span>Simpan ke Refleksi</span>
@@ -1389,9 +1447,9 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
           {/* Thinking State - Card-Bubble Floating Surface */}
           {isLoading && (
             <div className="flex justify-start transition-all duration-300 w-full mr-auto">
-              <div className="bg-white rounded-[20px] rounded-tl-xs px-5 py-3 shadow-[0_2px_14px_-2px_rgba(27,67,50,0.08),0_1px_3px_rgba(0,0,0,0.04)]">
-                <div className="flex items-center gap-2.5 text-xs sm:text-[13px] font-semibold text-[#2d6a4f]">
-                  <span className="w-2 h-2 rounded-full bg-[#2d6a4f] animate-ping" />
+              <div className="bg-white dark:bg-[#142327] rounded-[20px] rounded-tl-xs px-5 py-3 shadow-[0_2px_14px_-2px_rgba(27,67,50,0.08),0_1px_3px_rgba(0,0,0,0.04)] dark:shadow-none border border-transparent dark:border-white/08">
+                <div className="flex items-center gap-2.5 text-xs sm:text-[13px] font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
+                  <span className="w-2 h-2 rounded-full bg-[#2d6a4f] dark:bg-[#52b788] animate-ping" />
                   <span>Menyusun tanggapan dialektika...</span>
                 </div>
               </div>
@@ -1413,7 +1471,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                   setShowScrollBottomBtn(false);
                 }
               }}
-              className="absolute bottom-4 right-6 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#16282d] text-white hover:bg-[#2d6a4f] text-xs font-medium shadow-lg hover:shadow-xl transition-all duration-200 animate-in fade-in slide-in-from-bottom-2 border border-white/10 select-none cursor-pointer"
+              className="absolute bottom-4 right-6 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#16282d] dark:bg-[#1f383f] text-white hover:bg-[#2d6a4f] text-xs font-medium shadow-lg hover:shadow-xl transition-all duration-200 animate-in fade-in slide-in-from-bottom-2 border border-white/10 select-none cursor-pointer"
               title="Lompat ke pesan terbaru"
             >
               <ChevronDown className="w-3.5 h-3.5" />
@@ -1423,7 +1481,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
         </div>
 
         {/* Streamlined Zen Command Bar */}
-        <div className="px-4 py-2.5 sm:px-6 sm:py-3 bg-white border-t border-[#ebe8e1] shrink-0">
+        <div className="px-4 py-2.5 sm:px-6 sm:py-3 bg-[#fcf9f2] dark:bg-[#0c1416] border-t border-[#ebe8e1] dark:border-white/08 shrink-0 transition-colors duration-200">
           <div
             className={cn(
               'mx-auto transition-all duration-300',
@@ -1431,7 +1489,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
             )}
           >
             {/* Main Command Input Box - Compact Minimalist Capsule */}
-            <div className="bg-[#fcfbf9] border border-[#16282d]/12 rounded-2xl p-2.5 transition-all duration-200 focus-within:border-[#2d6a4f]/60 focus-within:bg-white focus-within:ring-2 focus-within:ring-[#2d6a4f]/08 shadow-2xs">
+            <div className="bg-[#fcfbf9] dark:bg-[#16262a] border border-[#16282d]/12 dark:border-white/10 rounded-2xl p-2.5 transition-all duration-200 focus-within:border-[#2d6a4f]/60 focus-within:bg-white dark:focus-within:bg-[#182a2f] focus-within:ring-2 focus-within:ring-[#2d6a4f]/15 shadow-2xs">
               <textarea
                 ref={textareaRef}
                 rows={1}
@@ -1448,11 +1506,11 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                     ? 'Hermes sedang merenungkan balasan...'
                     : 'Tanyakan konsep rumit, minta analogi, atau ketik /santai, /sarkas, /kuliah (Enter kirim)...'
                 }
-                className="w-full bg-transparent border-0 resize-none text-xs sm:text-sm text-[#16282d] placeholder:text-[#16282d]/40 focus:outline-hidden leading-relaxed max-h-32 overflow-y-auto px-1 py-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full bg-transparent border-0 resize-none text-xs sm:text-sm text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#16282d]/40 dark:placeholder:text-[#8ea5a0]/50 focus:outline-hidden leading-relaxed max-h-32 overflow-y-auto px-1 py-0.5 disabled:opacity-50 disabled:cursor-not-allowed"
               />
 
               {/* Integrated Micro Toolbar */}
-              <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[#16282d]/06">
+              <div className="flex items-center justify-between gap-2 pt-2 mt-1 border-t border-[#16282d]/06 dark:border-white/08">
                 {/* Elegant Ghost Dialectic Shortcuts */}
                 <div className="flex items-center gap-1 overflow-x-auto scrollbar-none py-0.5">
                   <button
@@ -1463,10 +1521,10 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                         'Tolong berikan analogi sederhana dari kehidupan sehari-hari untuk konsep: '
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 hover:text-[#2d6a4f] hover:bg-[#2d6a4f]/08 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 dark:text-[#94a8a4] hover:text-[#2d6a4f] dark:hover:text-[#52b788] hover:bg-[#2d6a4f]/08 dark:hover:bg-white/06 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                     title="Minta analogi sederhana"
                   >
-                    <Sparkles className="w-3 h-3 text-[#2d6a4f]" />
+                    <Sparkles className="w-3 h-3 text-[#2d6a4f] dark:text-[#52b788]" />
                     <span>Analogi</span>
                   </button>
 
@@ -1478,10 +1536,10 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                         'Apa jebakan umum atau anti-pattern yang sering terjadi saat mengimplementasikan: '
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 hover:text-[#c05621] hover:bg-[#c05621]/08 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 dark:text-[#94a8a4] hover:text-[#c05621] dark:hover:text-[#fb923c] hover:bg-[#c05621]/08 dark:hover:bg-white/06 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                     title="Cari tahu jebakan umum"
                   >
-                    <AlertTriangle className="w-3 h-3 text-[#c05621]" />
+                    <AlertTriangle className="w-3 h-3 text-[#c05621] dark:text-[#fb923c]" />
                     <span>Jebakan</span>
                   </button>
 
@@ -1493,10 +1551,10 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                         'Tolong berikan contoh kode atau konfigurasi minimal untuk: '
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 hover:text-[#2d6a4f] hover:bg-[#2d6a4f]/08 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 dark:text-[#94a8a4] hover:text-[#2d6a4f] dark:hover:text-[#52b788] hover:bg-[#2d6a4f]/08 dark:hover:bg-white/06 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                     title="Minta kode minimal siap uji"
                   >
-                    <Code2 className="w-3 h-3 text-[#2d6a4f]" />
+                    <Code2 className="w-3 h-3 text-[#2d6a4f] dark:text-[#52b788]" />
                     <span>Kode Minimal</span>
                   </button>
 
@@ -1508,10 +1566,10 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                         'Tolong uji pemahaman saya tentang materi ini dengan pertanyaan sokratis bertahap.'
                       )
                     }
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 hover:text-[#16282d] hover:bg-[#16282d]/06 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium text-[#16282d]/65 dark:text-[#94a8a4] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#16282d]/06 dark:hover:bg-white/06 transition-colors shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
                     title="Uji pemahaman bertahap"
                   >
-                    <HelpCircle className="w-3 h-3 text-[#16282d]/50" />
+                    <HelpCircle className="w-3 h-3 text-[#16282d]/50 dark:text-[#8ea5a0]" />
                     <span>Uji Sokratis</span>
                   </button>
                 </div>
@@ -1519,7 +1577,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                 {/* Right controls: Character Counter & Compact ArrowUp Send Button */}
                 <div className="flex items-center gap-2 shrink-0">
                   {inputMessage.length > 0 && (
-                    <div className="hidden sm:flex items-center gap-1 text-[10px] font-mono text-[#16282d]/45">
+                    <div className="hidden sm:flex items-center gap-1 text-[10px] font-mono text-[#16282d]/45 dark:text-[#8ea5a0]">
                       <span className={cn(inputMessage.length > 1300 ? 'text-[#c05621] font-bold' : '')}>
                         {`${inputMessage.length}/1.5k`}
                       </span>
@@ -1530,7 +1588,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                     type="button"
                     disabled={isLoading || isSwitchingTopic || !activeTopic?.id || !inputMessage.trim()}
                     onClick={() => handleSendMessage()}
-                    className="w-8 h-8 rounded-lg bg-[#16282d] hover:bg-[#2d6a4f] text-white p-0 flex items-center justify-center transition-all shadow-xs disabled:opacity-30 disabled:hover:bg-[#16282d]"
+                    className="w-8 h-8 rounded-lg bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#2d6a4f] dark:hover:bg-[#388e68] text-white p-0 flex items-center justify-center transition-all shadow-xs disabled:opacity-30 disabled:hover:bg-[#16282d]"
                     title="Kirim (Enter)"
                   >
                     <ArrowUp className="w-4 h-4" />
@@ -1553,14 +1611,14 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
             'relative w-2 hover:w-2.5 -mr-0.5 z-20 flex items-center justify-center cursor-col-resize touch-none transition-all select-none group',
             isDragging
               ? 'bg-[#2d6a4f] w-2.5'
-              : 'bg-transparent hover:bg-[#2d6a4f]/20 border-r border-[#ebe8e1]'
+              : 'bg-transparent hover:bg-[#2d6a4f]/20 border-r border-[#ebe8e1] dark:border-white/10'
           )}
         >
           {/* Visual Grip Handle */}
           <div
             className={cn(
               'w-1 h-8 rounded-full transition-colors',
-              isDragging ? 'bg-white' : 'bg-[#16282d]/20 group-hover:bg-[#2d6a4f]'
+              isDragging ? 'bg-white' : 'bg-[#16282d]/20 dark:bg-white/20 group-hover:bg-[#2d6a4f]'
             )}
           />
         </div>
@@ -1569,18 +1627,18 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
       {/* Right Stage: Either Icon-Only Rail or Resizable Sidebar */}
       {isCollapsed ? (
         /* Collapsed Icon-Only Vertical Rail (56px) */
-        <aside className="w-14 border-l border-[#ebe8e1] bg-white flex flex-col items-center py-4 gap-4 select-none shrink-0 transition-all duration-300 shadow-2xs">
+        <aside className="w-14 border-l border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] text-[#16282d] dark:text-[#e5ede9] flex flex-col items-center py-4 gap-4 select-none shrink-0 transition-all duration-300 shadow-2xs">
           {/* Expand Trigger Button */}
           <button
             type="button"
             onClick={expandSidebar}
             title="Perluas Panel Konteks Belajar (Notebook Mode)"
-            className="w-9 h-9 rounded-xl bg-[#f6f3ec] hover:bg-[#16282d] text-[#16282d] hover:text-[#fcf9f2] flex items-center justify-center transition-all shadow-2xs group"
+            className="w-9 h-9 rounded-xl bg-[#f6f3ec] dark:bg-[#18282c] hover:bg-[#16282d] dark:hover:bg-[#2d6a4f] text-[#16282d] dark:text-[#e5ede9] hover:text-[#fcf9f2] flex items-center justify-center transition-all shadow-2xs group"
           >
             <ChevronLeft className="w-4 h-4 group-hover:-translate-x-0.5 transition-transform" />
           </button>
 
-          <div className="w-6 h-px bg-[#16282d]/08 my-0.5" />
+          <div className="w-6 h-px bg-[#16282d]/08 dark:bg-white/10 my-0.5" />
 
           {/* Quick Icon Actions / Tooltips */}
           <div className="flex flex-col items-center gap-3 w-full">
@@ -1593,7 +1651,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                 );
               }}
               title="Pintasan Cepat: Tantang Kasus Nyata"
-              className="w-9 h-9 rounded-xl bg-white hover:bg-[#f6f3ec] text-[#2d6a4f] flex items-center justify-center border border-[#16282d]/08 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-9 h-9 rounded-xl bg-white dark:bg-[#142327] hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] text-[#2d6a4f] dark:text-[#95d5b2] flex items-center justify-center border border-[#16282d]/08 dark:border-white/10 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Layers className="w-4 h-4" />
             </button>
@@ -1607,7 +1665,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                 );
               }}
               title="Pintasan Cepat: Uji Pemahaman Sokratis"
-              className="w-9 h-9 rounded-xl bg-white hover:bg-[#f6f3ec] text-[#2d6a4f] flex items-center justify-center border border-[#16282d]/08 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-9 h-9 rounded-xl bg-white dark:bg-[#142327] hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] text-[#2d6a4f] dark:text-[#95d5b2] flex items-center justify-center border border-[#16282d]/08 dark:border-white/10 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <HelpCircle className="w-4 h-4" />
             </button>
@@ -1621,7 +1679,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                 );
               }}
               title="Pintasan Cepat: Jelaskan Analogi Sehari-hari"
-              className="w-9 h-9 rounded-xl bg-white hover:bg-[#f6f3ec] text-[#16282d]/70 flex items-center justify-center border border-[#16282d]/08 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-9 h-9 rounded-xl bg-white dark:bg-[#142327] hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] text-[#16282d]/70 dark:text-[#e5ede9]/70 flex items-center justify-center border border-[#16282d]/08 dark:border-white/10 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Sparkles className="w-4 h-4" />
             </button>
@@ -1635,7 +1693,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
                 );
               }}
               title="Pintasan Cepat: Kuliah Langsung (Tuntas)"
-              className="w-9 h-9 rounded-xl bg-white hover:bg-[#f6f3ec] text-[#16282d]/70 flex items-center justify-center border border-[#16282d]/08 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
+              className="w-9 h-9 rounded-xl bg-white dark:bg-[#142327] hover:bg-[#f6f3ec] dark:hover:bg-[#1a2d32] text-[#16282d]/70 dark:text-[#e5ede9]/70 flex items-center justify-center border border-[#16282d]/08 dark:border-white/10 transition-colors shadow-2xs disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <BookOpen className="w-4 h-4" />
             </button>
@@ -1645,7 +1703,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
           <div className="mt-auto flex flex-col items-center gap-2">
             <div
               title="Ruang Belajar Privat & Terenkripsi"
-              className="w-8 h-8 rounded-lg bg-[#f4efe4] border border-[#2d6a4f]/20 flex items-center justify-center text-[#2d6a4f] cursor-help"
+              className="w-8 h-8 rounded-lg bg-[#f4efe4] dark:bg-[#142327] border border-[#2d6a4f]/20 dark:border-[#52b788]/30 flex items-center justify-center text-[#2d6a4f] dark:text-[#95d5b2] cursor-help"
             >
               <ShieldCheck className="w-4 h-4" />
             </div>
@@ -1656,7 +1714,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
         <div
           style={{ width: `${sidebarWidth}px` }}
           className={cn(
-            'h-full shrink-0 flex flex-col border-l border-[#ebe8e1] overflow-hidden',
+            'h-full shrink-0 flex flex-col border-l border-[#ebe8e1] dark:border-white/10 overflow-hidden',
             isDragging ? 'transition-none' : 'transition-[width] duration-200'
           )}
         >
@@ -1692,7 +1750,7 @@ export function SocraticDialogView({ initialTopicId }: SocraticDialogViewProps =
         topicTitle={activeTopic?.title}
         onCompleted={async (score) => {
           if (score >= 0.7) {
-            toast.success('🎉 Retensi nalar tervalidasi! Modul 03 (Ngroso) paripurna.');
+            toast.success('Retensi nalar tervalidasi! Modul 03 (Ngroso) paripurna.');
           } else {
             toast.info('Refleksi nalar tersimpan. Pelajari kembali materi untuk memperkuat ingatan.');
           }

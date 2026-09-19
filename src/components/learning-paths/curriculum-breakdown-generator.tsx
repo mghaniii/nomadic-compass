@@ -24,7 +24,24 @@ interface CurriculumBreakdownGeneratorProps {
 const INSPIRATION_CHIPS = [
   'Dasar Pemrograman Sistem Rust dan Memory Safety',
   'Optimasi PostgreSQL Indexing dan EXPLAIN ANALYZE',
-  'System Design Redis Caching Strategy under high throughput',
+  'TypeScript Generics & Type Guards untuk Codebase Scalable',
+  'Revolusi Industri 4.0 dan Dampak Sosial Ekonomi',
+  'Filsafat Eksistensialisme (Sartre, Camus, Nietzsche)',
+  'Psikologi Kognitif & Proses Pembelajaran Manusia',
+  'Sosiologi Urban & Dinamika Masyarakat Kota',
+  'Analisis Media & Literasi Digital di Era Informasi',
+  'Etika Bisnis & Tanggung Jawab Sosial Perusahaan',
+  'Sejarah Pemikiran Ekonomi (Adam Smith hingga Keynes)',
+  'Antropologi Budaya & Studi Masyarakat Tradisional',
+  'Linguistik: Struktur Bahasa & Teori Saussure',
+  'Hak Asasi Manusia & Hukum Internasional',
+  'Politik Global & Diplomasi Modern',
+  'Ekologi & Konservasi Lingkungan Berkelanjutan',
+  'Kesehatan Mental & Psikoterapi Modern',
+  'Seni Rupa Kontemporer & Teori Kritik Seni',
+  'Musikologi: Struktur & Sejarah Musik Klasik',
+  'Pendidikan Inklusif & Metodologi Pengajaran',
+  'Kewirausahaan Sosial & Bisnis Berdampak',
 ];
 
 export function CurriculumBreakdownGenerator({
@@ -77,25 +94,25 @@ export function CurriculumBreakdownGenerator({
   };
 
   return (
-    <section className="rounded-xl bg-[#ffffff] p-5 sm:p-6 lg:p-8 shadow-xs relative overflow-hidden border border-[#ebe8e1]">
+    <section className="rounded-xl bg-[#ffffff] dark:bg-[#101c1e] text-[#1c1c17] dark:text-[#e5ede9] p-5 sm:p-6 lg:p-8 shadow-xs relative overflow-hidden border border-[#ebe8e1] dark:border-white/10 transition-colors">
       {/* Ambient background glow */}
-      <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-[#cbead9]/30 blur-3xl pointer-events-none" />
-      <div className="absolute right-40 -bottom-20 w-48 h-48 rounded-full bg-[#ffdbd0]/30 blur-2xl pointer-events-none" />
+      <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-[#cbead9]/30 dark:bg-[#2d6a4f]/20 blur-3xl pointer-events-none" />
+      <div className="absolute right-40 -bottom-20 w-48 h-48 rounded-full bg-[#ffdbd0]/30 dark:bg-[#422218]/20 blur-2xl pointer-events-none" />
 
       <form onSubmit={handleSubmit} className="relative flex flex-col gap-4">
         {/* Section Tag & Explanatory Context */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 bg-[#ffdbd0] px-3 py-1 rounded-full text-[#793019] text-[11px] font-semibold tracking-wide w-fit">
-            <Zap className="h-3.5 w-3.5 text-[#793019]" />
+          <div className="inline-flex items-center gap-1.5 bg-[#ffdbd0] dark:bg-[#5c2419] px-3 py-1 rounded-full text-[#793019] dark:text-[#fca5a5] text-[11px] font-semibold tracking-wide w-fit">
+            <Zap className="h-3.5 w-3.5 text-[#793019] dark:text-[#fca5a5]" />
             <span>Minta AI Potong Modul Belajar Baru</span>
           </div>
-          <span className="text-[11px] font-semibold tracking-wide text-[#73787a]">
+          <span className="text-[11px] font-semibold tracking-wide text-[#73787a] dark:text-[#8ea5a0]">
             Metode Nglakoni • Reduksi Beban Kognitif
           </span>
         </div>
 
         {/* Main Input Wrapper */}
-        <div className="flex flex-col rounded-xl bg-[#f6f3ec] p-4 transition-all shadow-inner border border-[#e5e2db] focus-within:ring-2 focus-within:ring-[#496457]/30 focus-within:border-[#496457]">
+        <div className="flex flex-col rounded-xl bg-[#f6f3ec] dark:bg-[#152327] p-4 transition-all shadow-inner border border-[#e5e2db] dark:border-white/10 focus-within:ring-2 focus-within:ring-[#496457]/30 focus-within:border-[#496457]">
           <label className="sr-only" htmlFor="prompt-input">
             Topik atau kurikulum yang ingin dipelajari
           </label>
@@ -105,11 +122,11 @@ export function CurriculumBreakdownGenerator({
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             placeholder="Contoh: Belajar Next.js App Router dari Nol sampai produksi, atau tempel silabus silang dari PDF materi..."
-            className="w-full bg-transparent border-0 resize-none text-[15px] leading-relaxed text-[#16282d] placeholder:text-[#73787a] focus:outline-none"
+            className="w-full bg-transparent border-0 resize-none text-[15px] leading-relaxed text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] focus:outline-none"
           />
 
           {uploadedFileName && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#ffffff] text-[12px] text-[#496457] font-medium w-fit my-1 border border-[#cbead9]">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#ffffff] dark:bg-[#101c1e] text-[12px] text-[#496457] dark:text-[#95d5b2] font-medium w-fit my-1 border border-[#cbead9] dark:border-white/10">
               <FileText className="h-3.5 w-3.5" />
               <span>Berkas: {uploadedFileName}</span>
               <button
@@ -124,7 +141,7 @@ export function CurriculumBreakdownGenerator({
           )}
 
           {/* Inner Action Dock */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 mt-1 border-t border-[#f0eee6]">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 mt-1 border-t border-[#f0eee6] dark:border-white/10">
             {/* Left Utilities */}
             <div className="flex items-center gap-2 flex-wrap">
               <input
@@ -137,15 +154,15 @@ export function CurriculumBreakdownGenerator({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ffffff] text-[#424849] hover:text-[#16282d] hover:bg-[#ebe8e1] text-[12px] font-medium shadow-2xs border border-[#e5e2db] transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ffffff] dark:bg-[#101c1e] text-[#424849] dark:text-[#e5ede9] hover:text-[#16282d] hover:bg-[#ebe8e1] dark:hover:bg-[#1f373d] text-[12px] font-medium shadow-2xs border border-[#e5e2db] dark:border-white/10 transition-colors cursor-pointer"
               >
-                <Paperclip className="h-3.5 w-3.5 text-[#73787a]" />
+                <Paperclip className="h-3.5 w-3.5 text-[#73787a] dark:text-[#8ea5a0]" />
                 <span>Unggah PDF/Silabus</span>
               </button>
 
               {/* Mode Selector Segmented Pill */}
               <div
-                className="inline-flex p-0.5 rounded-lg bg-[#ebe8e1] text-[#424849] text-[11px] font-semibold"
+                className="inline-flex p-0.5 rounded-lg bg-[#ebe8e1] dark:bg-[#101c1e] text-[#424849] dark:text-[#8ea5a0] text-[11px] font-semibold border border-[#e5e2db] dark:border-white/10"
                 id="mode-selector"
               >
                 <button
@@ -154,11 +171,11 @@ export function CurriculumBreakdownGenerator({
                   className={cn(
                     'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs cursor-pointer',
                     mode === 'socratic'
-                      ? 'bg-[#ffffff] text-[#16282d] shadow-2xs font-semibold'
-                      : 'text-[#424849] hover:text-[#16282d]'
+                      ? 'bg-[#ffffff] dark:bg-[#1a2e34] text-[#16282d] dark:text-[#e5ede9] shadow-2xs font-semibold'
+                      : 'text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9]'
                   )}
                 >
-                  <Landmark className="h-3.5 w-3.5 text-[#496457]" />
+                  <Landmark className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
                   <span>Teks / Sokratis</span>
                 </button>
                 <button
@@ -167,11 +184,11 @@ export function CurriculumBreakdownGenerator({
                   className={cn(
                     'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs cursor-pointer',
                     mode === 'lecture'
-                      ? 'bg-[#ffffff] text-[#16282d] shadow-2xs font-semibold'
-                      : 'text-[#424849] hover:text-[#16282d]'
+                      ? 'bg-[#ffffff] dark:bg-[#1a2e34] text-[#16282d] dark:text-[#e5ede9] shadow-2xs font-semibold'
+                      : 'text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9]'
                   )}
                 >
-                  <GraduationCap className="h-3.5 w-3.5 text-[#496457]" />
+                  <GraduationCap className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
                   <span>Direct Lecture</span>
                 </button>
               </div>
@@ -182,7 +199,7 @@ export function CurriculumBreakdownGenerator({
               type="submit"
               disabled={!prompt.trim() || isGenerating}
               className={cn(
-                'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16282d] text-white text-[13px] font-semibold shadow-xs hover:bg-[#2c3e43] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
+                'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16282d] dark:bg-[#1f4048] text-white text-[13px] font-semibold shadow-xs hover:bg-[#2c3e43] dark:hover:bg-[#27525d] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
                 successNotif && 'bg-[#496457]'
               )}
             >
@@ -201,41 +218,63 @@ export function CurriculumBreakdownGenerator({
                   <Database className="h-4 w-4 animate-pulse text-[#cbead9]" />
                   <span>Menyimpan Kurikulum...</span>
                 </>
+              ) : isGenerating ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-[#cbead9]" />
+                  <span>Menghubungkan ke Hermes...</span>
+                </>
               ) : successNotif ? (
                 <>
                   <Check className="h-4 w-4 text-[#cbead9]" />
-                  <span>3 Modul AI Siap Dieksekusi!</span>
+                  <span>Kurikulum Terbit!</span>
                 </>
               ) : (
                 <>
                   <Sparkles className="h-4 w-4 text-[#cbead9]" />
-                  <span>Potong Modul via AI</span>
+                  <span>Potong Jadi 3 Modul Tri-Nga</span>
                 </>
               )}
             </button>
           </div>
         </div>
 
-        {/* Quick Inspiration Chips */}
-        <div className="flex items-center gap-2 flex-wrap pt-1">
-          <span className="text-[11px] font-semibold tracking-wide text-[#73787a]">
-            Inspirasi Cepat:
+        {/* Suggestion Chips */}
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
+          <span className="text-[11px] font-semibold text-[#73787a] dark:text-[#8ea5a0] whitespace-nowrap shrink-0">
+            Inspirasi Topik:
           </span>
           {INSPIRATION_CHIPS.map((chip) => {
-            const shortLabel = chip.includes('Rust')
-              ? 'Dasar Pemrograman Rust'
-              : chip.includes('Indexing')
-              ? 'Optimasi SQL Indexing'
-              : 'System Design Redis Cache';
+            const shortLabel = 
+              chip.includes('Rust') ? 'Dasar Pemrograman Rust' :
+              chip.includes('Indexing') ? 'Optimasi SQL Indexing' :
+              chip.includes('TypeScript') ? 'TypeScript Generics' :
+              chip.includes('Revolusi Industri') ? 'Revolusi Industri 4.0' :
+              chip.includes('Filsafat') ? 'Eksistensialisme' :
+              chip.includes('Psikologi') ? 'Psikologi Kognitif' :
+              chip.includes('Sosiologi') ? 'Sosiologi Urban' :
+              chip.includes('Media & Literasi') ? 'Literasi Digital' :
+              chip.includes('Etika Bisnis') ? 'Etika Bisnis & CSR' :
+              chip.includes('Sejarah Pemikiran Ekonomi') ? 'Sejarah Ekonomi' :
+              chip.includes('Antropologi') ? 'Antropologi Budaya' :
+              chip.includes('Linguistik') ? 'Linguistik & Bahasa' :
+              chip.includes('Hak Asasi') ? 'Hak Asasi Manusia' :
+              chip.includes('Politik Global') ? 'Politik & Diplomasi' :
+              chip.includes('Ekologi') ? 'Ekologi & Konservasi' :
+              chip.includes('Kesehatan Mental') ? 'Kesehatan Mental' :
+              chip.includes('Seni Rupa') ? 'Seni Rupa Kontemporer' :
+              chip.includes('Musikologi') ? 'Sejarah Musik Klasik' :
+              chip.includes('Pendidikan') ? 'Metodologi Pengajaran' :
+              chip.includes('Kewirausahaan') ? 'Kewirausahaan Sosial' :
+              'Topik Kurikulum';
 
             return (
               <button
                 key={chip}
                 type="button"
                 onClick={() => handleChipClick(chip)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f0eee6] text-[#424849] text-[11px] font-medium hover:bg-[#ebe8e1] hover:text-[#16282d] transition-colors border border-[#e5e2db]"
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f0eee6] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] text-[11px] font-medium hover:bg-[#ebe8e1] dark:hover:bg-[#1f373d] hover:text-[#16282d] transition-colors border border-[#e5e2db] dark:border-white/10"
               >
-                <span className="text-[#496457] font-bold">+</span>
+                <span className="text-[#496457] dark:text-[#95d5b2] font-bold">+</span>
                 <span>{shortLabel}</span>
               </button>
             );

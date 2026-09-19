@@ -189,26 +189,26 @@ export function NglakoniProofUploader({
   const previewImage = localPreview || (isReuploading ? '' : proof?.previewUrl);
 
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border border-[#ebe8e1] bg-white p-5 sm:p-6 shadow-xs">
+    <section className="flex flex-col gap-5 rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-5 sm:p-6 shadow-xs">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#ebe8e1] pb-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#ebe8e1] dark:border-white/10 pb-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="text-[11px] font-bold uppercase tracking-wider text-[#496457]">
+            <span className="text-[11px] font-bold uppercase tracking-wider text-[#496457] dark:text-[#95d5b2]">
               Validasi Karya Fisik
             </span>
-            <span className="text-[#73787a] text-xs">•</span>
-            <span className="text-xs text-[#424849] font-medium truncate max-w-xs">
+            <span className="text-[#73787a] dark:text-[#8ea5a0] text-xs">•</span>
+            <span className="text-xs text-[#424849] dark:text-[#8ea5a0] font-medium truncate max-w-xs">
               {missionTitle}
             </span>
           </div>
-          <h2 className="text-lg font-bold text-[#16282d] tracking-tight">
+          <h2 className="text-lg font-bold text-[#16282d] dark:text-[#e5ede9] tracking-tight">
             Bukti Aksi Nyata & 3-Layer Safeguard
           </h2>
         </div>
 
         {isVerified && !isReuploading && (
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cbead9]/80 px-3 py-1 text-xs font-bold text-[#496457] border border-[#496457]/20 self-start sm:self-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cbead9]/80 dark:bg-[#1a382b]/60 px-3 py-1 text-xs font-bold text-[#496457] dark:text-[#95d5b2] border border-[#496457]/20 dark:border-[#496457]/40 self-start sm:self-center">
             <CheckCircle2 className="h-3.5 w-3.5" />
             Terverifikasi +150 XP
           </span>
@@ -217,15 +217,15 @@ export function NglakoniProofUploader({
 
       {/* Error Alert */}
       {error && (
-        <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 p-3.5 text-xs text-red-800">
-          <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+        <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-red-200 dark:border-red-900/50 bg-red-50 dark:bg-red-950/30 p-3.5 text-xs text-red-800 dark:text-red-300">
+          <AlertCircle className="h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
           <span>{error}</span>
         </div>
       )}
 
       {/* 3-Layer Safeguard Progress Visualizer */}
       <div className="flex flex-col gap-2.5">
-        <span className="text-xs font-bold uppercase tracking-wider text-[#73787a]">
+        <span className="text-xs font-bold uppercase tracking-wider text-[#73787a] dark:text-[#8ea5a0]">
           Proses Verifikasi 3 Lapis
         </span>
 
@@ -234,23 +234,23 @@ export function NglakoniProofUploader({
           <div
             className={`flex flex-col gap-1.5 rounded-xl border p-3.5 transition-all ${
               isVerified || isAwaitingAnswer || isEvaluatingAnswer
-                ? 'border-[#cbead9] bg-[#cbead9]/20'
+                ? 'border-[#cbead9] dark:border-[#2d6a4f]/50 bg-[#cbead9]/20 dark:bg-[#1a382b]/40'
                 : isScanning
-                ? 'border-[#496457] bg-[#f6f3ec]'
+                ? 'border-[#496457] dark:border-[#52b788] bg-[#f6f3ec] dark:bg-[#152327]'
                 : canUpload || isReuploading
-                ? 'border-[#ebe8e1] bg-white'
-                : 'border-[#ebe8e1] bg-[#f6f3ec]/60 opacity-70'
+                ? 'border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#152327]'
+                : 'border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/60 dark:bg-[#152327]/60 opacity-70'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#16282d]">Layer 1: OCR Media</span>
+              <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">Layer 1: OCR Media</span>
               <div
                 className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
                   isVerified || isAwaitingAnswer || isEvaluatingAnswer
-                    ? 'bg-[#496457] text-white'
+                    ? 'bg-[#496457] dark:bg-[#2d6a4f] text-white'
                     : isScanning
-                    ? 'bg-[#496457] text-white animate-pulse'
-                    : 'bg-[#e5e2db] text-[#73787a]'
+                    ? 'bg-[#496457] dark:bg-[#2d6a4f] text-white animate-pulse'
+                    : 'bg-[#e5e2db] dark:bg-white/10 text-[#73787a] dark:text-[#8ea5a0]'
                 }`}
               >
                 {isVerified || isAwaitingAnswer || isEvaluatingAnswer ? (
@@ -262,7 +262,7 @@ export function NglakoniProofUploader({
                 )}
               </div>
             </div>
-            <p className="text-[11px] text-[#73787a] leading-relaxed">
+            <p className="text-[11px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
               {isVerified || isAwaitingAnswer || isEvaluatingAnswer
                 ? 'Lolos: Media fisik dan teks terekstraksi.'
                 : isScanning
@@ -275,27 +275,25 @@ export function NglakoniProofUploader({
           <div
             className={`flex flex-col gap-1.5 rounded-xl border p-3.5 transition-all ${
               isVerified || isAwaitingAnswer || isEvaluatingAnswer
-                ? 'border-[#cbead9] bg-[#cbead9]/20'
+                ? 'border-[#cbead9] dark:border-[#2d6a4f]/50 bg-[#cbead9]/20 dark:bg-[#1a382b]/40'
                 : isRejected
-                ? 'border-red-200 bg-red-50/50'
+                ? 'border-red-200 dark:border-red-900/50 bg-red-50/50 dark:bg-red-950/30'
                 : isScanning
-                ? 'border-[#496457]/40 bg-[#f6f3ec]'
-                : 'border-[#ebe8e1] bg-[#f6f3ec]/60 opacity-70'
+                ? 'border-[#496457]/40 dark:border-[#52b788]/40 bg-[#f6f3ec] dark:bg-[#152327]'
+                : 'border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/60 dark:bg-[#152327]/60 opacity-70'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#16282d]">Layer 2: Rubrik Praktik</span>
+              <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">Layer 2: Rubrik Praktik</span>
               <div
                 className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
                   isVerified
-                    ? 'bg-[#496457] text-white'
+                    ? 'bg-[#496457] dark:bg-[#2d6a4f] text-white'
                     : isRejected
                     ? 'bg-red-500 text-white'
                     : isAwaitingAnswer || isEvaluatingAnswer
-                    ? 'bg-[#496457] text-white'
-                    : isScanning
-                    ? 'bg-[#e5e2db] text-[#73787a]'
-                    : 'bg-[#e5e2db] text-[#73787a]'
+                    ? 'bg-[#496457] dark:bg-[#2d6a4f] text-white'
+                    : 'bg-[#e5e2db] dark:bg-white/10 text-[#73787a] dark:text-[#8ea5a0]'
                 }`}
               >
                 {isVerified || isAwaitingAnswer || isEvaluatingAnswer ? (
@@ -307,7 +305,7 @@ export function NglakoniProofUploader({
                 )}
               </div>
             </div>
-            <p className="text-[11px] text-[#73787a] leading-relaxed">
+            <p className="text-[11px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
               {isVerified
                 ? 'Lolos: Rubrik kualitas karya terpenuhi.'
                 : isRejected
@@ -324,25 +322,25 @@ export function NglakoniProofUploader({
           <div
             className={`flex flex-col gap-1.5 rounded-xl border p-3.5 transition-all ${
               isVerified
-                ? 'border-[#cbead9] bg-[#cbead9]/20'
+                ? 'border-[#cbead9] dark:border-[#2d6a4f]/50 bg-[#cbead9]/20 dark:bg-[#1a382b]/40'
                 : isAwaitingAnswer
-                ? 'border-[#496457] bg-white ring-1 ring-[#496457]'
+                ? 'border-[#496457] dark:border-[#52b788] bg-white dark:bg-[#152327] ring-1 ring-[#496457] dark:ring-[#52b788]'
                 : isEvaluatingAnswer
-                ? 'border-[#496457] bg-[#f6f3ec]'
-                : 'border-[#ebe8e1] bg-[#f6f3ec]/60 opacity-70'
+                ? 'border-[#496457] dark:border-[#52b788] bg-[#f6f3ec] dark:bg-[#152327]'
+                : 'border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/60 dark:bg-[#152327]/60 opacity-70'
             }`}
           >
             <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-[#16282d]">Layer 3: Sokratis Hermes</span>
+              <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">Layer 3: Sokratis Hermes</span>
               <div
                 className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-bold ${
                   isVerified
-                    ? 'bg-[#496457] text-white'
+                    ? 'bg-[#496457] dark:bg-[#2d6a4f] text-white'
                     : isAwaitingAnswer
-                    ? 'bg-[#2c3e43] text-white animate-pulse'
+                    ? 'bg-[#2c3e43] dark:bg-[#2d6a4f] text-white animate-pulse'
                     : isEvaluatingAnswer
-                    ? 'bg-[#496457] text-white animate-spin'
-                    : 'bg-[#e5e2db] text-[#73787a]'
+                    ? 'bg-[#496457] dark:bg-[#2d6a4f] text-white animate-spin'
+                    : 'bg-[#e5e2db] dark:bg-white/10 text-[#73787a] dark:text-[#8ea5a0]'
                 }`}
               >
                 {isVerified ? (
@@ -354,7 +352,7 @@ export function NglakoniProofUploader({
                 )}
               </div>
             </div>
-            <p className="text-[11px] text-[#73787a] leading-relaxed">
+            <p className="text-[11px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
               {isVerified
                 ? 'Lolos: Pemahaman karya teruji otentik.'
                 : isAwaitingAnswer
@@ -369,11 +367,11 @@ export function NglakoniProofUploader({
 
       {/* Prerequisite Guidance (when locked) */}
       {!canUpload && !isVerified && !isReuploading && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-900">
-          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50/70 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-300">
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400 mt-0.5" />
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Prasyarat Unggah Belum Selesai</span>
-            <p className="text-[11px] text-amber-800 leading-relaxed">
+            <p className="text-[11px] text-amber-800 dark:text-amber-400 leading-relaxed">
               Selesaikan evaluasi <strong>01 • Uji Pemahaman Sokratis</strong> dan simpan{' '}
               <strong>02 • Refleksi Topik</strong> di atas untuk membuka pintu unggah bukti aksi fisik.
             </p>
@@ -383,27 +381,27 @@ export function NglakoniProofUploader({
 
       {/* Image Preview Container */}
       {previewImage && (
-        <div className="overflow-hidden rounded-xl border border-[#ebe8e1] bg-[#f6f3ec]/40 p-2">
+        <div className="overflow-hidden rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/40 dark:bg-[#152327]/40 p-2">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={previewImage}
             alt="Pratinjau Bukti Fisik"
-            className="max-h-72 w-full rounded-lg object-contain bg-white shadow-2xs"
+            className="max-h-72 w-full rounded-lg object-contain bg-white dark:bg-[#0c1416] shadow-2xs"
           />
         </div>
       )}
 
       {/* Pending / Evaluating Status Indicator */}
       {isPending && (
-        <div className="flex items-center gap-3 rounded-xl border border-[#cbead9] bg-[#cbead9]/30 p-4 text-xs text-[#16282d]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#496457] shrink-0" />
+        <div className="flex items-center gap-3 rounded-xl border border-[#cbead9] dark:border-[#2d6a4f]/50 bg-[#cbead9]/30 dark:bg-[#1a382b]/40 p-4 text-xs text-[#16282d] dark:text-[#e5ede9]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#496457] dark:text-[#95d5b2] shrink-0" />
           <div className="flex flex-col gap-0.5">
             <span className="font-semibold">
               {isScanning
                 ? 'Memproses Bukti di Server...'
                 : 'Mengevaluasi Jawaban Sokratis...'}
             </span>
-            <p className="text-[11px] text-[#496457]">
+            <p className="text-[11px] text-[#496457] dark:text-[#95d5b2]">
               Sistem sedang menganalisis bukti dengan model penglihatan dan rubrik evaluasi mandiri.
             </p>
           </div>
@@ -412,11 +410,11 @@ export function NglakoniProofUploader({
 
       {/* Rejection / Feedback Notice */}
       {proof?.rejection_reason && (
-        <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-xs text-amber-900">
-          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
+        <div className="flex items-start gap-3 rounded-xl border border-amber-200 dark:border-amber-900/40 bg-amber-50 dark:bg-amber-950/30 p-4 text-xs text-amber-900 dark:text-amber-300">
+          <AlertCircle className="h-4 w-4 shrink-0 text-amber-700 dark:text-amber-400 mt-0.5" />
           <div className="flex flex-col gap-1">
             <span className="font-semibold">Catatan Evaluasi / Rekomendasi Perbaikan:</span>
-            <p className="text-[11px] leading-relaxed text-amber-800">
+            <p className="text-[11px] leading-relaxed text-amber-800 dark:text-amber-400">
               {proof.rejection_reason}
             </p>
           </div>
@@ -425,23 +423,23 @@ export function NglakoniProofUploader({
 
       {/* Interactive Socratic Challenge Dialog Box */}
       {isAwaitingAnswer && (
-        <form onSubmit={handleSocraticSubmit} className="flex flex-col gap-3 rounded-xl border border-[#496457]/30 bg-[#f6f3ec] p-4 shadow-2xs">
+        <form onSubmit={handleSocraticSubmit} className="flex flex-col gap-3 rounded-xl border border-[#496457]/30 dark:border-[#52b788]/30 bg-[#f6f3ec] dark:bg-[#152327] p-4 shadow-2xs">
           <div className="flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2c3e43]">
-              <MessageSquare className="h-4 w-4 text-[#496457]" />
+            <span className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#2c3e43] dark:text-[#95d5b2]">
+              <MessageSquare className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />
               Pertanyaan Uji Silang Hermes
             </span>
-            <span className="rounded-full bg-[#cbead9] px-2 py-0.5 text-[10px] font-semibold text-[#496457]">
+            <span className="rounded-full bg-[#cbead9] dark:bg-[#1a382b] px-2 py-0.5 text-[10px] font-semibold text-[#496457] dark:text-[#95d5b2]">
               Konfirmasi Karya
             </span>
           </div>
 
-          <div className="rounded-lg border border-[#ebe8e1] bg-white p-3.5 text-xs font-medium text-[#16282d] leading-relaxed shadow-2xs">
+          <div className="rounded-lg border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-3.5 text-xs font-medium text-[#16282d] dark:text-[#e5ede9] leading-relaxed shadow-2xs">
             &ldquo;{proof.socratic_question || 'Jelaskan bagaimana karya ini membuktikan penguasaan konsep Anda?'}&rdquo;
           </div>
 
           <div className="flex flex-col gap-1.5">
-            <label htmlFor="proof-answer" className="text-xs font-semibold text-[#16282d]">
+            <label htmlFor="proof-answer" className="text-xs font-semibold text-[#16282d] dark:text-[#e5ede9]">
               Jawaban Konfirmasi Anda:
             </label>
             <textarea
@@ -453,15 +451,15 @@ export function NglakoniProofUploader({
               value={answer}
               onChange={e => setAnswer(e.target.value)}
               placeholder="Tuliskan penjelasan teknis Anda secara lugas dan jujur..."
-              className="min-h-24 w-full rounded-xl border border-[#ebe8e1] bg-white p-3 text-xs text-[#16282d] placeholder:text-[#73787a] focus:border-[#496457] focus:outline-none focus:ring-1 focus:ring-[#496457]"
+              className="min-h-24 w-full rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-3 text-xs text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] focus:border-[#496457] dark:focus:border-[#52b788] focus:outline-none focus:ring-1 focus:ring-[#496457] dark:focus:ring-[#52b788]"
             />
           </div>
 
           {/* Pratinjau berkas baru yang dipilih untuk menggantikan foto lama */}
           {file && (
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#496457]/40 bg-[#cbead9]/30">
-              <div className="flex items-center gap-2.5 text-xs text-[#16282d] font-semibold truncate">
-                <FileImage className="h-4 w-4 text-[#496457] shrink-0" />
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl border border-[#496457]/40 dark:border-[#52b788]/40 bg-[#cbead9]/30 dark:bg-[#1a382b]/50">
+              <div className="flex items-center gap-2.5 text-xs text-[#16282d] dark:text-[#e5ede9] font-semibold truncate">
+                <FileImage className="h-4 w-4 text-[#496457] dark:text-[#95d5b2] shrink-0" />
                 <span className="truncate">Gambar baru dipilih: {file.name}</span>
               </div>
               <div className="flex items-center gap-2 shrink-0">
@@ -473,7 +471,7 @@ export function NglakoniProofUploader({
                     setFile(null);
                     setLocalPreview('');
                   }}
-                  className="text-xs text-[#73787a] hover:text-[#16282d] h-8 px-2.5"
+                  className="text-xs text-[#73787a] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9] h-8 px-2.5"
                 >
                   Batal
                 </Button>
@@ -482,7 +480,7 @@ export function NglakoniProofUploader({
                   size="sm"
                   disabled={busy}
                   onClick={handleUpload}
-                  className="bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-lg h-8 px-3 shadow-2xs"
+                  className="bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-white text-xs font-bold rounded-lg h-8 px-3 shadow-2xs"
                 >
                   {busy ? (
                     <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
@@ -503,7 +501,7 @@ export function NglakoniProofUploader({
                   'Karya ini saya rancang dan eksekusi secara langsung. Komponen teknis yang saya gunakan mengimplementasikan konsep utama materi topik ini dengan mempertimbangkan efisiensi dan prinsip arsitektur yang telah dipelajari.'
                 )
               }
-              className="text-left text-[11px] text-[#496457] hover:underline cursor-pointer"
+              className="text-left text-[11px] text-[#496457] dark:text-[#95d5b2] hover:underline cursor-pointer"
             >
               Gunakan draf awal penjelasan
             </button>
@@ -514,16 +512,16 @@ export function NglakoniProofUploader({
                 variant="outline"
                 disabled={busy}
                 onClick={() => fileInputRef.current?.click()}
-                className="border-[#ebe8e1] bg-white hover:bg-[#f6f3ec] text-[#16282d] text-xs font-semibold rounded-xl h-9 px-3 shadow-2xs"
+                className="border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] hover:bg-[#f6f3ec] dark:hover:bg-[#152327] text-[#16282d] dark:text-[#e5ede9] text-xs font-semibold rounded-xl h-9 px-3 shadow-2xs"
               >
-                <Upload className="mr-1.5 h-3.5 w-3.5 text-[#496457]" />
+                <Upload className="mr-1.5 h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
                 Ganti Gambar Lain
               </Button>
 
               <Button
                 disabled={busy || !answer.trim()}
                 type="submit"
-                className="bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-xl h-9 px-4 shadow-2xs"
+                className="bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-white text-xs font-bold rounded-xl h-9 px-4 shadow-2xs"
               >
                 {busy ? (
                   <>
@@ -546,8 +544,8 @@ export function NglakoniProofUploader({
       {(((canUpload && !isVerified) || isReuploading) && !isPending) && (
         <div className="flex flex-col gap-3">
           {isReuploading && (
-            <div className="flex items-center justify-between rounded-xl bg-[#cbead9]/30 border border-[#496457]/20 px-3.5 py-2">
-              <span className="text-xs font-semibold text-[#496457]">
+            <div className="flex items-center justify-between rounded-xl bg-[#cbead9]/30 dark:bg-[#1a382b]/50 border border-[#496457]/20 dark:border-[#496457]/40 px-3.5 py-2">
+              <span className="text-xs font-semibold text-[#496457] dark:text-[#95d5b2]">
                 Mode Unggah Bukti Tambahan (Versi Baru)
               </span>
               <button
@@ -557,7 +555,7 @@ export function NglakoniProofUploader({
                   setFile(null);
                   setLocalPreview('');
                 }}
-                className="text-xs font-medium text-[#73787a] hover:text-[#16282d] hover:underline cursor-pointer"
+                className="text-xs font-medium text-[#73787a] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:underline cursor-pointer"
               >
                 Batal
               </button>
@@ -588,30 +586,30 @@ export function NglakoniProofUploader({
             }}
             className={`flex flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed p-6 text-center cursor-pointer transition-colors ${
               isDragOver
-                ? 'border-[#496457] bg-[#cbead9]/20'
+                ? 'border-[#496457] dark:border-[#52b788] bg-[#cbead9]/20 dark:bg-[#1a382b]/40'
                 : file
-                ? 'border-[#496457]/60 bg-[#f6f3ec]'
-                : 'border-[#ebe8e1] bg-[#f6f3ec]/40 hover:bg-[#f6f3ec]'
+                ? 'border-[#496457]/60 dark:border-[#52b788]/60 bg-[#f6f3ec] dark:bg-[#152327]'
+                : 'border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/40 dark:bg-[#152327]/40 hover:bg-[#f6f3ec] dark:hover:bg-[#152327]'
             }`}
           >
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#496457] shadow-2xs">
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-white dark:bg-[#101c1e] text-[#496457] dark:text-[#95d5b2] shadow-2xs">
               {file ? <FileImage className="h-5 w-5" /> : <Upload className="h-5 w-5" />}
             </div>
 
             <div className="flex flex-col gap-1">
               {file ? (
                 <>
-                  <span className="text-xs font-bold text-[#16282d]">{file.name}</span>
-                  <span className="text-[11px] text-[#496457]">
+                  <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">{file.name}</span>
+                  <span className="text-[11px] text-[#496457] dark:text-[#95d5b2]">
                     {(file.size / 1024 / 1024).toFixed(2)} MB • Berkas siap diunggah
                   </span>
                 </>
               ) : (
                 <>
-                  <span className="text-xs font-bold text-[#16282d]">
+                  <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
                     Tarik berkas bukti fisik ke sini, atau klik untuk memilih
                   </span>
-                  <span className="text-[11px] text-[#73787a]">
+                  <span className="text-[11px] text-[#73787a] dark:text-[#8ea5a0]">
                     Mendukung JPEG, PNG, atau WebP (Maksimal 10 MiB)
                   </span>
                 </>
@@ -626,9 +624,9 @@ export function NglakoniProofUploader({
                 e.stopPropagation();
                 fileInputRef.current?.click();
               }}
-              className="mt-1 border-[#496457]/30 bg-white hover:bg-[#f6f3ec] text-xs font-semibold text-[#16282d] rounded-xl h-8 px-3"
+              className="mt-1 border-[#496457]/30 dark:border-[#52b788]/30 bg-white dark:bg-[#101c1e] hover:bg-[#f6f3ec] dark:hover:bg-[#152327] text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] rounded-xl h-8 px-3"
             >
-              <Upload className="mr-1.5 h-3.5 w-3.5 text-[#496457]" />
+              <Upload className="mr-1.5 h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
               {file ? 'Ganti Berkas Foto' : 'Pilih Berkas Dari Komputer'}
             </Button>
           </div>
@@ -650,7 +648,7 @@ export function NglakoniProofUploader({
           <Button
             disabled={busy || !file}
             onClick={handleUpload}
-            className="w-full bg-[#16282d] hover:bg-[#2c3e43] text-white text-xs font-bold rounded-xl h-10 shadow-2xs"
+            className="w-full bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-white text-xs font-bold rounded-xl h-10 shadow-2xs"
           >
             {busy ? (
               <>
@@ -669,16 +667,16 @@ export function NglakoniProofUploader({
 
       {/* Completion Banner (when verified and not actively reuploading) */}
       {isVerified && !isReuploading && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-[#496457]/30 bg-[#cbead9]/30 p-4">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-xl border border-[#496457]/30 dark:border-[#496457]/40 bg-[#cbead9]/30 dark:bg-[#1a382b]/50 p-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#496457] text-white shrink-0">
+            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#496457] dark:bg-[#2d6a4f] text-white shrink-0">
               <CheckCircle2 className="h-5 w-5" />
             </div>
             <div>
-              <span className="text-xs font-bold text-[#16282d] block">
+              <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] block">
                 Misi Tuntas! Karya Resmi Terverifikasi Masuk Galeri Portofolio
               </span>
-              <span className="text-[11px] font-semibold text-[#496457]">
+              <span className="text-[11px] font-semibold text-[#496457] dark:text-[#95d5b2]">
                 +150 XP Nglakoni telah dicairkan ke saldo reputasi Anda.
               </span>
             </div>
@@ -689,7 +687,7 @@ export function NglakoniProofUploader({
             size="sm"
             disabled={busy}
             onClick={handleStartReupload}
-            className="border-[#496457]/40 bg-white text-xs font-semibold text-[#16282d] hover:bg-[#f6f3ec] rounded-xl h-8 shrink-0 cursor-pointer"
+            className="border-[#496457]/40 dark:border-white/10 bg-white dark:bg-[#101c1e] text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#152327] rounded-xl h-8 shrink-0 cursor-pointer"
           >
             {busy ? (
               <>
@@ -704,13 +702,13 @@ export function NglakoniProofUploader({
       )}
 
       {/* External WA Link Help */}
-      <div className="flex items-center justify-between border-t border-[#ebe8e1] pt-3 text-[11px] text-[#73787a]">
+      <div className="flex items-center justify-between border-t border-[#ebe8e1] dark:border-white/10 pt-3 text-[11px] text-[#73787a] dark:text-[#8ea5a0]">
         <span>Butuh bantuan review materi?</span>
         <a
           href="https://wa.me"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 font-semibold text-[#496457] hover:text-[#16282d] transition-colors"
+          className="inline-flex items-center gap-1 font-semibold text-[#496457] dark:text-[#95d5b2] hover:text-[#16282d] dark:hover:text-[#e5ede9] transition-colors"
         >
           <MessageSquare className="h-3.5 w-3.5" />
           <span>Hermes WhatsApp</span>

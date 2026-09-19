@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { learningSession, learningFailure, readBody, uuid, boardContext } from '@/lib/nglakoni/server';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
+import { attachPhoneToLearner } from '@/lib/horizon/wa-identity';
 import { evaluateHermesEthicalDecision } from '@/lib/ai/hermes-circadian-evaluator';
 import type { EmotionalFrictionState } from '@/lib/horizon/types';
 
@@ -68,23 +69,12 @@ export async function POST(request: Request) {
       );
     }
 
-    // Persist phone identity
-    await session.db
-      .from('whatsapp_identities')
-      .upsert(
-        {
-          learner_id: session.learnerId,
-          phone_number: sanitizedPhone,
-          verified: true,
-          updated_at: new Date().toISOString(),
-        },
-        { onConflict: 'phone_number' }
-      );
-
-    await session.db
-      .from('learners')
-      .update({ whatsapp_number: sanitizedPhone, updated_at: new Date().toISOString() })
-      .eq('id', session.learnerId);
+    // Persist phone identity (non-fatal — dispatch proceeds regardless).
+    try {
+      await attachPhoneToLearner(session.db, session.learnerId, sanitizedPhone);
+    } catch {
+      // The question can still be sent to this number.
+    }
 
     // 2. Ethical AI Scheduler Guard (Circadian Rhythm & Cognitive Fatigue)
     const forceSend = !!body.forceSend;

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { learningSession, learningFailure, readBody } from '@/lib/nglakoni/server';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
+import { attachPhoneToLearner } from '@/lib/horizon/wa-identity';
 import { AiGateway } from '@/lib/ai/gateway';
 import { evaluateCircadianSchedule } from '@/lib/horizon/circadian-guard';
 import type { EmotionalFrictionState } from '@/lib/horizon/types';
@@ -120,19 +121,10 @@ export async function POST(request: Request) {
       const cleanInputPhone = sanitizePhoneForMeta(rawPhone);
       if (isValidE164(cleanInputPhone)) {
         try {
-          await session.db
-            .from('whatsapp_identities')
-            .upsert(
-              { learner_id: session.learnerId, phone_number: cleanInputPhone, is_verified: true, updated_at: new Date().toISOString() },
-              { onConflict: 'learner_id,phone_number' }
-            );
-
-          await session.db
-            .from('learners')
-            .update({ whatsapp_number: cleanInputPhone, updated_at: new Date().toISOString() })
-            .eq('id', session.learnerId);
+          await attachPhoneToLearner(session.db, session.learnerId, cleanInputPhone);
         } catch {
-          // ignore identity sync failure
+          // Non-fatal: the mission can still be dispatched to the given
+          // number even if the identity row couldn't be persisted.
         }
       }
     }
@@ -208,7 +200,7 @@ export async function POST(request: Request) {
     }
 
     // 3. Generate or use provided motivation
-    let motivation = typeof body.motivationText === 'string' && body.motivationText.trim().length > 5
+    const motivation = typeof body.motivationText === 'string' && body.motivationText.trim().length > 5
       ? body.motivationText.trim()
       : await generateContextualMotivation(missionTitle, category, notes);
 

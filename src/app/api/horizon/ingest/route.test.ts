@@ -56,7 +56,7 @@ vi.mock('@/lib/supabase/server', () => ({
   }),
 }));
 
-vi.mock('@/lib/automations/admin-client', () => ({
+vi.mock('@/lib/supabase/admin', () => ({
   supabaseAdmin: vi.fn().mockReturnValue({
     from: (t: string) => mockFrom(t),
   }),

@@ -231,5 +231,103 @@ describe('Nomadic Compass Heutagogy Service', () => {
       expect(cleanVaultConceptTitle('Git Branching')).toBe('Git Branching');
     });
   });
+
+  describe('Zen Focus Quiz reflection tagging (Cakrawala Batin regression)', () => {
+    it('distinguishes tagged quiz essays from genuine self-reflections', async () => {
+      const { isZenQuizReflection, ZEN_QUIZ_REFLECTION_PREFIX } = await import('./service');
+      expect(ZEN_QUIZ_REFLECTION_PREFIX).toBe('[Refleksi Kuis Zen Focus]');
+      expect(isZenQuizReflection(`${ZEN_QUIZ_REFLECTION_PREFIX} Closure adalah fungsi inner...`)).toBe(true);
+      expect(isZenQuizReflection(`   ${ZEN_QUIZ_REFLECTION_PREFIX}Closure adalah...`)).toBe(true);
+      expect(isZenQuizReflection('Belajar itu seperti bertani, butuh kesabaran.')).toBe(false);
+      expect(isZenQuizReflection('[Analisis Hermes Web]: Kamu jujur mengakui kebingungan.')).toBe(false);
+      expect(isZenQuizReflection(null)).toBe(false);
+      expect(isZenQuizReflection(undefined)).toBe(false);
+    });
+
+    it('detects metadata-only reflections from button-only', async () => {
+      const { isMetadataOnlyReflection, METADATA_ONLY_REFLECTION_PREFIX } = await import('./service');
+      expect(METADATA_ONLY_REFLECTION_PREFIX).toBe('[Refleksi Metadata]');
+      expect(isMetadataOnlyReflection(`${METADATA_ONLY_REFLECTION_PREFIX} Kondisi [Tenang & Fokus]`)).toBe(true);
+      expect(isMetadataOnlyReflection(`   ${METADATA_ONLY_REFLECTION_PREFIX}Kondisi [Lelah]`)).toBe(true);
+      expect(isMetadataOnlyReflection('Belajar itu seperti bertani, butuh kesabaran.')).toBe(false);
+      expect(isMetadataOnlyReflection(null)).toBe(false);
+      expect(isMetadataOnlyReflection(undefined)).toBe(false);
+    });
+
+    it('never renders a quiz essay as the Cakrawala Batin compass quote', async () => {
+      const { getHorizonDashboardData } = await import('./service');
+      const quizAnswer = 'Closure adalah kemampuan fungsi inner mengakses outer lexical scope.';
+      const genuineNote = 'Belajar itu seperti bertani, butuh kesabaran.';
+
+      type StepResult = { data: unknown; error: unknown; count?: number };
+      interface FluentStep {
+        select(): FluentStep;
+        eq(): FluentStep;
+        neq(): FluentStep;
+        order(): FluentStep;
+        limit(): FluentStep;
+        nullsFirst(): FluentStep;
+        maybeSingle(): Promise<StepResult>;
+        single(): Promise<StepResult>;
+        then<TResult>(onFulfilled: (value: StepResult) => TResult): Promise<TResult>;
+      }
+
+      // Fluent step: chainable AND thenable so it works both for awaited chains
+      // (e.g. recall_items) and terminal calls (maybeSingle/single).
+      const step = (result: StepResult): FluentStep => {
+        const self: FluentStep = {
+          select: () => self,
+          eq: () => self,
+          neq: () => self,
+          order: () => self,
+          limit: () => self,
+          nullsFirst: () => self,
+          maybeSingle: () => Promise.resolve(result),
+          single: () => Promise.resolve(result),
+          then: (onFulfilled) => Promise.resolve(result).then(onFulfilled),
+        };
+        return self;
+      };
+
+      const byTable: Record<string, FluentStep> = {
+        learners: step({ data: { id: 'learner-1', display_name: 'Budi' }, error: null }),
+        whatsapp_identities: step({ data: null, error: null }),
+        recall_items: step({ data: [], error: null }),
+        missions: step({ data: [], error: null }),
+        topics: step({ data: null, error: null, count: 0 }),
+        reflections: step({
+          data: [
+            {
+              id: 'r-quiz',
+              reflection_notes: `[Refleksi Kuis Zen Focus] ${quizAnswer}`,
+              created_at: '2026-09-17T10:00:00Z',
+              energy_level: 4,
+            },
+            {
+              id: 'r-real',
+              reflection_notes: genuineNote,
+              created_at: '2026-09-16T09:00:00Z',
+              energy_level: 4,
+            },
+          ],
+          count: 2,
+          error: null,
+        }),
+      };
+
+      const mockSupabase = {
+        from: vi
+          .fn()
+          .mockImplementation((table: string) => byTable[table] || step({ data: null, error: null })),
+      } as any;
+
+      const data = await getHorizonDashboardData('auth-1', 'budi@example.com', mockSupabase, 'learner-1');
+
+      expect(data.compass.quote).toContain('Belajar itu seperti bertani');
+      expect(data.compass.quote).not.toContain('Closure adalah kemampuan');
+      expect(data.emotionalDynamics).toHaveLength(1);
+      expect(data.emotionalDynamics[0].noteSnippet).toContain('Belajar itu seperti bertani');
+    });
+  });
 });
 

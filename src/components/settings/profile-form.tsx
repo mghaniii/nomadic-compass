@@ -1,186 +1,73 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Loader2, Upload, Trash2, Mail, CircleAlert } from 'lucide-react';
+import {
+  Loader2,
+  User,
+  Settings,
+  Download,
+  Sparkles,
+  BellOff,
+  Database,
+  ArrowUpRight,
+  FileText,
+} from 'lucide-react';
 
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Card, CardContent } from '@/components/ui/card';
-import { SettingsPanelHead } from './settings-panel-head';
-
-const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
-const ALLOWED_MIME = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/gif',
-]);
-
-// Rough email shape check — the real validator is Supabase Auth, which
-// rejects anything malformed when we call updateUser({ email }). We
-// just want to stop obvious typos before making a network call.
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+import { glassCard, insetSurface } from './surfaces';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+} from '@/components/ui/select';
 
 export function ProfileForm() {
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, learner, refreshProfile, refreshLearner } = useAuth();
   const supabase = createClient();
-  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
-  const [pendingAvatar, setPendingAvatar] = useState<File | null>(null);
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
-  const [removeAvatar, setRemoveAvatar] = useState(false);
+  const [displayName, setDisplayName] = useState('');
+  const [timezone, setTimezone] = useState('Asia/Jakarta');
   const [saving, setSaving] = useState(false);
-  const [emailChangePending, setEmailChangePending] = useState(false);
 
-  // Seed form state once the profile loads.
   useEffect(() => {
-    if (!profile) return;
-    setFullName(profile.full_name ?? '');
-    setEmail(profile.email ?? '');
-  }, [profile]);
-
-  // Cleanup object URLs to avoid leaks.
-  useEffect(() => {
-    return () => {
-      if (previewUrl) URL.revokeObjectURL(previewUrl);
-    };
-  }, [previewUrl]);
-
-  const currentAvatar =
-    previewUrl ?? (!removeAvatar ? profile?.avatar_url ?? null : null);
-
-  const initial = (fullName || profile?.full_name || profile?.email || 'U')
-    .charAt(0)
-    .toUpperCase();
-
-  const onPickFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // reset so the same file can be re-picked
-    if (!file) return;
-
-    if (!ALLOWED_MIME.has(file.type)) {
-      toast.error('Unsupported image type', {
-        description: 'Use PNG, JPG, WebP, or GIF.',
-      });
-      return;
+    if (learner) {
+      setDisplayName(learner.display_name);
+      setTimezone(learner.timezone);
     }
-    if (file.size > MAX_AVATAR_BYTES) {
-      toast.error('Image is too large', {
-        description: 'Maximum 2 MB.',
-      });
-      return;
-    }
-
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPendingAvatar(file);
-    setPreviewUrl(URL.createObjectURL(file));
-    setRemoveAvatar(false);
-  };
-
-  const onRemoveAvatar = () => {
-    if (previewUrl) URL.revokeObjectURL(previewUrl);
-    setPendingAvatar(null);
-    setPreviewUrl(null);
-    setRemoveAvatar(true);
-  };
+  }, [learner]);
 
   const onSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user || !profile) return;
+    if (!user || !learner) return;
 
-    const trimmedName = fullName.trim();
+    const trimmedName = displayName.trim();
     if (!trimmedName) {
       toast.error('Display name is required');
-      return;
-    }
-    const trimmedEmail = email.trim();
-    if (!EMAIL_RE.test(trimmedEmail)) {
-      toast.error('Enter a valid email address');
       return;
     }
 
     setSaving(true);
     try {
-      let nextAvatarUrl: string | null = profile.avatar_url ?? null;
+      const { error } = await supabase
+        .from('learners')
+        .update({ display_name: trimmedName, timezone })
+        .eq('id', learner.id);
 
-      // Upload a newly-staged image, if any.
-      if (pendingAvatar) {
-        const ext =
-          pendingAvatar.name.split('.').pop()?.toLowerCase() || 'png';
-        const path = `${user.id}/avatar-${Date.now()}.${ext}`;
-        const { error: uploadError } = await supabase.storage
-          .from('avatars')
-          .upload(path, pendingAvatar, {
-            cacheControl: '3600',
-            upsert: true,
-            contentType: pendingAvatar.type,
-          });
-        if (uploadError) {
-          throw new Error(`Upload failed: ${uploadError.message}`);
-        }
-        const {
-          data: { publicUrl },
-        } = supabase.storage.from('avatars').getPublicUrl(path);
-        nextAvatarUrl = publicUrl;
-      } else if (removeAvatar) {
-        nextAvatarUrl = null;
+      if (error) {
+        throw new Error(`Save failed: ${error.message}`);
       }
 
-      // Persist name + avatar to profiles.
-      const { error: updateError } = await supabase
-        .from('profiles')
-        .update({
-          full_name: trimmedName,
-          avatar_url: nextAvatarUrl,
-        })
-        .eq('user_id', user.id);
-      if (updateError) {
-        throw new Error(`Save failed: ${updateError.message}`);
-      }
-
-      // Email change goes through Supabase Auth, which emails a
-      // confirmation to both the old and new addresses. We don't
-      // touch profiles.email — Supabase will push the change there
-      // after the user clicks the link (handled by the handle_new_user
-      // trigger pattern in production deployments).
-      let emailSent = false;
-      if (trimmedEmail.toLowerCase() !== profile.email.toLowerCase()) {
-        const { error: emailError } = await supabase.auth.updateUser({
-          email: trimmedEmail,
-        });
-        if (emailError) {
-          // Partial success: name/avatar saved but email didn't.
-          toast.success('Profile saved');
-          toast.error(`Email change failed: ${emailError.message}`);
-          setSaving(false);
-          await refreshProfile();
-          return;
-        }
-        emailSent = true;
-      }
-
-      setEmailChangePending(emailSent);
-      setPendingAvatar(null);
-      setPreviewUrl(null);
-      setRemoveAvatar(false);
       await refreshProfile();
-
-      toast.success(
-        emailSent
-          ? 'Profile saved — check your email to confirm the address change'
-          : 'Profile saved',
-      );
+      await refreshLearner();
+      toast.success('Profile saved');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
       toast.error(msg);
@@ -190,164 +77,389 @@ export function ProfileForm() {
   };
 
   const dirty =
-    !!profile &&
-    (fullName.trim() !== (profile.full_name ?? '') ||
-      email.trim().toLowerCase() !== (profile.email ?? '').toLowerCase() ||
-      pendingAvatar !== null ||
-      removeAvatar);
+    !!learner &&
+    (displayName.trim() !== learner.display_name || timezone !== learner.timezone);
 
-  const joined = user?.created_at
-    ? new Date(user.created_at).toLocaleDateString(undefined, {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-      })
-    : '—';
+  const initial =
+    (displayName || learner?.display_name || user?.email || 'U')
+      .charAt(0)
+      .toUpperCase();
 
   return (
-    <section className="max-w-2xl animate-in fade-in-50 duration-200">
-      <SettingsPanelHead
-        title="Your profile"
-        description="How you show up across the app. Your avatar and name appear in the header, sidebar, and anywhere your teammates see you."
-      />
-      <form onSubmit={onSubmit} className="space-y-4">
-        <Card>
-          <CardContent className="space-y-6">
-          {/* Avatar row */}
-          <div className="flex flex-wrap items-center gap-5">
-            <Avatar size="lg" className="size-16">
-              {currentAvatar ? (
-                <AvatarImage src={currentAvatar} alt={fullName || 'Avatar'} />
-              ) : null}
-              <AvatarFallback className="bg-primary/10 text-base text-primary">
-                {initial}
-              </AvatarFallback>
-            </Avatar>
-
-            <div className="flex flex-wrap gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/png,image/jpeg,image/webp,image/gif"
-                className="hidden"
-                onChange={onPickFile}
-              />
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => fileInputRef.current?.click()}
-                disabled={saving}
-              >
-                <Upload className="size-4" />
-                {currentAvatar ? 'Change photo' : 'Upload photo'}
-              </Button>
-              {currentAvatar && (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={onRemoveAvatar}
-                  disabled={saving}
-                  className="text-muted-foreground hover:text-foreground"
-                >
-                  <Trash2 className="size-4" />
-                  Remove
-                </Button>
-              )}
-              <p className="w-full text-xs text-muted-foreground">
-                PNG, JPG, WebP, or GIF. Up to 2 MB.
-              </p>
-            </div>
+    <section className="max-w-6xl space-y-8">
+      {/* Header */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <a
+            href="/dashboard"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-muted text-muted-foreground hover:text-foreground transition-all text-sm font-medium"
+          >
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="size-4"
+            >
+              <path d="m15 18-6-6 6-6" />
+            </svg>
+            <span>Kembali ke Dashboard</span>
+          </a>
+          <div className="flex items-center gap-2 text-xs text-muted-foreground font-medium">
+            <span className="w-2 h-2 rounded-full bg-secondary animate-pulse" />
+            <span>Sistem Kognitif Aktif v2.4</span>
           </div>
-
-          {/* Name */}
-          <div className="space-y-2">
-            <Label htmlFor="profile-full-name" className="text-foreground">
-              Display name
-            </Label>
-            <Input
-              id="profile-full-name"
-              value={fullName}
-              onChange={(e) => setFullName(e.target.value)}
-              placeholder="Ada Lovelace"
-              maxLength={120}
-              disabled={saving}
-              required
-            />
-          </div>
-
-          {/* Email */}
-          <div className="space-y-2">
-            <Label htmlFor="profile-email" className="text-foreground">
-              Email
-            </Label>
-            <Input
-              id="profile-email"
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              disabled={saving}
-              required
-            />
-            {emailChangePending && (
-              <p className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
-                <Mail className="mt-0.5 size-3.5 shrink-0" />
-                <span>
-                  Check the inbox for <strong>{profile?.email}</strong> and{' '}
-                  <strong>{email}</strong> — both need to confirm before the
-                  change takes effect.
-                </span>
-              </p>
-            )}
-          </div>
-
-          {/* Read-only block */}
-          <div className="rounded-lg border border-border bg-muted p-4">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Account details
-            </p>
-            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-muted-foreground">Role</dt>
-                <dd className="mt-0.5 font-mono text-foreground">
-                  {profile?.role ?? 'user'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Joined</dt>
-                <dd className="mt-0.5 text-foreground">{joined}</dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-muted-foreground">User ID</dt>
-                <dd className="mt-0.5 break-all font-mono text-xs text-muted-foreground">
-                  {user?.id ?? '—'}
-                </dd>
-              </div>
-            </dl>
-          </div>
-
-          {!profile && (
-            <p className="flex items-center gap-2 text-sm text-muted-foreground">
-              <CircleAlert className="size-4" />
-              Loading your profile…
-            </p>
-          )}
-
-        </CardContent>
-        </Card>
-
-        <div className="flex justify-end">
-          <Button type="submit" disabled={saving || !dirty || !profile}>
-            {saving ? (
-              <>
-                <Loader2 className="size-4 animate-spin" />
-                Saving…
-              </>
-            ) : (
-              'Save changes'
-            )}
-          </Button>
         </div>
-      </form>
+
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-3">
+            <h1 className="text-2xl font-bold text-primary">
+              Pusat Kendali Diri & Profil
+            </h1>
+            <Badge variant="secondary" className="text-xs">/profile</Badge>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            Update identitas pembelajar, timezone, dan konfigurasi pembelajaran
+          </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        {/* Left Sidebar */}
+        <aside className="lg:col-span-1 space-y-6">
+          {/* Identity Card */}
+          <Card className={glassCard}>
+            <CardContent className="space-y-4 pt-6">
+              <div className="flex flex-col items-center text-center">
+                <div className="relative">
+                  <div className="w-24 h-24 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-3xl font-bold shadow-md">
+                    {initial}
+                  </div>
+                </div>
+                <h3 className="text-lg font-semibold mt-3">
+                  {learner?.display_name || user?.email}
+                </h3>
+                <div className="flex items-center gap-2 mt-2">
+                  <Badge variant="secondary" className="text-xs">
+                    <User className="size-3 mr-1" />
+                    Learner
+                  </Badge>
+                  <span className="text-xs text-muted-foreground">•</span>
+                  <Badge
+                    variant="secondary"
+                    className="text-xs bg-secondary/20 text-secondary"
+                  >
+                    <span>Praktisi Nglakoni</span>
+                    <span className="ml-1">🛠️</span>
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-left">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-semibold text-muted-foreground uppercase tracking-wider">
+                    Target Utama
+                  </span>
+                  <Button variant="ghost" className="size-8 p-0">
+                    <Settings className="size-4" />
+                  </Button>
+                </div>
+                <p className="text-sm italic text-muted-foreground">
+                  &ldquo;Membangun Agentic AI mandiri dengan FastAPI &amp; Next.js&rdquo;
+                </p>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Stats */}
+          <Card className={glassCard}>
+            <CardContent className="space-y-4 pt-6">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-semibold text-foreground">
+                  Indikator Ketekunan
+                </h3>
+                <span className="text-xs text-muted-foreground">Minggu ke-7</span>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className={`${insetSurface} p-3 rounded-xl`}>
+                  <div className="text-xs text-muted-foreground">Karya Fisik</div>
+                  <div className="text-xl font-bold mt-1">12</div>
+                  <div className="text-xs text-secondary font-medium">Tuntas</div>
+                </div>
+                <div className={`${insetSurface} p-3 rounded-xl`}>
+                  <div className="text-xs text-muted-foreground">Retensi</div>
+                  <div className="text-xl font-bold mt-1">82%</div>
+                  <div className="text-xs text-secondary font-medium">Ebbinghaus</div>
+                </div>
+                <div className={`${insetSurface} p-3 rounded-xl`}>
+                  <div className="text-xs text-muted-foreground">Streak</div>
+                  <div className="text-xl font-bold mt-1">14 Hari</div>
+                  <div className="text-xs text-secondary font-medium">Stabil</div>
+                </div>
+                <div className={`${insetSurface} p-3 rounded-xl`}>
+                  <div className="text-xs text-muted-foreground">Layar</div>
+                  <div className="text-xl font-bold mt-1">2j 15m</div>
+                  <div className="text-xs text-muted-foreground">Sadar</div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Button variant="default" className="w-full">
+            <Download className="size-4" />
+            Cetak Portofolio (PDF)
+          </Button>
+        </aside>
+
+        {/* Right Content */}
+        <main className="lg:col-span-2 space-y-6">
+          {/* AI Chat & Persona */}
+          <Card className={glassCard}>
+            <CardContent className="space-y-4 pt-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center text-primary">
+                  <Sparkles className="size-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Sesi Chat & Persona AI</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Metode panduan berpikir dalam dialog sokratis
+                  </p>
+                </div>
+              </div>
+
+              <div className="text-xs text-muted-foreground bg-secondary/20 p-3 rounded-xl">
+                <span>💡</span> Pemilihan persona AI kini dikelola langsung di{' '}
+                <strong>Halaman Chat Web</strong> agar adaptif dengan konteks materi
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div className="bg-secondary/20 p-3 rounded-xl">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-2xl">🏛️</span>
+                    <Badge variant="secondary" className="text-xs">
+                      <span className="w-1.5 h-1.5 rounded-full bg-secondary" />
+                      Aktif
+                    </Badge>
+                  </div>
+                  <h4 className="text-sm font-semibold">Sokratis</h4>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Pamong Bijak - Dialektika mendalam
+                  </p>
+                </div>
+                <div className={`${insetSurface} p-3 rounded-xl`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-2xl">😄</span>
+                    <span className="text-xs text-muted-foreground">Tersedia</span>
+                  </div>
+                  <h4 className="text-sm font-semibold">Santai</h4>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Teman Ngopi - Analogi kasual
+                  </p>
+                </div>
+                <div className={`${insetSurface} p-3 rounded-xl`}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-2xl">😏</span>
+                    <span className="text-xs text-muted-foreground">Tersedia</span>
+                  </div>
+                  <h4 className="text-sm font-semibold">Sarkas</h4>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Coach Pedas - Tough love
+                  </p>
+                </div>
+              </div>
+
+              <Button variant="outline" className="w-full justify-between">
+                <span>Buka Halaman Chat Web</span>
+                <ArrowUpRight className="size-4" />
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* DND & Scheduling */}
+          <Card className={glassCard}>
+            <CardContent className="space-y-4 pt-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center text-primary">
+                  <BellOff className="size-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">
+                    Penjadwalan Etis & WhatsApp DND
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Lindungi ritme sirkadian
+                  </p>
+                </div>
+              </div>
+
+              <div className="bg-tertiary/20 p-3 rounded-xl flex items-center gap-3">
+                <div className="w-10 h-10 rounded-full bg-tertiary flex items-center justify-center text-white">
+                  <span className="text-xl">🌙</span>
+                </div>
+                <div>
+                  <div className="text-sm font-semibold">
+                    Jam Bebas Gangguan: 22:00 - 07:00 WIB
+                  </div>
+                  <p className="text-xs text-muted-foreground mt-0.5">
+                    Notifikasi otomatis ditahan agar istirahat biologis terjaga
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <label className={`flex items-start gap-3 p-3 rounded-xl ${insetSurface} hover:bg-secondary/20 transition-all cursor-pointer`}>
+                  <input
+                    type="radio"
+                    name="schedule_mode"
+                    value="hybrid"
+                    defaultChecked
+                    className="mt-1 accent-primary w-4 h-4"
+                  />
+                  <div>
+                    <div className="text-sm font-semibold">Mode Hibrida (AI + DND)</div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      AI mendeteksi momen kesiapan kognitif Anda
+                    </p>
+                  </div>
+                </label>
+                <label className={`flex items-start gap-3 p-3 rounded-xl ${insetSurface} hover:bg-secondary/20 transition-all cursor-pointer`}>
+                  <input
+                    type="radio"
+                    name="schedule_mode"
+                    value="fixed"
+                    className="mt-1 accent-primary w-4 h-4"
+                  />
+                  <div>
+                    <div className="text-sm font-semibold">Mode Jam Tetap</div>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      19:00 - 21:00 WIB
+                    </p>
+                  </div>
+                </label>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Profile Form */}
+          <Card className={glassCard}>
+            <CardContent className="space-y-4 pt-6">
+              <div className="space-y-4">
+                <div>
+                  <Label htmlFor="display-name">Display Name</Label>
+                  <Input
+                    id="display-name"
+                    value={displayName}
+                    onChange={(e) => setDisplayName(e.target.value)}
+                    placeholder="Nama untuk profil"
+                    disabled={saving}
+                  />
+                </div>
+
+                <div>
+                  <Label htmlFor="timezone">Timezone</Label>
+                  <Select
+                    value={timezone}
+                    onValueChange={(value: string | null) =>
+                      value && setTimezone(value)
+                    }
+                  >
+                    <SelectTrigger id="timezone">
+                      <span>Timezone</span>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Asia/Jakarta">Jakarta (WIB)</SelectItem>
+                      <SelectItem value="Asia/Singapore">Singapore (SGT)</SelectItem>
+                      <SelectItem value="Australia/Sydney">
+                        Sydney (AEST)
+                      </SelectItem>
+                      <SelectItem value="Europe/London">London (GMT)</SelectItem>
+                      <SelectItem value="America/New_York">
+                        New York (EST)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button type="submit" onClick={onSubmit} disabled={saving || !dirty}>
+                    {saving ? (
+                      <>
+                        <Loader2 className="size-4 animate-spin" />
+                        <span>Menyimpan...</span>
+                      </>
+                    ) : (
+                      <span>Simpan Perubahan</span>
+                    )}
+                  </Button>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Storage Vault */}
+          <Card className={glassCard}>
+            <CardContent className="space-y-4 pt-6">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-muted flex items-center justify-center text-primary">
+                  <Database className="size-5" />
+                </div>
+                <div>
+                  <h2 className="text-lg font-semibold">Brankas Data</h2>
+                  <p className="text-xs text-muted-foreground">
+                    Basis pengetahuan untuk RAG
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-2 text-sm">
+                <div className="flex justify-between">
+                  <span>Kapasitas</span>
+                  <span>2.4 MB / 50 MB</span>
+                </div>
+                <div className={`h-2 ${insetSurface} rounded-full overflow-hidden`}>
+                  <div
+                    className="h-full bg-secondary rounded-full"
+                    style={{ width: '4.8%' }}
+                  />
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  12 Dokumen Terindeks • text-embedding-3-small
+                </div>
+              </div>
+
+              <div className="space-y-2">
+                <div className={`flex items-center justify-between p-3 ${insetSurface} rounded-xl`}>
+                  <div className="flex items-center gap-2">
+                    <FileText className="size-4 text-secondary" />
+                    <span className="text-sm">Buku_MLOps_2026.pdf</span>
+                  </div>
+                  <Badge variant="secondary">8 Chunks</Badge>
+                </div>
+                <div className={`flex items-center justify-between p-3 ${insetSurface} rounded-xl`}>
+                  <div className="flex items-center gap-2">
+                    <FileText className="size-4 text-secondary" />
+                    <span className="text-sm">Dokumentasi_FastAPI.pdf</span>
+                  </div>
+                  <Badge variant="secondary">4 Chunks</Badge>
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <Button variant="outline" className="flex-1">
+                  <span>Reset Memori</span>
+                </Button>
+                <Button variant="destructive" className="flex-1">
+                  <span>Logout</span>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
     </section>
   );
 }

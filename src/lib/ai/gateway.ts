@@ -76,7 +76,7 @@ export class AiGateway {
       capability === "vision"
         ? ["xkiro", "gemini", "cloudflare", "groq"]
         : hasXkiro
-        ? ["xkiro", "cloudflare", "gemini", "groq"]
+        ? ["xkiro", "groq", "gemini", "cloudflare"]
         : ["cloudflare", "gemini", "groq", "xkiro"];
 
     const candidates = priorityOrder.filter((provider) => {

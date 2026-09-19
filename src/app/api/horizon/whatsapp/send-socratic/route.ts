@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { learningSession, learningFailure, readBody, uuid, boardContext } from '@/lib/nglakoni/server';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
+import { attachPhoneToLearner } from '@/lib/horizon/wa-identity';
 import { evaluateHermesEthicalDecision } from '@/lib/ai/hermes-circadian-evaluator';
 import type { EmotionalFrictionState } from '@/lib/horizon/types';
 
@@ -48,19 +49,9 @@ export async function POST(request: Request) {
       const cleanInputPhone = sanitizePhoneForMeta(rawPhone);
       if (isValidE164(cleanInputPhone)) {
         try {
-          await session.db
-            .from('whatsapp_identities')
-            .upsert(
-              { learner_id: session.learnerId, phone_number: cleanInputPhone, is_verified: true, updated_at: new Date().toISOString() },
-              { onConflict: 'learner_id,phone_number' }
-            );
-
-          await session.db
-            .from('learners')
-            .update({ whatsapp_number: cleanInputPhone, updated_at: new Date().toISOString() })
-            .eq('id', session.learnerId);
+          await attachPhoneToLearner(session.db, session.learnerId, cleanInputPhone);
         } catch {
-          // ignore non-fatal identity sync failure
+          // Non-fatal: the question can still be dispatched to this number.
         }
       }
     }

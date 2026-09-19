@@ -85,19 +85,6 @@ export class HybridSearchEngine {
 
         let { data, error } = await supabase.rpc("match_knowledge_chunks", rpcParams);
 
-        // Fallback RPC attempt without learner filter if zero results and learner filter was used
-        if ((error || !data || data.length === 0) && learnerId) {
-          const fallbackRpc = await supabase.rpc("match_knowledge_chunks", {
-            query_embedding: queryEmbedding,
-            match_threshold: threshold,
-            match_count: maxResults,
-          });
-          if (!fallbackRpc.error && Array.isArray(fallbackRpc.data) && fallbackRpc.data.length > 0) {
-            data = fallbackRpc.data;
-            error = null;
-          }
-        }
-
         if (!error && Array.isArray(data) && data.length > 0) {
           for (const row of data) {
             const item: SearchResultItem = {
@@ -191,18 +178,6 @@ export class HybridSearchEngine {
 
         let { data: textData } = await queryBuilder;
 
-        // If no results with learnerId filter, retry without learner filter in local/dev environment
-        if ((!textData || textData.length === 0) && learnerId) {
-          const fallbackText = await supabase
-            .from("knowledge_chunks")
-            .select("id, source_id, chunk_index, content, metadata")
-            .or(orFilters)
-            .limit(candidateScanLimit);
-          if (fallbackText.data && fallbackText.data.length > 0) {
-            textData = fallbackText.data;
-          }
-        }
-
         if (Array.isArray(textData)) {
           for (const row of textData) {
             const lowerContent = (row.content || "").toLowerCase();
@@ -272,19 +247,6 @@ export class HybridSearchEngine {
             if (typeof sourceQuery.limit === "function") {
               const res = await sourceQuery.limit(2);
               matchedSources = res.data;
-            }
-
-            if ((!matchedSources || matchedSources.length === 0) && learnerId) {
-              let fallbackSources: any = supabase.from("knowledge_sources").select("id, title");
-              if (typeof fallbackSources.or === "function") {
-                fallbackSources = fallbackSources.or(titleOrFilters);
-              }
-              if (typeof fallbackSources.limit === "function") {
-                const fallbackRes = await fallbackSources.limit(2);
-                if (fallbackRes.data && fallbackRes.data.length > 0) {
-                  matchedSources = fallbackRes.data;
-                }
-              }
             }
 
             if (Array.isArray(matchedSources) && matchedSources.length > 0) {

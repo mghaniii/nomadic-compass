@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
-import { supabaseAdmin } from '@/lib/automations/admin-client';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 import { deriveProgress, imageType, PROOF_BUCKET, validateProofFile, type BoardContext, type ProofAttempt } from './domain';
 
 export class LearningError extends Error {
@@ -24,7 +24,7 @@ export async function learningSession(request?: Request) {
 
   // 1. Resolve or auto-link learner identity
   let learnerId: string | null = null;
-  const { data: link } = await scoped
+  const { data: link } = await admin
     .from('learner_auth_links')
     .select('learner_id')
     .eq('auth_user_id', user.id)
@@ -59,18 +59,18 @@ export async function learningSession(request?: Request) {
 
     learnerId = newLearner.id;
 
-    await admin.from('learner_auth_links').insert({
+    await admin.from('learner_auth_links').upsert({
       auth_user_id: user.id,
       learner_id: learnerId,
       verified_at: new Date().toISOString(),
-    });
+    }, { onConflict: 'auth_user_id,learner_id' });
   }
 
   // 2. Resolve or bootstrap profile & account
   let accountId: string | null = null;
   let accountRole = 'owner';
 
-  const { data: profile } = await scoped
+  const { data: profile } = await admin
     .from('profiles')
     .select('account_id,account_role')
     .eq('user_id', user.id)
@@ -80,18 +80,32 @@ export async function learningSession(request?: Request) {
     accountId = profile.account_id;
     accountRole = profile.account_role || 'owner';
   } else {
-    const accountName = (user.user_metadata?.full_name as string) || user.email || 'Akun Personal';
-    const { data: newAccount } = await admin
+    // Check if account already exists for user
+    const { data: existingAccount } = await admin
       .from('accounts')
-      .insert({
-        name: accountName,
-        owner_user_id: user.id,
-      })
       .select('id')
-      .single();
+      .eq('owner_user_id', user.id)
+      .limit(1)
+      .maybeSingle();
 
-    if (newAccount?.id) {
-      accountId = newAccount.id;
+    if (existingAccount?.id) {
+      accountId = existingAccount.id;
+    } else {
+      const accountName = (user.user_metadata?.full_name as string) || user.email || 'Akun Personal';
+      const { data: newAccount } = await admin
+        .from('accounts')
+        .insert({
+          name: accountName,
+          owner_user_id: user.id,
+        })
+        .select('id')
+        .single();
+      if (newAccount?.id) {
+        accountId = newAccount.id;
+      }
+    }
+
+    if (accountId) {
       await admin.from('profiles').upsert(
         {
           user_id: user.id,
@@ -257,7 +271,7 @@ export async function healTopicProgressSync(session: LearningSession, topicId?: 
           .insert({
             learner_id: session.learnerId,
             topic_id: topic.id,
-            reflection_notes: 'Refleksi materi dan persiapan eksekusi karya fisik.',
+            reflection_notes: '[Refleksi Metadata] Refleksi materi dan persiapan eksekusi karya fisik.',
             difficulty_rating: 3,
             confidence_rating: 4,
             energy_level: 4,

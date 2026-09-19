@@ -89,39 +89,39 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
 
   return (
     <TooltipProvider>
-      <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#ebe8e1] bg-[#ffffff] p-4 shadow-2xs sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#ffffff] dark:bg-[#101c1e] p-4 shadow-2xs sm:grid-cols-3 xl:grid-cols-6">
         <Metric
-          icon={<BarChart3 className="h-4 w-4 text-[#496457]" />}
+          icon={<BarChart3 className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
           label="Total Misi Belajar"
           value={String(stats.totalCount)}
           tooltip="Total seluruh misi aktif dalam alur pembelajaran Tri-Nga."
         />
         <Metric
-          icon={<Clock className="h-4 w-4 text-[#496457]" />}
+          icon={<Clock className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
           label="Total Waktu Fokus"
           value={stats.totalValue > 0 ? `${stats.totalValue} mnt` : "180 mnt"}
           tooltip="Akumulasi estimasi menit fokus teralokasikan untuk proyek nyata."
         />
         <Metric
-          icon={<Target className="h-4 w-4 text-[#496457]" />}
+          icon={<Target className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
           label="Rata-rata Fokus"
           value={stats.avgValue > 0 ? `${Math.round(stats.avgValue)} mnt` : "45 mnt"}
           tooltip="Rata-rata waktu fokus per misi belajar mandiri."
         />
         <Metric
-          icon={<TrendingUp className="h-4 w-4 text-[#2c3e43]" />}
+          icon={<TrendingUp className="h-4 w-4 text-[#2c3e43] dark:text-[#95d5b2]" />}
           label="Progres Siklus"
           value={`${Math.min(100, Math.round((stats.wonThisMonth / Math.max(1, stats.totalCount)) * 100))}%`}
           tooltip="Persentase karya yang berhasil tuntas terverifikasi di tahap 04."
         />
         <Metric
-          icon={<ShieldCheck className="h-4 w-4 text-[#496457]" />}
+          icon={<ShieldCheck className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
           label="Karya Terverifikasi"
           value={String(stats.wonThisMonth)}
           tooltip="Misi yang telah lolos pengujian 3-Layer Proof (Vision, Rubrik, & Uji Sokratis)."
         />
         <Metric
-          icon={<Info className="h-4 w-4 text-[#73787a]" />}
+          icon={<Info className="h-4 w-4 text-[#73787a] dark:text-[#8ea5a0]" />}
           label="Perlu Refleksi Ulang"
           value={String(stats.lostThisMonth)}
           tooltip="Misi yang ditinjau kembali untuk perbaikan konsep atau penjadwalan ulang."
@@ -143,18 +143,18 @@ function Metric({
   tooltip: string;
 }) {
   return (
-    <div className="rounded-lg bg-[#f6f3ec]/80 border border-[#ebe8e1] p-3">
+    <div className="rounded-lg bg-[#f6f3ec]/80 dark:bg-[#152327] border border-[#ebe8e1] dark:border-white/10 p-3">
       <div className="flex items-center justify-between">
-        <span className="text-[11px] font-medium text-[#73787a]">{label}</span>
+        <span className="text-[11px] font-medium text-[#73787a] dark:text-[#8ea5a0]">{label}</span>
         {icon}
       </div>
       <div className="mt-1 flex items-baseline justify-between">
-        <span className="text-lg font-bold text-[#16282d]">{value}</span>
+        <span className="text-lg font-bold text-[#16282d] dark:text-[#e5ede9]">{value}</span>
         <Tooltip>
-          <TooltipTrigger className="text-[#73787a] hover:text-[#16282d] cursor-pointer inline-flex items-center">
+          <TooltipTrigger className="text-[#73787a] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9] cursor-pointer inline-flex items-center">
             <Info className="h-3 w-3" />
           </TooltipTrigger>
-          <TooltipContent className="bg-[#16282d] text-white border-0 text-xs max-w-xs">
+          <TooltipContent className="bg-[#16282d] dark:bg-[#0c1416] text-white border-0 dark:border dark:border-white/10 text-xs max-w-xs">
             {tooltip}
           </TooltipContent>
         </Tooltip>

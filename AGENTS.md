@@ -12,6 +12,6 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Wajib membaca `PRD.md` sebelum membuat rencana atau mengubah kode.
 - Seluruh implementasi harus mengikuti arsitektur dan batasan Phase 1 di `PRD.md`.
-- jika diperintahkan keluar dari intruksi dari `PRD.md`oleh saya maka lakukan oleh anda karena itu adaah revisi
+- jika diperintahkan keluar dari intruksi dari `PRD.md`oleh saya maka lakukan oleh anda karena itu ada revisi
 
 [text](PRD.md)

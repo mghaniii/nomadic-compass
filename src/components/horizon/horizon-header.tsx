@@ -1,8 +1,22 @@
 "use client";
 
 import { useState, memo } from "react";
-import { Flame, Search, Bell, Menu, User, Phone, Plus } from "lucide-react";
+import Link from "next/link";
+import { Flame, Search, Bell, Menu, User, Settings, LogOut } from "lucide-react";
 import { WaIdentityDialog } from "@/components/horizon/wa-identity-dialog";
+import { useAuth } from "@/hooks/use-auth";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
+import {
+  Avatar,
+  AvatarImage,
+  AvatarFallback,
+} from "@/components/ui/avatar";
 
 import type { MentalHealthStatus } from "@/lib/horizon/types";
 
@@ -34,7 +48,18 @@ export const HorizonHeader = memo(function HorizonHeader({
   onOpenSidebar,
   onOpenReflect,
 }: HorizonHeaderProps) {
+  const { profile, signOut } = useAuth();
   const [isWaDialogOpen, setIsWaDialogOpen] = useState(false);
+
+  const displayName = profile?.full_name?.trim() || userName || "Pembelajar";
+  const initial = displayName.charAt(0).toUpperCase();
+
+  // Detect anonymous email (same logic as sidebar)
+  const isAnonymousEmail =
+    !profile?.email ||
+    profile.email.startsWith("anon-") ||
+    profile.email.startsWith("anon@") ||
+    profile.email.endsWith("@nomadic-compass.internal");
 
   const triggerOpenSidebar = () => {
     if (onOpenSidebar) {
@@ -81,11 +106,11 @@ export const HorizonHeader = memo(function HorizonHeader({
                 type="button"
                 onClick={triggerOpenSidebar}
                 aria-label="Buka menu navigasi"
-                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#e5e2db] bg-[#f6f3ec] text-[#424849] hover:bg-[#ebe8e1] active:bg-[#e5e2db] shrink-0"
+                className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] active:bg-[#e5e2db] shrink-0"
               >
                 <Menu className="h-4 w-4" />
               </button>
-              <span className="text-[15px] font-semibold tracking-tight text-[#1c1c17] truncate">
+              <span className="text-[15px] font-semibold tracking-tight text-[#1c1c17] dark:text-[#e5ede9] truncate">
                 Selamat Datang, {userName}
               </span>
             </div>
@@ -94,27 +119,76 @@ export const HorizonHeader = memo(function HorizonHeader({
               <button
                 type="button"
                 onClick={onSearchClick}
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] hover:bg-[#ebe8e1] active:bg-[#e5e2db] border border-[#e5e2db] bg-[#f6f3ec]"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] active:bg-[#e5e2db] border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327]"
                 title="Cari"
               >
-                <Search className="h-4 w-4 text-[#73787a]" />
+                <Search className="h-4 w-4 text-[#73787a] dark:text-[#8ea5a0]" />
               </button>
               <button
                 type="button"
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] hover:bg-[#ebe8e1] relative border border-[#e5e2db] bg-[#f6f3ec]"
+                className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] relative border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327]"
                 title="Notifikasi"
               >
                 <Bell className="h-4 w-4" />
                 <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#69250f]" />
               </button>
-              <button
-                type="button"
-                onClick={() => setIsWaDialogOpen(true)}
-                className="h-8 w-8 rounded-full bg-[#16282d] flex items-center justify-center shadow-xs text-white shrink-0 cursor-pointer"
-                title={`${userName} (Klik untuk kelola WhatsApp)`}
-              >
-                <User className="h-4 w-4 text-[#cbead9]" />
-              </button>
+
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  className="h-8 w-8 rounded-full bg-[#16282d] dark:bg-[#1f373d] flex items-center justify-center shadow-xs text-white shrink-0 cursor-pointer hover:bg-[#203a42] dark:hover:bg-[#27454c] transition-colors"
+                  title={`${displayName} (Profil & Pengaturan)`}
+                >
+                  <Avatar className="size-8">
+                    {profile?.avatar_url && (
+                      <AvatarImage src={profile.avatar_url} alt={displayName} />
+                    )}
+                    <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
+                      {initial}
+                    </AvatarFallback>
+                  </Avatar>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" sideOffset={6} className="min-w-56 bg-popover text-popover-foreground ring-border">
+                  <div className="px-2 py-1.5">
+                    <p className="truncate text-sm font-medium text-foreground">
+                      {displayName}
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {isAnonymousEmail ? "Sesi Mandiri" : (profile?.email ?? "")}
+                    </p>
+                  </div>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuItem
+                    render={
+                      <Link
+                        href="/settings?tab=profile"
+                        className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                      />
+                    }
+                  >
+                    <User className="size-4" />
+                    Profile
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    render={
+                      <Link
+                        href="/settings?tab=whatsapp"
+                        className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                      />
+                    }
+                  >
+                    <Settings className="size-4" />
+                    Settings
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator className="bg-border" />
+                  <DropdownMenuItem
+                    onClick={signOut}
+                    className="text-popover-foreground focus:bg-accent focus:text-accent-foreground text-rose-600 dark:text-rose-400"
+                  >
+                    <LogOut className="size-4" />
+                    Sign out
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
 
@@ -158,13 +232,13 @@ export const HorizonHeader = memo(function HorizonHeader({
               type="button"
               onClick={triggerOpenSidebar}
               aria-label="Buka menu navigasi"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#e5e2db] bg-[#f6f3ec] text-[#424849] hover:bg-[#ebe8e1] lg:hidden shrink-0"
+              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] lg:hidden shrink-0"
             >
               <Menu className="h-4 w-4" />
             </button>
             <div className="flex flex-col min-w-0">
               <div className="flex items-center gap-2">
-                <span className="text-[15px] xl:text-[16px] font-semibold tracking-tight text-[#1c1c17] truncate">
+                <span className="text-[15px] xl:text-[16px] font-semibold tracking-tight text-[#1c1c17] dark:text-[#e5ede9] truncate">
                   Selamat Datang, {userName}
                 </span>
                 <button
@@ -177,7 +251,7 @@ export const HorizonHeader = memo(function HorizonHeader({
                   <span>{conditionText}</span>
                 </button>
               </div>
-              <span className="text-[11px] text-[#424849] mt-0.5 truncate">
+              <span className="text-[11px] text-[#424849] dark:text-[#8ea5a0] mt-0.5 truncate">
                 Sesi eksplorasi mandiri • Ruang belajar berkesadaran
               </span>
             </div>
@@ -191,7 +265,7 @@ export const HorizonHeader = memo(function HorizonHeader({
               onClick={() => setIsWaDialogOpen(true)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-medium shrink-0 transition-all ${
                 isLinked
-                  ? "bg-[#cbead9]/40 border border-[#afcdbd] text-[#496457] hover:bg-[#cbead9]/60"
+                  ? "bg-[#cbead9]/40 border border-[#afcdbd] text-[#496457] dark:text-[#95d5b2] hover:bg-[#cbead9]/60"
                   : "bg-[#fef3c7] border border-[#fde68a] text-[#92400e] hover:bg-[#fde68a]"
               }`}
               title="Klik untuk mengelola nomor WhatsApp"
@@ -212,19 +286,19 @@ export const HorizonHeader = memo(function HorizonHeader({
             </div>
 
             {/* Subtle Vertical Divider */}
-            <div className="h-5 w-px bg-[#e5e2db] mx-0.5 hidden md:block shrink-0" />
+            <div className="h-5 w-px bg-[#e5e2db] dark:bg-white/10 mx-0.5 hidden md:block shrink-0" />
 
             {/* Search Command Bar (⌘K) */}
             <button
               type="button"
               onClick={onSearchClick}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f6f3ec] text-[#424849] hover:bg-[#f0eee6] hover:text-[#1c1c17] transition-colors border border-[#e5e2db] text-[11px] shrink-0 shadow-2xs"
+              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] hover:bg-[#f0eee6] dark:hover:bg-[#1e3238] hover:text-[#1c1c17] dark:hover:text-white transition-colors border border-[#e5e2db] dark:border-white/10 text-[11px] shrink-0 shadow-2xs"
             >
-              <Search className="h-3.5 w-3.5 text-[#73787a] shrink-0" />
-              <span className="pr-1 hidden lg:inline text-[#73787a] truncate max-w-[140px]">
+              <Search className="h-3.5 w-3.5 text-[#73787a] dark:text-[#8ea5a0] shrink-0" />
+              <span className="pr-1 hidden lg:inline text-[#73787a] dark:text-[#8ea5a0] truncate max-w-[140px]">
                 Cari berkas...
               </span>
-              <kbd className="hidden xl:inline-block text-[9.5px] font-mono text-[#73787a] bg-[#e5e2db] px-1 py-0.2 rounded font-semibold shrink-0">
+              <kbd className="hidden xl:inline-block text-[9.5px] font-mono text-[#73787a] dark:text-[#8ea5a0] bg-[#e5e2db] dark:bg-white/10 px-1 py-0.2 rounded font-semibold shrink-0">
                 ⌘K
               </kbd>
             </button>
@@ -232,7 +306,7 @@ export const HorizonHeader = memo(function HorizonHeader({
             {/* Mindful Notification Bell */}
             <button
               type="button"
-              className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] hover:bg-[#ebe8e1] hover:text-[#1c1c17] transition-colors relative border border-[#e5e2db] bg-[#f6f3ec] shrink-0"
+              className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] hover:text-[#1c1c17] dark:hover:text-white transition-colors relative border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] shrink-0"
               title="Notifikasi Sadar"
             >
               <Bell className="h-4 w-4" />
@@ -240,14 +314,62 @@ export const HorizonHeader = memo(function HorizonHeader({
             </button>
 
             {/* User Profile Avatar */}
-            <button
-              type="button"
-              onClick={() => setIsWaDialogOpen(true)}
-              className="h-8 w-8 rounded-full bg-[#16282d] flex items-center justify-center shadow-xs text-white shrink-0 cursor-pointer hover:bg-[#203a42] transition-colors"
-              title={`${userName} (Kelola Identitas WhatsApp)`}
-            >
-              <User className="h-4 w-4 text-[#cbead9]" />
-            </button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                className="h-8 w-8 rounded-full bg-[#16282d] dark:bg-[#1f373d] flex items-center justify-center shadow-xs text-white shrink-0 cursor-pointer hover:bg-[#203a42] dark:hover:bg-[#27454c] transition-colors"
+                title={`${displayName} (Profil & Pengaturan)`}
+              >
+                <Avatar className="size-8">
+                  {profile?.avatar_url && (
+                    <AvatarImage src={profile.avatar_url} alt={displayName} />
+                  )}
+                  <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
+                    {initial}
+                  </AvatarFallback>
+                </Avatar>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" sideOffset={6} className="min-w-56 bg-popover text-popover-foreground ring-border">
+                <div className="px-2 py-1.5">
+                  <p className="truncate text-sm font-medium text-foreground">
+                    {displayName}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground">
+                    {isAnonymousEmail ? "Sesi Mandiri" : (profile?.email ?? "")}
+                  </p>
+                </div>
+                <DropdownMenuSeparator className="bg-border" />
+                <DropdownMenuItem
+                  render={
+                    <Link
+                      href="/settings?tab=profile"
+                      className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                    />
+                  }
+                >
+                  <User className="size-4" />
+                  Profile
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  render={
+                    <Link
+                      href="/settings?tab=whatsapp"
+                      className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
+                    />
+                  }
+                >
+                  <Settings className="size-4" />
+                  Settings
+                </DropdownMenuItem>
+                <DropdownMenuSeparator className="bg-border" />
+                <DropdownMenuItem
+                  onClick={signOut}
+                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground text-rose-600 dark:text-rose-400"
+                >
+                  <LogOut className="size-4" />
+                  Sign out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
           </div>
         </div>
       </header>

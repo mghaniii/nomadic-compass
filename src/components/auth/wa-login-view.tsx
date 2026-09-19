@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { useRouter } from 'next/navigation';
+import Link from 'next/link';
 import QRCode from 'qrcode';
 import {
   Compass,
@@ -19,7 +20,6 @@ import {
   KeyRound,
   Phone,
   Loader2,
-  Sparkles,
 } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 import { Button } from '@/components/ui/button';
@@ -49,8 +49,6 @@ interface WaChallengeData {
 
 export function WaLoginView() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const inviteToken = searchParams.get('invite');
 
   // Challenge state
   const [challenge, setChallenge] = useState<WaChallengeData | null>(null);
@@ -62,7 +60,6 @@ export function WaLoginView() {
 
   // Verification & Realtime state
   const [isVerified, setIsVerified] = useState<boolean>(false);
-  const [isSimulated, setIsSimulated] = useState<boolean>(false);
 
   // Direct WhatsApp phone login state
   const [loginMethod, setLoginMethod] = useState<'direct' | 'qr'>('direct');
@@ -81,6 +78,7 @@ export function WaLoginView() {
 
   const supabase = createClient();
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const sessionCredentialsRef = useRef<WaChallengeData['sessionCredentials']>(null);
 
   // Initialize or refresh the WhatsApp challenge
   const fetchChallenge = useCallback(async () => {
@@ -107,17 +105,8 @@ export function WaLoginView() {
       const data: WaChallengeData = await res.json();
       setChallenge(data);
 
-      // If server created an anonymous user session, sign in on the client immediately
-      if (data.sessionCredentials) {
-        try {
-          await supabase.auth.signInWithPassword({
-            email: data.sessionCredentials.email,
-            password: data.sessionCredentials.password,
-          });
-        } catch (signInErr) {
-          console.warn('[WaLoginView] Auto sign-in error:', signInErr);
-        }
-      }
+      // Store session credentials in memory for use after verification only
+      sessionCredentialsRef.current = data.sessionCredentials ?? null;
 
       // Generate Crisp Vector SVG for QR Code
       const payloadToEncode = data.qrPayload || data.deepLinkUrl;
@@ -168,11 +157,6 @@ export function WaLoginView() {
     }
   }, [supabase]);
 
-  // Initial load
-  useEffect(() => {
-    fetchChallenge();
-  }, [fetchChallenge]);
-
   // Realtime subscription to challenge verification
   useEffect(() => {
     if (!challenge?.challengeId) return;
@@ -185,14 +169,21 @@ export function WaLoginView() {
     channelRef.current = channel;
 
     channel
-      .on('broadcast', { event: 'challenge_verified' }, () => {
+      .on('broadcast', { event: 'challenge_verified' }, async () => {
         setIsVerified(true);
-        setTimeout(() => {
-          if (inviteToken) {
-            router.push(`/join/${encodeURIComponent(inviteToken)}`);
-          } else {
-            router.push('/dashboard');
+        // Sign in with stored credentials before navigating to dashboard
+        if (sessionCredentialsRef.current) {
+          try {
+            await supabase.auth.signInWithPassword({
+              email: sessionCredentialsRef.current.email,
+              password: sessionCredentialsRef.current.password,
+            });
+          } catch (signInErr) {
+            console.warn('[WaLoginView] Verification sign-in error:', signInErr);
           }
+        }
+        setTimeout(() => {
+          router.push('/dashboard');
         }, 1200);
       })
       .subscribe();
@@ -206,12 +197,19 @@ export function WaLoginView() {
           const pollData = await pollRes.json();
           if (pollData.status === 'consumed') {
             setIsVerified(true);
-            setTimeout(() => {
-              if (inviteToken) {
-                router.push(`/join/${encodeURIComponent(inviteToken)}`);
-              } else {
-                router.push('/dashboard');
+            // Sign in with stored credentials before navigating to dashboard
+            if (sessionCredentialsRef.current) {
+              try {
+                await supabase.auth.signInWithPassword({
+                  email: sessionCredentialsRef.current.email,
+                  password: sessionCredentialsRef.current.password,
+                });
+              } catch (signInErr) {
+                console.warn('[WaLoginView] Polling verification sign-in error:', signInErr);
               }
+            }
+            setTimeout(() => {
+              router.push('/dashboard');
             }, 1200);
           } else if (pollData.status === 'expired' || pollData.isExpired) {
             setIsExpired(true);
@@ -228,7 +226,7 @@ export function WaLoginView() {
         supabase.removeChannel(channelRef.current);
       }
     };
-  }, [challenge?.challengeId, inviteToken, isVerified, router, supabase]);
+  }, [challenge?.challengeId, isVerified, router, supabase]);
 
   // Countdown clock tick
   useEffect(() => {
@@ -308,11 +306,7 @@ export function WaLoginView() {
 
       setIsVerified(true);
       setTimeout(() => {
-        if (inviteToken) {
-          router.push(`/join/${encodeURIComponent(inviteToken)}`);
-        } else {
-          router.push('/dashboard');
-        }
+        router.push('/dashboard');
       }, 700);
     } catch (err: unknown) {
       setDirectError(err instanceof Error ? err.message : 'Terjadi kendala sistem');
@@ -323,11 +317,7 @@ export function WaLoginView() {
 
   // Direct CTA click to dashboard
   const handleGoToDashboard = () => {
-    if (inviteToken) {
-      router.push(`/join/${encodeURIComponent(inviteToken)}`);
-    } else {
-      router.push('/dashboard');
-    }
+    router.push('/dashboard');
   };
 
   // Conventional password login handler (Preserving CRM backwards-compatibility)
@@ -348,18 +338,14 @@ export function WaLoginView() {
         return;
       }
 
-      if (inviteToken) {
-        router.push(`/join/${encodeURIComponent(inviteToken)}`);
-      } else {
-        router.push('/dashboard');
-      }
+      router.push('/dashboard');
     } catch {
       setPasswordError('Terjadi kendala saat login. Silakan periksa kembali akun Anda.');
       setIsPasswordSubmitting(false);
     }
   };
 
-  const activeVerified = isVerified || isSimulated;
+  const activeVerified = isVerified;
 
   return (
     <div className="min-h-screen flex flex-col justify-between relative overflow-x-hidden bg-[#fcf9f2] text-[#16282d] selection:bg-[#2d6a4f]/15 selection:text-[#16282d]">
@@ -478,7 +464,14 @@ export function WaLoginView() {
               </Button>
             </form>
 
-            <div className="mt-6 text-center">
+            <div className="mt-6 text-center space-y-3">
+              <Link
+                href="/signup"
+                className="text-xs text-[#2d6a4f] hover:underline font-medium inline-flex items-center gap-1"
+              >
+                <ArrowRight className="w-3 h-3" />
+                Belum punya akun? Daftar di sini
+              </Link>
               <button
                 type="button"
                 onClick={() => setShowPasswordLogin(false)}
@@ -502,6 +495,16 @@ export function WaLoginView() {
               </h1>
               <p className="text-xs sm:text-sm text-[#16282d]/65 mt-2 leading-relaxed">
                 Pindai kode QR atau kirimkan perintah otorisasi via WhatsApp untuk membuka sesi belajar Anda. Kedaulatan data Anda terisolasi penuh sebelum verifikasi.
+              </p>
+              <p className="text-xs text-[#16282d]/65 mt-3">
+                Belum punya akun?{' '}
+                <Link
+                  href="/signup"
+                  className="text-[#2d6a4f] hover:underline font-medium inline-flex items-center gap-1"
+                >
+                  Daftar di sini
+                  <ArrowRight className="w-3 h-3" />
+                </Link>
               </p>
             </div>
 
@@ -561,7 +564,10 @@ export function WaLoginView() {
                     </button>
                     <button
                       type="button"
-                      onClick={() => setLoginMethod('qr')}
+                      onClick={() => {
+                        setLoginMethod('qr');
+                        if (!challenge) fetchChallenge();
+                      }}
                       className={`flex-1 py-2 px-3 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all ${
                         loginMethod === 'qr'
                           ? 'bg-white text-[#16282d] shadow-xs'
@@ -849,18 +855,11 @@ export function WaLoginView() {
 
                 {/* Session Authentication Status Card */}
                 <div className="bg-white border border-[#16282d]/08 shadow-xs rounded-2xl p-5 relative overflow-hidden">
-                  <div className="flex items-center justify-between pb-3 border-b border-[#16282d]/06">
-                    <div className="flex items-center gap-2">
-                      <span className="text-xs font-semibold text-[#16282d]">Status Autentikasi</span>
+<div className="flex items-center justify-between pb-3 border-b border-[#16282d]/06">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-semibold text-[#16282d]">Status Autentikasi</span>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => setIsSimulated((prev) => !prev)}
-                      className="text-[10px] text-[#2d6a4f] hover:underline font-mono"
-                    >
-                      {isSimulated ? '[Batalkan Uji]' : '[Uji Alur Masuk]'}
-                    </button>
-                  </div>
 
                   {activeVerified ? (
                     /* Verified Success Transition State */
@@ -921,6 +920,12 @@ export function WaLoginView() {
         </div>
 
         <div className="flex items-center gap-5">
+          <Link
+            href="/signup"
+            className="hover:text-[#16282d] transition-colors text-[#2d6a4f] font-medium"
+          >
+            Daftar Akun
+          </Link>
           <button
             type="button"
             onClick={() => setIsHelpOpen(true)}

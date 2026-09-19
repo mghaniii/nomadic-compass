@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { command, learningFailure, learningSession, readBody, uuid } from '@/lib/nglakoni/server';
 import { recordReflection } from '@/lib/horizon/service';
-import { supabaseAdmin } from '@/lib/automations/admin-client';
+import { supabaseAdmin } from '@/lib/supabase/admin';
 
 export async function POST(request: Request) {
   try {
