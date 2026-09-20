@@ -66,15 +66,29 @@ seluruh artefak yang dibutuhkan VPS, tanpa source Next.js. **Kontrak path**
 (wajib dipenuhi atau script akan gagal menemukan source):
 
 ```bash
-# Ekstrak keduanya ke root yang sama persis:
+# CATATAN: 'git bundle unbundle' HANYA mengimpor objek ke object store -
+# ia tidak mengisi working tree (file tidak muncul). Karena itu pakai
+# 'git clone' (yang otomatis checkout) lalu salin isinya.
+
 mkdir -p /usr/local/lib/nomadic-bridge/src
 cd /usr/local/lib/nomadic-bridge/src
-git bundle unbundle /path/hermes-engine.bundle   # -> hermes-engine/
-git bundle unbundle /path/scripts-vps.bundle     # -> scripts/vps/
+
+git clone /path/hermes-engine.bundle hermes-engine
+git clone /path/scripts-vps.bundle    scripts
 
 # Hasil yang diharapkan install script:
 #   install-hermes-config.sh: SKILLS_SRC = .../src/hermes-engine/skills
 #   install-bridge.sh:       SRC_DIR    = .../src/hermes-engine/bridge
+```
+
+Bila direktori target sudah ada (update, bukan install pertama), lakukan
+`git pull` di masing-masing checkout, atau ulangi clone ke direktori sementara
+lalu `cp -a` isinya:
+
+```bash
+# Update repo yang sudah pernah di-clone:
+git -C /usr/local/lib/nomadic-bridge/src/hermes-engine pull --ff-only /path/hermes-engine.bundle split/hermes-engine
+git -C /usr/local/lib/nomadic-bridge/src/scripts       pull --ff-only /path/scripts-vps.bundle    split/scripts-vps
 ```
 
 `install-bridge.sh` juga me-referensikan
