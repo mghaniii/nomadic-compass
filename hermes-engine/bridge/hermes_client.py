@@ -16,6 +16,53 @@ class HermesRunTimeout(HermesGatewayError):
     pass
 
 
+def _extract_json(output: str) -> str:
+    """Buang markdown fence (```json ... ```) dari output model.
+
+    Model kecil seperti gemini-flash-lite-latest kerap membungkus JSON dalam
+    fence meski instruction melarang ("return only JSON"). Karena worker
+    memang json.loads() mentah, fence harus dibuang di sini agar bridge tidak
+    menolak job yang sebenarnya valid.
+
+    Deterministik: hanya membuang fence pembuka/penutup, tidak mengubah isi
+    JSON sama sekali. Bila tetap bukan JSON, pemanggil melempar error jelas.
+    """
+    text = output.strip()
+
+    def _strip_fence_open(value: str) -> str:
+        # ```json\n... atau ```\n... atau ```{... (tanpa baris baru)
+        if not value.startswith("```"):
+            return value
+        rest = value[3:]
+        # buang tag bahasa (json/jsonc/dll) hanya bila diikuti baris baru
+        nl = rest.find("\n")
+        if nl != -1 and (rest[:nl].strip().isalnum() or rest[:nl].strip() == ""):
+            return rest[nl + 1 :]
+        # tidak ada baris baru: fence pembuka langsung menempel JSON
+        return rest
+
+    if text.startswith("```"):
+        text = _strip_fence_open(text).strip()
+        # fence penutup: buang 3 backtick terakhir bila ada
+        if text.endswith("```"):
+            text = text[:-3].strip()
+    return text
+
+
+def _normalize_payload(payload: Any) -> dict[str, Any]:
+    """Luruskan output model tak terduga pada field wajib (eksplisit, bukan diam-diam).
+
+    critical_misconception: null -> False. JSON null dari model berarti
+    "tidak terdeteksi miskonsepsi kritis", sedangkan kontrak HermesEvaluation
+    menuntut bool. Null->False adalah terjemahan harfiah itu, tanpa menebak.
+    """
+    if not isinstance(payload, dict):
+        raise HermesGatewayError("Hermes output JSON akar bukan object")
+    if payload.get("critical_misconception") is None:
+        payload["critical_misconception"] = False
+    return payload
+
+
 class HermesGatewayClient:
     def __init__(self, base_url: str, api_key: str, timeout_seconds: float = 20.0):
         self.base_url = base_url.rstrip("/")
@@ -73,7 +120,9 @@ class HermesGatewayClient:
                 if not isinstance(output, str):
                     raise HermesGatewayError("Hermes completed without textual output")
                 try:
-                    evaluation = HermesEvaluation.model_validate(json.loads(output))
+                    evaluation = HermesEvaluation.model_validate(
+                        _normalize_payload(json.loads(_extract_json(output)))
+                    )
                 except (json.JSONDecodeError, ValueError) as exc:
                     raise HermesGatewayError("Hermes output failed schema validation") from exc
                 return TrustedEvaluation(**evaluation.model_dump(), run_id=run_id)
