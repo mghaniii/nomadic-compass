@@ -42,11 +42,20 @@ fi
 
 hermes gateway stop 2>/dev/null || true
 sleep 2
-# CATATAN: pgrep -fa hermes juga mencocokkan helper git-core/git-remote-https
-# yang URL-nya mengandung "hermes-agent" (fetch background). Filter itu agar
-# tidak false-positive menahan upgrade.
-pgrep -fa hermes 2>/dev/null | grep -vE 'git-core|git-remote-https?' | grep -q . \
-  && fail "masih ada proses hermes" || log "tidak ada proses hermes"
+
+# 'pgrep -f hermes' false-positive pada: shell yang menjalankan script ini
+# (cmdline mengandung "upgrade-hermes.sh"), helper git-core/git-remote-https
+# (URL hermes-agent), dan pipeline grep. Saring berdasarkan comm (=executable
+# nama) tiap PID; proses Hermes sungguhan berjalan sebagai python dengan
+# cmdline hermes.
+LEFTOVER=""
+for _pid in $(pgrep -f hermes 2>/dev/null); do
+  case "$(cat /proc/$_pid/comm 2>/dev/null)" in
+    bash|sh|dash|grep|pgrep|git|git-remote-https|git-core*) ;;
+    *) LEFTOVER="$LEFTOVER $_pid($(cat /proc/$_pid/comm 2>/dev/null))" ;;
+  esac
+done
+[ -n "$LEFTOVER" ] && fail "masih ada proses hermes:$LEFTOVER" || log "tidak ada proses hermes"
 
 log "Fetch tag dari origin"
 git -C "$INSTALL_DIR" fetch --tags --quiet origin
