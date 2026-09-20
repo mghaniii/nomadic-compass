@@ -1,0 +1,12 @@
+[Unit]
+Description=Nomadic Compass - Hermes Gateway health watchdog (silent-crash recovery)
+Documentation=https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server
+After=nomadic-hermes-gateway.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/lib/nomadic-bridge/src/scripts/vps/gateway-healthcheck.sh
+
+[Install]
+WantedBy=multi-user.target

@@ -13,6 +13,11 @@ Environment=HERMES_HOME=%h
 ExecStart=/usr/local/bin/hermes gateway
 Restart=always
 RestartSec=10
+# Batasi ledakan restart: maks 5 percobaan per 5 menit. Bila gateway mogok
+# total (mis. config rusak), systemd berhenti membara-mbara CPU/VPS kecil
+# alih-alih restart infinite loop. Lihat journalctl untuk sebabnya.
+StartLimitBurst=5
+StartLimitIntervalSec=300
 TimeoutStopSec=60
 KillMode=mixed
 
