@@ -60,6 +60,20 @@ export function useLearningPaths(userName = 'Pembelajar') {
         });
       }
 
+      // Modul placeholder saat loading — fetchData() akan isi data asli dari server
+      const placeholderModules: LearningPathModule[] = [1, 2, 3].map((num) => ({
+        id: `mod-${num}-${selected.id}`,
+        moduleNumber: String(num).padStart(2, '0'),
+        moduleType: (num === 1 ? 'course' : (num === 2 ? 'project' : 'review')) as 'course' | 'project' | 'review',
+        title: num === 1 ? 'Memuat modul...' : (num === 2 ? 'Menunggu modul sebelumnya' : 'Menunggu modul sebelumnya'),
+        description: 'Data modul akan muncul setelah aktivasi selesai.',
+        typeLabel: `MODUL ${String(num).padStart(2, '0')}`,
+        status: num === 1 ? 'active' : 'locked',
+        statusLabel: num === 1 ? 'Siap Dimulai' : 'Terkunci',
+        evaluationData: undefined,
+        proofData: undefined,
+      }));
+
       return {
         ...prev,
         activeTargetCount: 1,
@@ -74,13 +88,7 @@ export function useLearningPaths(userName = 'Pembelajar') {
             progressPercent: 0,
             milestoneRatioLabel: '0/4 langkah Tri-Nga selesai',
           },
-          modules: prev.sprint.modules.map((m, idx) => ({
-            ...m,
-            status: idx === 0 ? 'active' : 'locked',
-            statusLabel: idx === 0 ? 'Siap Dimulai' : 'Terkunci',
-            evaluationData: undefined,
-            proofData: undefined,
-          })),
+          modules: placeholderModules,
         },
         backlog: updatedBacklog,
       };

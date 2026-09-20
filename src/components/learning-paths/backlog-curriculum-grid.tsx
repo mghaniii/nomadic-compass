@@ -181,17 +181,18 @@ export function BacklogCurriculumGrid({
                     <span>{item.categoryTag}</span>
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => handleStart(item.id)}
-                    disabled={!!activatingId}
-                    className={cn(
-                      'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs',
-                      activatingId === item.id
-                        ? 'bg-[#f0eee6] dark:bg-[#18282c] text-[#16282d] dark:text-[#e5ede9] flex items-center gap-1.5'
-                        : 'bg-[#16282d] dark:bg-[#1d4735] hover:bg-[#2d6a4f] dark:hover:bg-[#265e47] text-white hover:shadow-xs'
-                    )}
-                  >
+<button
+                      type="button"
+                      onClick={() => handleStart(item.id)}
+                      disabled={!!activatingId}
+                      title="Jadikan target ini sprint aktif & mulai uji pemahaman Modul 01"
+                      className={cn(
+                        'px-3.5 py-1.5 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-2xs',
+                        activatingId === item.id
+                          ? 'bg-[#f0eee6] dark:bg-[#18282c] text-[#16282d] dark:text-[#e5ede9] flex items-center gap-1.5'
+                          : 'bg-[#16282d] dark:bg-[#1d4735] hover:bg-[#2d6a4f] dark:hover:bg-[#265e47] text-white hover:shadow-xs'
+                      )}
+                    >
                     {activatingId === item.id ? (
                       <>
                         <Loader2 className="h-3.5 w-3.5 animate-spin text-[#16282d] dark:text-[#e5ede9]" />

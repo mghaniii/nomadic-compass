@@ -21,10 +21,42 @@ import {
   isTemplateWebhookField,
 } from '@/lib/whatsapp/template-webhook'
 import { handleInboundAuthChallenge } from '@/lib/auth/wa-challenge'
+import { ACTIVE_TOPIC_COLUMNS, resolveActiveTopic, pickMostRecentlyTouchedTopic } from '@/lib/horizon/active-topic';
+import { capDialogueHistory } from '@/lib/horizon/dialogue-history';
+import { logSocraticSync } from '@/lib/horizon/sync-log';
 import { evaluateSocraticAnswer, continueSocraticDialogue } from '@/lib/ai'
 import { OpenAI, AzureOpenAI } from 'openai'
 
 const _embeddingClients: Record<string, AzureOpenAI> = {}
+
+/**
+ * Bentuk `result` JSONB yang dipakai alur Sokratis. Kolomnya bebas bentuk di DB,
+ * jadi tipe ini adalah kontrak longgar untuk pembacaan/penulisan di sini.
+ */
+interface OpenSessionResult {
+  dialogue_history?: Array<{
+    role: 'hermes' | 'learner';
+    text: string;
+    timestamp: string;
+    channel?: string;
+  }>;
+  covered_subtopics?: string[];
+  active_persona?: 'sokratis' | 'santai' | 'sarkas' | 'lecture';
+}
+
+/**
+ * Baris `module_evaluations` yang mewakili sesi Sokratis yang sedang terbuka.
+ * Dipakai untuk menentukan konteks giliran WhatsApp (topik + riwayat dialog).
+ */
+interface OpenSessionRow {
+  id: string;
+  status: string | null;
+  question: string | null;
+  answer: string | null;
+  feedback: string | null;
+  result: OpenSessionResult | null;
+  topic_id: string | null;
+}
 
 function cleanEnv(val: string | undefined): string {
   if (!val) return ''
@@ -1180,24 +1212,95 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
   }
 
   if (learnerId) {
-    const { data: activeTopic } = await adminClient
-      .from('topics')
-      .select('id, title, ai_modules')
+    // Urutan prioritas konteks Sokratis (diperbaiki):
+    //   1. SESI TERBUKA — baris module_evaluations berstatus `awaiting_answer`.
+    //      Ini yang menentukan apakah balasan pembelajar ditangkap, BUKAN status
+    //      topik. `send-socratic` membuka sesi (`awaiting_answer`) tanpa menyetel
+    //      `topics.status = 'active'`; sebelumnya pengecekan status topik di sini
+    //      membuat sesi yang sudah dibuka ter-orphan begitu topicnya paused/draft
+    //      → balasan WA dilewati ke jalur balasan generik dan `dialogue_history`
+    //      tidak pernah bertambah (hanya tabel `messages` yang terisi).
+    //   2. Topik `active` (perilaku lama) — untuk alur berbasis tag #sokratis
+    //      ketika belum ada sesi terbuka.
+    const { data: openSessions } = await adminClient
+      .from('module_evaluations')
+      .select('id, status, question, answer, feedback, result, topic_id')
       .eq('learner_id', learnerId)
-      .eq('status', 'active')
+      .eq('status', 'awaiting_answer')
       .order('updated_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+      .limit(10);
+
+    let activeTopic: {
+      id: string;
+      title: string;
+      status: string | null;
+      ai_modules: unknown;
+    } | null = null;
+
+    // Dipakai sebagai `attempt` bila sesi terbuka berhasil dipetakan ke topicnya.
+    let attempt: OpenSessionRow | null = null;
+
+    if (openSessions && openSessions.length > 0) {
+      const openRows = openSessions as OpenSessionRow[];
+      const topicIds = Array.from(
+        new Set(openRows.map((row) => row.topic_id).filter((id): id is string => Boolean(id)))
+      );
+
+      const { data: sessionTopics } = await adminClient
+        .from('topics')
+        .select('id, title, ai_modules, status, updated_at, last_activated_at')
+        .in('id', topicIds);
+
+      // Pemilihan topik memakai sinyal yang sudah ada: `send-socratic` menyentuh
+      // `topics.updated_at` saat membuka sesi ("prioritized as current active
+      // topic"). Tanpa ini, pemilihan jatuh ke "sesi yang paling baru di-update"
+      // dan sesi LAMA milik topik lain (yang turnnya lebih banyak) bisa menang —
+      // persis gejala balasan membahas topik yang salah.
+      const chosenTopic = pickMostRecentlyTouchedTopic(
+        (sessionTopics ?? []) as Array<{
+          id: string;
+          title: string;
+          status: string | null;
+          ai_modules: unknown;
+          updated_at: string | null;
+          last_activated_at: string | null;
+        }>
+      );
+
+      if (chosenTopic) {
+        activeTopic = chosenTopic;
+        attempt = openRows.find((row) => row.topic_id === chosenTopic.id) ?? null;
+      }
+    }
+
+    if (!activeTopic) {
+      // Fallback: topik aktif lewat resolver bersama, agar urutannya identik
+      // dengan jalur web (`/api/horizon/chat`): last_activated_at → updated_at → id.
+      const rankedTopic = await resolveActiveTopic<{
+        id: string;
+        title: string;
+        status: string | null;
+        ai_modules: unknown;
+      }>(adminClient, learnerId, `${ACTIVE_TOPIC_COLUMNS}, ai_modules`);
+      activeTopic = rankedTopic?.status === 'active' ? rankedTopic : null;
+
+      if (activeTopic) {
+        // Baris evaluasi "hidup" ditandai `updated_at` (send-socratic & cabang
+        // Sokratis menyentuh kolom itu saat menulis giliran). Urutan kolom di
+        // bawah sengaja identik dengan query sesi terbuka di atas.
+        const { data: latestAttempt } = await adminClient
+          .from('module_evaluations')
+          .select('id, status, question, answer, feedback, result, topic_id')
+          .eq('topic_id', activeTopic.id)
+          .eq('learner_id', learnerId)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        attempt = (latestAttempt as OpenSessionRow | null) ?? null;
+      }
+    }
 
     if (activeTopic) {
-      const { data: attempt } = await adminClient
-        .from('module_evaluations')
-        .select('id, status, question, answer, feedback, result')
-        .eq('topic_id', activeTopic.id)
-        .eq('learner_id', learnerId)
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
 
       console.log(`[webhook:socratic] Lookup check: phone=${cleanPhone}, learnerId=${learnerId}, topic=${activeTopic.title}, evalStatus=${attempt?.status}, isTag=${hasExplicitPersonaTag}`);
 
@@ -1208,7 +1311,8 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
           : socraticCandidateText;
         const answerToProcess = rawAnswer.length >= 2 ? rawAnswer : socraticCandidateText;
 
-        const existingResult = (attempt.result && typeof attempt.result === 'object') ? attempt.result : {};
+        const existingResult: OpenSessionResult =
+          attempt.result && typeof attempt.result === 'object' ? attempt.result : {};
         const personaToUse: 'sokratis' | 'santai' | 'sarkas' | 'lecture' =
           isSantaiTag ? 'santai' : isSarkasTag ? 'sarkas' : isLectureTag ? 'lecture' : (existingResult.active_persona || 'sokratis');
 
@@ -1277,6 +1381,30 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
           channel: 'whatsapp',
         });
 
+        // Batasi panjang riwayat agar tetap di dalam guard RPC
+        // `socratic_record_turn` (029:82-86 menolak array > 24 dengan 23514).
+        // Jalur WhatsApp menulis `result` langsung tanpa guard itu, sehingga sesi
+        // WhatsApp yang panjang bisa mendorong riwayat melewati batas — dan mulai
+        // saat itu setiap giliran dari web ditolak sebelum sempat disimpan. Salinan
+        // lengkap tiap giliran tetap tersimpan di tabel `messages`.
+        const cappedDialogueHistory = capDialogueHistory(dialogueHistory);
+
+        // Bukti sinkronisasi: setelah titik ini giliran PASTI dipersist — cabang
+        // lulus (`status: 'passed'`) maupun lanjut (`status: 'awaiting_answer'`)
+        // sama-sama menulis `result` di bawah. Bandingkan `topic`/`row` dengan
+        // baris `read`/`write` milik web untuk memastikan kedua kanal menunjuk
+        // topik & baris evaluasi yang sama.
+        logSocraticSync({
+          action: 'write',
+          source: 'whatsapp',
+          topicId: activeTopic.id,
+          evaluationId: attempt.id,
+          turnCount: cappedDialogueHistory.length,
+          channel: 'whatsapp',
+          note:
+            cappedDialogueHistory.length < dialogueHistory.length ? 'trimmed' : null,
+        });
+
         // Persist real Hermes sentiment log to Supabase 'reflections' table
         if (dialogueResult.sentiment) {
           const sent = dialogueResult.sentiment;
@@ -1310,7 +1438,7 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
                 active_persona: personaToUse,
                 score: dialogueResult.score,
                 turn_count: turnCount,
-                dialogue_history: dialogueHistory,
+                dialogue_history: cappedDialogueHistory,
                 covered_subtopics: mergedCoveredSubtopics,
                 critical_misconception: dialogueResult.critical_misconception,
                 source: 'whatsapp_socratic_flow',
@@ -1352,7 +1480,6 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
             try {
               const { error: mirrorErr } = await adminClient.from('messages').insert([
                 {
-                  account_id: conversation.account_id,
                   conversation_id: conversation.id,
                   message_id: message.id || `wa-in-${Date.now()}`,
                   sender_type: 'customer',
@@ -1361,7 +1488,6 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
                   status: 'delivered',
                 },
                 {
-                  account_id: conversation.account_id,
                   conversation_id: conversation.id,
                   sender_type: 'bot',
                   content_type: 'text',
@@ -1393,7 +1519,7 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
                 active_persona: personaToUse,
                 score: dialogueResult.score,
                 turn_count: turnCount,
-                dialogue_history: dialogueHistory,
+                dialogue_history: cappedDialogueHistory,
                 covered_subtopics: mergedCoveredSubtopics,
                 critical_misconception: dialogueResult.critical_misconception,
                 source: 'whatsapp_socratic_flow',
@@ -1416,7 +1542,6 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
             try {
               const { error: mirrorErr } = await adminClient.from('messages').insert([
                 {
-                  account_id: conversation.account_id,
                   conversation_id: conversation.id,
                   message_id: message.id || `wa-in-${Date.now()}`,
                   sender_type: 'customer',
@@ -1425,7 +1550,6 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
                   status: 'delivered',
                 },
                 {
-                  account_id: conversation.account_id,
                   conversation_id: conversation.id,
                   sender_type: 'bot',
                   content_type: 'text',

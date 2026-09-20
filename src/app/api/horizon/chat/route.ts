@@ -1,9 +1,17 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rate-limit';
-import { learningSession } from '@/lib/nglakoni/server';
+import { learningSession, activateTopic, learningFailure } from '@/lib/nglakoni/server';
 import { continueSocraticDialogue, getSubtopicsForTopic } from '@/lib/ai/socratic-evaluator';
 import type { LearningPathModule } from '@/lib/horizon/types';
+import { mirrorDialogTurn, resolveLearnerConversationId } from '@/lib/horizon/wa-conversation';
+import {
+  capDialogueHistory,
+  isDialogueHistoryOverflow,
+  MAX_DIALOGUE_TURNS,
+} from '@/lib/horizon/dialogue-history';
+import { ACTIVE_TOPIC_COLUMNS, pickActiveTopic } from '@/lib/horizon/active-topic';
+import { logSocraticSync } from '@/lib/horizon/sync-log';
 
 // Zod Schema for Socratic Chat Payload
 const chatPayloadSchema = z
@@ -93,7 +101,7 @@ export async function GET(req: Request) {
       const [allRes, specificRes] = await Promise.all([
         session.db
           .from('topics')
-          .select('id, title, description, status, updated_at, last_activated_at')
+          .select(ACTIVE_TOPIC_COLUMNS)
           .eq('learner_id', session.learnerId)
           .order('last_activated_at', { ascending: false, nullsFirst: false })
           .order('updated_at', { ascending: false }),
@@ -127,33 +135,32 @@ export async function GET(req: Request) {
     } else {
       const { data: topicsData } = await session.db
         .from('topics')
-        .select('id, title, description, status, updated_at, last_activated_at')
+        .select(ACTIVE_TOPIC_COLUMNS)
         .eq('learner_id', session.learnerId)
         .order('last_activated_at', { ascending: false, nullsFirst: false })
         .order('updated_at', { ascending: false });
       allTopics = topicsData;
 
-      // Ambil topik aktif terbaru sebagai default awal
-      const { data: latestActive } = await session.db
-        .from('topics')
-        .select('id, title, description, ai_modules, status, updated_at, last_activated_at')
-        .eq('learner_id', session.learnerId)
-        .eq('status', 'active')
-        .order('last_activated_at', { ascending: false, nullsFirst: false })
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      activeTopic = latestActive;
-
-      // Fallback terakhir: topik pertama yang tersedia
-      if (!activeTopic && allTopics && allTopics.length > 0) {
-        const { data: firstTopic } = await session.db
+      // Ambil topik aktif lewat resolver bersama. Urutan resolver sengaja dibuat
+      // SAMA dengan urutan lama jalur ini (last_activated_at DESC NULLS LAST,
+      // lalu updated_at DESC) supaya topik yang terpilih tidak berubah sedikit
+      // pun — yang diperbaiki hanya webhook WA, yang tadinya mengurutkan
+      // `updated_at` saja sehingga bisa memilih topik BERBEDA saat ada >1 topik
+      // `active` (mis. activation flow gagal).
+      const chosenTopic = pickActiveTopic(allTopics);
+      if (chosenTopic?.id) {
+        const { data: selectedTopic } = await session.db
           .from('topics')
-          .select('id, title, description, ai_modules, status, updated_at')
-          .eq('id', allTopics[0].id)
+          .select('id, title, description, ai_modules, status, updated_at, last_activated_at')
+          .eq('id', chosenTopic.id)
           .maybeSingle();
-        activeTopic = firstTopic;
+        activeTopic = selectedTopic;
       }
+
+      // Blok "fallback terakhir" yang lama sudah tidak diperlukan:
+      // `pickActiveTopic` selalu mengembalikan kandidat pertama bila tidak ada
+      // satupun topik berstatus `active`, jadi `chosenTopic` hanya null ketika
+      // daftar topik benar-benar kosong.
     }
 
     const availableTopics = (allTopics || []).map((t) => ({
@@ -184,6 +191,12 @@ export async function GET(req: Request) {
     }
 
     // 3. Fetch module_evaluations, missions, reflections, and recall_items in parallel
+    // Pembacaan baris evaluasi memakai `updated_at DESC` (bukan `created_at`).
+    // Alasannya: baris "hidup" ditandai oleh `updated_at` — `send-socratic:176`
+    // dan cabang Sokratis webhook menyentuh kolom itu setiap kali menulis
+    // giliran. Dengan begitu baris yang baru saja menerima jawaban pembelajar
+    // (dan yang baru saja diset `awaiting_answer`) selalu terbaca di sini, sama
+    // seperti sebelum perubahan ini.
     const [evalRes, missionRes, reflectionRes, recallRes] = await Promise.all([
       session.db
         .from('module_evaluations')
@@ -251,7 +264,13 @@ export async function GET(req: Request) {
       role: h.role === 'learner' ? ('user' as const) : ('assistant' as const),
       content: h.text,
       persona: 'sokratis' as const,
-      channel: h.channel || (h.role === 'learner' ? 'web' : 'web'),
+      // Pass the stored channel through untouched. The previous fallback
+      // (`h.channel || (h.role === 'learner' ? 'web' : 'web')`) was always
+      // 'web', so WhatsApp turns whose `channel` was missing — the
+      // send-socratic seed, and any row written before the channel field
+      // existed — were silently relabelled as web turns. Leaving it undefined
+      // makes the UI render no channel badge, which is the honest answer.
+      channel: h.channel,
       timestamp: h.timestamp
         ? new Date(h.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
         : 'Sokratis',
@@ -277,6 +296,17 @@ export async function GET(req: Request) {
         },
       ];
     }
+
+    // Bukti sinkronisasi: id topik + baris yang dipakai untuk merender riwayat.
+    // Bandingkan dengan baris `write` dari kanal WhatsApp untuk memastikan kedua
+    // kanal menunjuk topik & baris evaluasi yang sama.
+    logSocraticSync({
+      action: 'read',
+      source: 'web',
+      topicId: activeTopic.id,
+      evaluationId: evalRecord?.id ?? null,
+      turnCount: formattedMessages.length,
+    });
 
     // 6. Fetch real proof for Modul 02 (Nglakoni) if mission exists
     let latestProof: ProofRecord | null = null;
@@ -423,33 +453,11 @@ export async function POST(req: Request) {
         return NextResponse.json({ success: false, error: 'topicId wajib disertakan' }, { status: 400 });
       }
 
-      const nowIso = new Date().toISOString();
-
-      // Pause other active topics to prevent multi-active ambiguous state
-      await session.db
-        .from('topics')
-        .update({ status: 'paused', updated_at: nowIso })
-        .eq('learner_id', session.learnerId)
-        .eq('status', 'active')
-        .neq('id', topicId);
-
-      // Update requested topic to active, touching both updated_at and last_activated_at
-      const { data: switchedTopic, error: switchErr } = await session.db
-        .from('topics')
-        .update({ status: 'active', updated_at: nowIso, last_activated_at: nowIso })
-        .eq('id', topicId)
-        .eq('learner_id', session.learnerId)
-        .select('id, title, description, ai_modules, status')
-        .maybeSingle();
-
-      if (switchErr || !switchedTopic) {
-        return NextResponse.json({ success: false, error: 'Gagal mengaktifkan topik yang dipilih' }, { status: 400 });
-      }
-
+      const result = await activateTopic(session, topicId);
       return NextResponse.json({
         success: true,
-        message: `Topik aktif berhasil dialihkan ke: ${switchedTopic.title}`,
-        activeTopicId: switchedTopic.id,
+        message: 'Topik aktif berhasil dialihkan',
+        activeTopicId: result.topicId,
       });
     }
 
@@ -479,6 +487,8 @@ export async function POST(req: Request) {
     }
 
     // 4. Find or create module_evaluations record
+    // `updated_at DESC` — sama seperti pembacaan di langkah 3 (lihat alasannya di
+    // sana): baris "hidup" ditandai oleh `updated_at`.
     const { data: existingEval } = await session.db
       .from('module_evaluations')
       .select('*')
@@ -573,16 +583,29 @@ export async function POST(req: Request) {
       model: dialogueResult.model,
       sentiment: dialogueResult.sentiment,
     };
+    const cappedHistory = capDialogueHistory(dialogueHistory);
     const { data: persistedTurn, error: persistError } = await session.db.rpc('socratic_record_turn', {
       p_user: session.userId,
       p_topic_id: activeTopic.id,
       p_expected_version: Number(attempt?.dialogue_version || 0),
       p_message: messageText,
       p_persona: persona,
-      p_dialogue_history: dialogueHistory,
+      // Keep the payload inside the RPC's 24-entry guard (029). The WhatsApp
+      // webhook writes dialogue_history without that guard, so a long
+      // WhatsApp-only session can leave the stored array over the limit — and
+      // then every web turn is rejected with 23514 until it is trimmed. Capping
+      // here re-normalises the row on the next web turn instead of staying
+      // permanently stuck.
+      p_dialogue_history: cappedHistory,
       p_quick_result: quickResult,
       p_enqueue_deep: isCompleted && workerEnabled,
     });
+
+    if (isDialogueHistoryOverflow(dialogueHistory)) {
+      console.warn(
+        `[Socratic Chat] dialogue_history trimmed to ${MAX_DIALOGUE_TURNS} turns for topic ${activeTopic.id} (older turns remain in the messages table).`
+      );
+    }
 
     if (persistError || !persistedTurn) {
       const status = persistError?.code === '40001'
@@ -591,7 +614,12 @@ export async function POST(req: Request) {
           ? 403
           : persistError?.code === 'P0002'
             ? 404
-            : 500;
+            : persistError?.code === '23514'
+              // RPC rejected the payload shape (500 would misreport a client
+              // input problem as a server crash — the same mapping the shared
+              // `command()` helper uses for control_violation).
+              ? 422
+              : 500;
       return NextResponse.json(
         {
           success: false,
@@ -602,6 +630,19 @@ export async function POST(req: Request) {
         { status }
       );
     }
+
+    // Bukti sinkronisasi: garis log ini memuat topik + baris yang dipakai jalur
+    // web, sehingga bisa dibandingkan langsung dengan baris `write` milik
+    // webhook WhatsApp di log yang sama. `attemptId` dikembalikan RPC (029:158).
+    logSocraticSync({
+      action: 'write',
+      source: 'web',
+      topicId: activeTopic.id,
+      evaluationId: (persistedTurn as { attemptId?: string }).attemptId ?? null,
+      turnCount: cappedHistory.length,
+      channel: 'web',
+      note: cappedHistory.length < dialogueHistory.length ? 'trimmed' : null,
+    });
 
     const evaluationStatus = persistedTurn.evaluationStatus === 'idle'
       ? 'awaiting_answer'
@@ -642,34 +683,22 @@ export async function POST(req: Request) {
         energy_level: energy,
       });
 
-      // Sinkronkan ke primary conversation agar memicu Realtime
-      const { data: conv } = await session.db
-        .from('conversations')
-        .select('id')
-        .eq('account_id', session.accountId)
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      // Cerminkan giliran ini ke percakapan CRM milik learner sendiri
+      // (identitas WhatsApp → kontak → percakapan). Blok sebelumnya menulis ke
+      // conversation terbaru milik akun, sehingga dialog seorang learner bisa
+      // mendarat di thread kontak lain.
+      const targetConversationId = await resolveLearnerConversationId(session.db, {
+        learnerId: session.learnerId,
+        accountId: session.accountId,
+      });
 
-      if (conv?.id) {
-        await session.db.from('messages').insert([
-          {
-            account_id: session.accountId,
-            conversation_id: conv.id,
-            sender_type: 'customer',
-            content_type: 'text',
-            content_text: messageText,
-            status: 'delivered',
-          },
-          {
-            account_id: session.accountId,
-            conversation_id: conv.id,
-            sender_type: 'bot',
-            content_type: 'text',
-            content_text: dialogueResult.hermesReply,
-            status: 'delivered',
-          },
-        ]);
+      if (targetConversationId) {
+        await mirrorDialogTurn(session.db, {
+          accountId: session.accountId,
+          conversationId: targetConversationId,
+          learnerText: messageText,
+          hermesText: dialogueResult.hermesReply,
+        });
       }
     } catch (logErr) {
       console.warn('[Socratic Chat] CRM sync note:', logErr);
@@ -697,13 +726,12 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
+    // Delegate the status mapping to the shared helper: `LearningError` carries
+    // its own status (401 unauthenticated, 403 read-only role, 409 stale
+    // dialogue version, 422 invalid input) while everything else falls back to
+    // 500 with a generic message. Hardcoding 500 here made an expired session
+    // look like a server crash — to the client and to monitoring alike.
     console.error('[Socratic Chat Error]', error);
-    return NextResponse.json(
-      {
-        success: false,
-        error: error instanceof Error ? error.message : 'Gagal memproses dialog sokratis',
-      },
-      { status: 500 }
-    );
+    return learningFailure(error);
   }
 }

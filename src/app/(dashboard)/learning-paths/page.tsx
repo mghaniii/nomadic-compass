@@ -123,9 +123,15 @@ export default function LearningPathsPage() {
   const handleStartTarget = async (targetId: string) => {
     try {
       await activateTarget(targetId);
-      toast.success('Target kurikulum aktif! Target sprint diperbarui & disinkronkan ke Papan Aksi Nyata.');
+      toast.success('Target kurikulum aktif! Memulai uji pemahaman Modul 01...');
+      // Auto-scroll ke kartu sprint aktif & buka dialog Modul 01
+      setTimeout(() => {
+        const sprintCard = document.getElementById('active-sprint-card');
+        sprintCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        handleOpenVoiceModal();
+      }, 300);
     } catch (err) {
-      console.warn('[handleStartTarget] Note:', err);
+      toast.error((err as Error).message || 'Gagal mengaktifkan target.');
     }
   };
 

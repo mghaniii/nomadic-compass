@@ -170,84 +170,49 @@ export function DealForm({
     setSaving(true);
 
     try {
-      // 1. Prepare combined notes string with category and motivation metadata
-      let enrichedNotes = notes.trim();
-      enrichedNotes += `\n[Kategori: ${category}]`;
-      if (motivationText.trim()) {
-        enrichedNotes += `\n[Motivasi Hermes: ${motivationText.trim()}]`;
-      }
-
-      const payload: Record<string, any> = {
-        title: title.trim(),
-        value: category === 'reminder' ? 0 : focusMinutes,
-        stage_id: stageId,
-        notes: enrichedNotes.trim() || null,
-        expected_close_date: dueDate || null,
-        pipeline_id: pipelineId,
+      // Build payload for new server-side mission creation route
+      const payload = {
+        missionTitle: title.trim(),
+        category,
+        focusMinutes,
+        notes: notes.trim(),
+        dueDate,
+        dueTime,
+        pipelineId,
+        stageId,
+        phoneNumber: phoneNumber.trim() || undefined,
+        forceSend: false,
+        // topicId will be resolved server-side from active topic
       };
 
-      let savedDealId = deal?.id;
+      const res = await fetch('/api/horizon/missions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
 
-      if (deal) {
-        const { error } = await supabase
-          .from('deals')
-          .update(payload)
-          .eq('id', deal.id);
-        if (error) throw error;
-      } else {
-        const { data: { session } } = await supabase.auth.getSession();
-        const user = session?.user;
-        if (!user || !accountId) {
-          throw new Error('Sesi pengguna tidak valid');
-        }
+      const data = await res.json();
 
-        const { data: newDeal, error } = await supabase
-          .from('deals')
-          .insert({
-            ...payload,
-            user_id: user.id,
-            account_id: accountId,
-          })
-          .select('id')
-          .single();
-
-        if (error) throw error;
-        savedDealId = newDeal?.id;
+      if (!data.success) {
+        throw new Error(data.error || 'Gagal menyimpan misi');
       }
 
-      // 2. Proactive WhatsApp dispatch if enabled
-      if (sendWhatsApp) {
-        try {
-          const res = await fetch('/api/horizon/whatsapp/send-mission', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              dealId: savedDealId,
-              missionTitle: title.trim(),
-              category,
-              focusMinutes: category === 'reminder' ? 0 : focusMinutes,
-              notes,
-              dueDate,
-              dueTime,
-              motivationText: motivationText.trim(),
-              phoneNumber: phoneNumber.trim() || undefined,
-            }),
-          });
-
-          const waData = await res.json();
-          if (waData.delivered) {
-            toast.success('Misi disimpan & pengingat WhatsApp berhasil dikirim oleh Hermes Agent!');
-          } else if (waData.needsPhoneNumber) {
-            toast.info('Misi disimpan. Hubungkan nomor WhatsApp Anda di profil untuk menerima pengingat otomatis.');
-          } else {
-            toast.success('Misi berhasil disimpan.');
-          }
-        } catch (waErr) {
-          console.warn('[deal-form] WhatsApp send notice:', waErr);
+      // Handle server response statuses
+      switch (data.data?.status) {
+        case 'delivered':
+          toast.success('Misi disimpan & pengingat WhatsApp berhasil dikirim oleh Hermes Agent!');
+          break;
+        case 'held':
+          toast.info(data.data.circadianReason || 'Pengingat ditahan oleh Hermes (di luar jam aktif).');
+          break;
+        case 'needs_phone':
+          toast.info('Misi disimpan. Hubungkan nomor WhatsApp di profil untuk menerima pengingat.');
+          break;
+        case 'queued':
+          toast.success('Misi disimpan & dijadwalkan untuk pengiriman.');
+          break;
+        default:
           toast.success('Misi berhasil disimpan.');
-        }
-      } else {
-        toast.success(deal ? 'Misi berhasil diperbarui.' : 'Misi baru berhasil dibuat.');
       }
 
       onOpenChange(false);

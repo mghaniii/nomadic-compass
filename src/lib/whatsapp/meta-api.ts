@@ -55,17 +55,23 @@ export function resolveCredentials(args?: {
   phoneNumberId?: string
   accessToken?: string
 }): MetaCredentials {
-  const phoneNumberId = args?.phoneNumberId || process.env.META_WA_PHONE_NUMBER_ID
-  const accessToken = args?.accessToken || process.env.META_WA_ACCESS_TOKEN
+  const phoneNumberId =
+    args?.phoneNumberId ||
+    process.env.META_WA_PHONE_NUMBER_ID ||
+    process.env.WHATSAPP_PHONE_NUMBER_ID
+  const accessToken =
+    args?.accessToken ||
+    process.env.META_WA_ACCESS_TOKEN ||
+    process.env.WHATSAPP_ACCESS_TOKEN
 
   if (!phoneNumberId) {
     throw new Error(
-      'Meta WhatsApp phoneNumberId is missing. Provide it in arguments or set META_WA_PHONE_NUMBER_ID in environment variables.'
+      'Meta WhatsApp phoneNumberId is missing. Provide it in arguments or set META_WA_PHONE_NUMBER_ID / WHATSAPP_PHONE_NUMBER_ID in environment variables.'
     )
   }
   if (!accessToken) {
     throw new Error(
-      'Meta WhatsApp accessToken is missing. Provide it in arguments or set META_WA_ACCESS_TOKEN in environment variables.'
+      'Meta WhatsApp accessToken is missing. Provide it in arguments or set META_WA_ACCESS_TOKEN / WHATSAPP_ACCESS_TOKEN in environment variables.'
     )
   }
 
@@ -77,10 +83,10 @@ export function resolveCredentials(args?: {
  * falling back to process.env.META_WA_ACCESS_TOKEN.
  */
 export function resolveAccessToken(accessToken?: string): string {
-  const token = accessToken || process.env.META_WA_ACCESS_TOKEN
+  const token = accessToken || process.env.META_WA_ACCESS_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN
   if (!token) {
     throw new Error(
-      'Meta WhatsApp accessToken is missing. Provide it in arguments or set META_WA_ACCESS_TOKEN in environment variables.'
+      'Meta WhatsApp accessToken is missing. Provide it in arguments or set META_WA_ACCESS_TOKEN / WHATSAPP_ACCESS_TOKEN in environment variables.'
     )
   }
   return token

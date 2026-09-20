@@ -343,5 +343,21 @@ export async function proofGallery(session: LearningSession, topicId?: string) {
         verifiedLabel: 'Terverifikasi', imageUrl: signed.previewUrl, insightText: p.rubric_evaluation?.observations ?? '' };
     })),
     legacyCount: items.filter(p => p.status === 'verified' && p.verifier_version !== 'nglakoni-v1').length,
-  };
+};
+}
+
+export async function pauseOtherActiveTopics(session: LearningSession, exceptTopicId: string) {
+  const { error } = await session.db
+    .from('topics')
+    .update({ status: 'paused', updated_at: new Date().toISOString() })
+    .eq('learner_id', session.learnerId)
+    .eq('status', 'active')
+    .neq('id', exceptTopicId);
+  if (error) throw new LearningError('Gagal mengatur ulang topik aktif sebelumnya.', 500);
+}
+
+export async function activateTopic(session: LearningSession, topicId: string) {
+  await pauseOtherActiveTopics(session, topicId);
+  const result = await command(session, 'start', { topicId });
+  return { success: true, topicId, missionId: result?.missionId };
 }

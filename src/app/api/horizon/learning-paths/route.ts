@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { getDefaultLearningPathsData } from '@/lib/horizon/service';
 import type { LearningPathModule } from '@/lib/horizon/types';
 import { sanitizeModules } from '@/lib/nglakoni/domain';
-import { boardContext, command, preview, LearningError, learningFailure, learningSession, readBody, uuid } from '@/lib/nglakoni/server';
+import { boardContext, preview, LearningError, learningFailure, learningSession, readBody, uuid, activateTopic } from '@/lib/nglakoni/server';
 
 export async function GET(request: Request) {
   try {
@@ -208,16 +208,8 @@ export async function PATCH(request: Request) {
 
     const targetTopicId = uuid(body.targetId, 'Target ID');
 
-    // Pastikan topik aktif sebelumnya diubah ke status 'paused' agar tidak ada multi-active topic
-    await session.db
-      .from('topics')
-      .update({ status: 'paused', updated_at: new Date().toISOString() })
-      .eq('learner_id', session.learnerId)
-      .eq('status', 'active')
-      .neq('id', targetTopicId);
-
-    const data = await command(session, 'start', { topicId: targetTopicId });
-    return NextResponse.json({ success: true, data });
+    const result = await activateTopic(session, targetTopicId);
+    return NextResponse.json({ success: true, data: result });
   } catch (error) { return learningFailure(error); }
 }
 

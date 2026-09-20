@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { NextResponse } from 'next/server';
 
 const mocks = vi.hoisted(() => ({
   session: vi.fn(),
@@ -6,7 +7,16 @@ const mocks = vi.hoisted(() => ({
   dialogue: vi.fn(),
 }));
 
-vi.mock('@/lib/nglakoni/server', () => ({ learningSession: mocks.session }));
+vi.mock('@/lib/nglakoni/server', () => ({
+  learningSession: mocks.session,
+  // Faithful stand-in for the shared error mapper: an error carrying a `status`
+  // (as `LearningError` does) keeps it, everything else becomes 500.
+  learningFailure: (error: unknown) =>
+    NextResponse.json(
+      { success: false, error: error instanceof Error ? error.message : 'Gagal' },
+      { status: (error as { status?: number }).status ?? 500 }
+    ),
+}));
 vi.mock('@/lib/rate-limit', () => ({ checkRateLimit: mocks.rateLimit }));
 vi.mock('@/lib/ai/socratic-evaluator', () => ({
   continueSocraticDialogue: mocks.dialogue,
@@ -26,7 +36,7 @@ function queryChain(data: unknown) {
   return chain;
 }
 
-function sessionWithRpc(rpc: ReturnType<typeof vi.fn>) {
+function sessionWithRpc(rpc: ReturnType<typeof vi.fn>, historyLength = 0) {
   const topic = {
     id: topicId,
     title: 'JavaScript Dasar',
@@ -38,7 +48,14 @@ function sessionWithRpc(rpc: ReturnType<typeof vi.fn>) {
     id: 'attempt-1',
     dialogue_version: 2,
     question: 'Apa konsep intinya?',
-    result: { dialogue_history: [], covered_subtopics: [] },
+    result: {
+      dialogue_history: Array.from({ length: historyLength }, (_, i) => ({
+        role: i % 2 === 0 ? 'hermes' : 'learner',
+        text: `turn-${i}`,
+        timestamp: '2026-09-20T00:00:00.000Z',
+      })),
+      covered_subtopics: [],
+    },
   };
   const reflectionInsert = vi.fn().mockResolvedValue({ error: null });
   const messageInsert = vi.fn().mockResolvedValue({ error: null });
@@ -138,5 +155,49 @@ describe('POST /api/horizon/chat durable evaluation', () => {
     expect(response.status).toBe(503);
     expect(rpc).toHaveBeenCalledWith('socratic_record_turn', expect.objectContaining({ p_enqueue_deep: false }));
     expect(body.data.evaluation.authoritative).toBe(false);
+  });
+
+  it('mengembalikan 401 (bukan 500) ketika sesi tidak valid', async () => {
+    const authError = Object.assign(new Error('Silakan masuk terlebih dahulu.'), {
+      status: 401,
+    });
+    mocks.session.mockRejectedValue(authError);
+
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(401);
+    expect(body.error).toBe('Silakan masuk terlebih dahulu.');
+  });
+
+  it('memangkas dialogue_history ke <= 24 sebelum memanggil RPC', async () => {
+    mocks.dialogue.mockResolvedValue({
+      isCompleted: false,
+      score: 0.55,
+      hermesReply: 'Balasan Hermes.',
+      feedback: 'Belum kandidat.',
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      provider: 'xkiro',
+      model: 'qwen/qwen3.8-max:free',
+    });
+    const rpc = vi.fn().mockResolvedValue({
+      data: { dialogueVersion: 27, evaluationStatus: 'idle', isCompleted: false },
+      error: null,
+    });
+    // 24 entri tersimpan + seed + 1 jawaban + 1 balasan = 27 > batas RPC 029.
+    mocks.session.mockResolvedValue(sessionWithRpc(rpc, 24));
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    const payload = rpc.mock.calls[0][1] as { p_dialogue_history: Array<{ role: string }> };
+    expect(payload.p_dialogue_history.length).toBeLessThanOrEqual(24);
+    // Giliran pembuka tetap di posisi pertama; balasan terbaru tetap terakhir.
+    expect(payload.p_dialogue_history[0]).toMatchObject({ text: 'turn-0' });
+    expect(payload.p_dialogue_history[payload.p_dialogue_history.length - 1]).toMatchObject({
+      role: 'hermes',
+      text: 'Balasan Hermes.',
+    });
   });
 });

@@ -3,73 +3,10 @@ import { learningSession, learningFailure, readBody } from '@/lib/nglakoni/serve
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { attachPhoneToLearner } from '@/lib/horizon/wa-identity';
-import { AiGateway } from '@/lib/ai/gateway';
 import { evaluateCircadianSchedule } from '@/lib/horizon/circadian-guard';
 import type { EmotionalFrictionState } from '@/lib/horizon/types';
-
-/**
- * Helper to generate a contextual, empowering motivation quote from Pamong Hermes
- */
-async function generateContextualMotivation(
-  missionTitle: string,
-  category: string,
-  notes?: string
-): Promise<string> {
-  try {
-    const gateway = new AiGateway();
-
-    const categoryContext =
-      category === 'reminder'
-        ? 'agenda atau janji temu lapangan penting (misal: bimbingan dosen, tenggat tugas kuliah, konsultasi proyek)'
-        : category === 'action'
-        ? 'misi aksi nyata / proyek fisik (misal: koding modul, membuat sketsa, implementasi langsung)'
-        : 'misi belajar mandiri (sintesis konsep, eksplorasi teori, atau retensi ingatan)';
-
-    const prompt = `Anda adalah Hermes, Pamong Sokratis dari Nomadic Compass.
-Tugas Anda: Berikan 1-2 kalimat pesan motivasi bijak, empatik, dan berorientasi pada fokus nyata (BUKAN kalimat klise motivasi kosong) untuk pembelajar yang akan menjalankan misi berikut:
-
-Judul Misi: "${missionTitle}"
-Kategori Misi: ${categoryContext}
-Catatan Pengguna: "${notes || '-'}"
-
-Ketentuan:
-1. Tulis dalam Bahasa Indonesia yang hangat, berwawasan, dan menyemangati.
-2. Maksimal 2 kalimat padat.
-3. Fokuskan pada ketenangan pikiran, memulai dari langkah kecil, dan konsistensi.
-
-Keluarkan HANYA teks kalimat motivasinya saja, tanpa tanda petik pembuka/penutup, tanpa pembukaan ("Tentu"), tanpa markdown.`;
-
-    const aiResponse = await gateway.chat({
-      messages: [
-        {
-          role: 'system',
-          content:
-            'Anda adalah Pamong Sokratis Hermes. Balas HANYA dengan 1-2 kalimat motivasi Bahasa Indonesia yang hangat dan berwawasan.',
-        },
-        { role: 'user', content: prompt },
-      ],
-      maxTokens: 250,
-      temperature: 0.3,
-      timeoutMs: 15_000,
-      preferredProvider: 'groq',
-    });
-
-    if (aiResponse.content && aiResponse.content.trim().length > 10) {
-      return aiResponse.content.trim().replace(/^["']|["']$/g, '');
-    }
-  } catch (error) {
-    console.warn('[send-mission] Motivation generation fallback:', error);
-  }
-
-  // Graceful fallback quotes based on category
-  if (category === 'reminder') {
-    return 'Tepat waktu adalah bentuk penghargaan tertinggi pada diri sendiri dan orang lain. Siapkan poin inti Anda dengan tenang; kelancaran akan mengikuti.';
-  } else if (category === 'action') {
-    return 'Satu baris kode atau tindakan nyata bernilai seribu kali lebih berharga daripada berjam-jam sekadar memikirkan teori. Mulailah dari langkah pertama!';
-  } else {
-    return 'Fokus mendalam selama 45 menit tanpa distraksi jauh lebih bermakna daripada belajar berjam-jam sambil terdistraksi. Selami pemahamannya.';
-  }
-}
+import { generateContextualMotivation, type MissionCategory } from '@/lib/ai/mission-mentor';
+import { composeWhatsAppMessage } from '@/lib/ai/mission-mentor';
 
 export async function POST(request: Request) {
   try {
@@ -77,7 +14,7 @@ export async function POST(request: Request) {
     const body = await readBody(request);
 
     const missionTitle = typeof body.missionTitle === 'string' ? body.missionTitle.trim() : 'Misi Belajar Mandiri';
-    const category = typeof body.category === 'string' ? body.category : 'action'; // 'study' | 'action' | 'reminder'
+    const category = (typeof body.category === 'string' ? body.category : 'action') as MissionCategory; // 'study' | 'action' | 'reminder'
     const focusMinutes = typeof body.focusMinutes === 'number' ? body.focusMinutes : 45;
     const notes = typeof body.notes === 'string' ? body.notes.trim() : '';
     const dueDate = typeof body.dueDate === 'string' ? body.dueDate.trim() : '';
@@ -216,22 +153,15 @@ export async function POST(request: Request) {
       actionCallout = 'Buka dialog Sokratis di Web Dashboard untuk berdiskusi bersama Pamong Hermes!';
     }
 
-    let scheduleStr = '';
-    if (dueDate) {
-      scheduleStr = dueDate;
-      if (dueTime) scheduleStr += ` pukul ${dueTime} WIB`;
-    }
-
-    const messageText =
-      `*HERMES — ${headerLabel}*\n\n` +
-      `Halo Pembelajar! Pengingat untuk agenda Anda:\n` +
-      `*Target:* ${missionTitle}\n\n` +
-      (scheduleStr ? `*Jadwal Target:* ${scheduleStr}\n` : '') +
-      (category !== 'reminder' && focusMinutes > 0 ? `*Durasi Fokus:* ${focusMinutes} Menit\n` : '') +
-      (notes ? `*Panduan:* ${notes}\n` : '') +
-      `\n*Pesan Semangat Pamong Hermes:*\n` +
-      `"${motivation}"\n\n` +
-      `${actionCallout}`;
+    // 4. Compose WhatsApp Proactive Message using mission-mentor module
+    const waMessage = composeWhatsAppMessage({
+      missionTitle,
+      category,
+      focusMinutes: category === 'reminder' ? 0 : focusMinutes,
+      notes,
+      motivation,
+      dueAt: dueDate ? (dueTime ? `${dueDate}T${dueTime}:00` : `${dueDate}T00:00:00`) : null,
+    });
 
     // 4. Dispatch WhatsApp Message
     let metaMessageId: string | null = null;
@@ -240,7 +170,7 @@ export async function POST(request: Request) {
     try {
       const sendResult = await sendTextMessage({
         to: sanitizedPhone,
-        text: messageText,
+        text: waMessage,
       });
       metaMessageId = sendResult.messageId;
     } catch (err) {
@@ -290,7 +220,7 @@ export async function POST(request: Request) {
       console.warn('[send-mission] Mission persistence notice:', dbErr);
     }
 
-    const botPhone = process.env.META_WA_PHONE_NUMBER || '6281289412094';
+    const botPhone = process.env.META_WA_PHONE_NUMBER || process.env.WHATSAPP_PHONE_NUMBER || '6281289412094';
     const deepLink = `https://wa.me/${botPhone.replace(/\D/g, '')}?text=${encodeURIComponent('Halo Hermes, saya siap menjalankan misi ini!')}`;
 
     return NextResponse.json({
@@ -298,7 +228,7 @@ export async function POST(request: Request) {
       delivered: !!metaMessageId,
       messageId: metaMessageId,
       motivation,
-      messageText,
+      messageText: waMessage,
       deepLink,
       warning: sendError ? `Notifikasi dicatat. Pengiriman langsung Meta: ${sendError}` : undefined,
     });

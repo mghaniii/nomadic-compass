@@ -491,7 +491,7 @@ export function ActiveSprintCard({ sprint, onAudioAnswer, onStartSocraticTest, o
   };
 
   return (
-    <section className="flex flex-col gap-4">
+    <section id="active-sprint-card" className="flex flex-col gap-4">
       {hasRealTopic && (
         <button
           type="button"

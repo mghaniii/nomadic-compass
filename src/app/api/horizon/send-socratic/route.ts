@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { learningSession, learningFailure, readBody, uuid, boardContext } from '@/lib/nglakoni/server';
+import { learningSession, learningFailure, readBody, uuid, boardContext, LearningError } from '@/lib/nglakoni/server';
 import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { attachPhoneToLearner } from '@/lib/horizon/wa-identity';
@@ -137,6 +137,40 @@ export async function POST(request: Request) {
     // 3. Formulate Warm Conversational Opening Question for Module 01
     const socraticQuestion = `Menurut pemahamanmu sendiri, sebenarnya apa itu ${topicTitle} dan apa peran utamanya?`;
 
+    // Siapkan `content_hash` untuk baris evaluasi. Kolom itu NOT NULL tanpa default
+    // (028:25), jadi INSERT tanpa nilai selalu gagal 23502 — dan karena error-nya
+    // dulu tidak pernah dicek, baris `awaiting_answer` tidak terbentuk: balasan
+    // WhatsApp jatuh ke jalur balasan generik sehingga `dialogue_history`,
+    // `feedback`, dan log sentimen (deteksi kondisi pengguna) tidak pernah
+    // tersimpan, dan /inbox tidak punya apa pun untuk ditampilkan.
+    //
+    // Hash WAJIB dihitung PostgreSQL lewat `nglakoni_module_hash` karena ikut
+    // memuat `topics.desired_outcome` — kolom yang TIDAK ada di `context.topic`
+    // (BoardContext hanya id/title/description/ai_modules). Baris topic diambil
+    // utuh supaya hash-nya identik dengan yang dipakai RPC lain (lihat
+    // `healTopicProgressSync` di lib/nglakoni/server.ts).
+    const { data: topicRowForHash } = await session.db
+      .from('topics')
+      .select('*')
+      .eq('id', topicId)
+      .maybeSingle();
+
+    const { data: hashValue, error: hashError } = topicRowForHash
+      ? await session.db.rpc('nglakoni_module_hash', { p_topic: topicRowForHash })
+      : { data: null, error: null };
+    const contentHash = typeof hashValue === 'string' && hashValue.length > 0 ? hashValue : null;
+
+    if (hashError || !contentHash) {
+      console.error(
+        '[send-socratic] content_hash tidak tersedia:',
+        hashError?.message || 'hash kosong / topik tidak ditemukan'
+      );
+      throw new LearningError(
+        'Modul 01 topik ini belum siap dievaluasi. Buka Peta Langkah Belajar, jalankan ulang pembongkaran kurikulum, lalu coba lagi.',
+        409
+      );
+    }
+
     // Ensure module_evaluations has an active evaluation record in awaiting_answer state with dialogue_history initialized
     const { data: existingEval } = await session.db
       .from('module_evaluations')
@@ -151,18 +185,27 @@ export async function POST(request: Request) {
       {
         role: 'hermes',
         text: socraticQuestion,
+        // Seed turns used to omit `channel`, which the web reader then
+        // relabelled as 'web' regardless of where it actually came from. Tag it
+        // explicitly so the transcript records the real origin (the WhatsApp
+        // seed is tagged at its own write site in the webhook, not here).
+        channel: 'web' as const,
         timestamp: new Date().toISOString(),
       },
     ];
 
     if (existingEval) {
-      await session.db
+      const { error: resetError } = await session.db
         .from('module_evaluations')
         .update({
           status: 'awaiting_answer',
           question: socraticQuestion,
           answer: null,
           feedback: null,
+          // Baris ini kini mengevaluasi versi modul yang berlaku sekarang.
+          // Menyamakan hash juga mencegah RPC `module-answer` menolak nanti
+          // dengan 'Module content changed' (40001).
+          content_hash: contentHash,
           result: {
             turn_count: 1,
             dialogue_history: initialDialogueHistory,
@@ -171,13 +214,19 @@ export async function POST(request: Request) {
           updated_at: new Date().toISOString(),
         })
         .eq('id', existingEval.id);
+
+      if (resetError) {
+        console.error('[send-socratic] gagal menyetel ulang baris evaluasi:', resetError.message);
+        throw new LearningError('Gagal menyiapkan sesi evaluasi Sokratis. Silakan coba lagi.', 500);
+      }
     } else {
-      await session.db
+      const { error: insertError } = await session.db
         .from('module_evaluations')
         .insert({
           learner_id: session.learnerId,
           topic_id: topicId,
           module_id: '01',
+          content_hash: contentHash,
           status: 'awaiting_answer',
           question: socraticQuestion,
           result: {
@@ -188,6 +237,14 @@ export async function POST(request: Request) {
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         });
+
+      if (insertError) {
+        // Jangan kirim seed WhatsApp kalau barisnya gagal dibuat: tanpa baris
+        // `awaiting_answer`, balasan pembelajar tidak akan pernah masuk jalur
+        // Sokratis dan tidak ada `dialogue_history` yang bisa ditampilkan.
+        console.error('[send-socratic] gagal membuat baris evaluasi:', insertError.message);
+        throw new LearningError('Gagal memulai sesi evaluasi Sokratis. Silakan coba lagi.', 500);
+      }
     }
 
     // Touch topic updated_at so it is prioritized as current active topic

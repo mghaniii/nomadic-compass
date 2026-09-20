@@ -1,52 +1,66 @@
 services:
-  hermes-api:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: nomadic-hermes-api
-    restart: unless-stopped
-    ports:
-      - "8000:8000"
-    env_file:
-      - path: .env.local
-        required: false
-      - path: .env
-        required: false
-    environment:
-      - HOST=0.0.0.0
-      - PORT=8000
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 10s
-
-  hermes-worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    container_name: nomadic-hermes-worker
-    restart: unless-stopped
-    command: ["python", "-m", "app.missions.worker"]
-    env_file:
-      - path: .env.local
-        required: false
-      - path: .env
-        required: false
-    depends_on:
-      hermes-api:
-        condition: service_healthy
-
+  # Official NousResearch Hermes Agent (pinned image per PRD §4)
+  # Runs the skill-enabled gateway at 127.0.0.1:8642
   hermes-official-agent:
     build:
       context: ./hermes-engine
       dockerfile: Dockerfile
     container_name: nomadic-hermes-official
     restart: unless-stopped
+    ports:
+      - "127.0.0.1:8642:8642"
     env_file:
       - path: .env.local
         required: false
       - path: .env
         required: false
-    command: ["bash", "-c", "hermes doctor && tail -f /dev/null"]
+    command: ["hermes", "gateway"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8642/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # NOTE: The following services reference ./backend which does not exist in this repo.
+  # Per PRD §4, the Hermes runtime is the pinned image in hermes-engine/.
+  # Uncomment and fix context if you have a separate backend service.
+  #
+  # hermes-api:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   container_name: nomadic-hermes-api
+  #   restart: unless-stopped
+  #   ports:
+  #     - "8000:8000"
+  #   env_file:
+  #     - path: .env.local
+  #       required: false
+  #     - path: .env
+  #       required: false
+  #   environment:
+  #     - HOST=0.0.0.0
+  #     - PORT=8000
+  #   healthcheck:
+  #     test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+  #     interval: 30s
+  #     timeout: 10s
+  #     retries: 3
+  #     start_period: 10s
+  #
+  # hermes-worker:
+  #   build:
+  #     context: ./backend
+  #     dockerfile: Dockerfile
+  #   container_name: nomadic-hermes-worker
+  #   restart: unless-stopped
+  #   command: ["python", "-m", "app.missions.worker"]
+  #   env_file:
+  #     - path: .env.local
+  #       required: false
+  #     - path: .env
+  #       required: false
+  #   depends_on:
+  #     hermes-api:
+  #       condition: service_healthy
