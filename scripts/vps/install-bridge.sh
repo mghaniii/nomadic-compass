@@ -13,6 +13,16 @@ fail() { printf '[bridge] GAGAL: %s\n' "$*" >&2; exit 1; }
 [ -f "$SRC_DIR/worker.py" ] || fail "source bridge tidak ada di $SRC_DIR (set SRC_DIR= bila path berbeda)"
 
 log "Membuat venv Python 3.12 terisolasi"
+
+# Ubuntu/Debian memisahkan ensurepip ke paket python3.12-venv; tanpa itu
+# `python -m venv` gagal dengan "ensurepip is not available".
+if ! python3 -c "import ensurepip" 2>/dev/null; then
+  PYV="python3.$(python3 -c 'import sys; print(sys.version_info.minor)' 2>/dev/null)"
+  log "ensurepip hilang - install ${PYV}-venv"
+  apt-get update -qq && apt-get install -y "${PYV}-venv" \
+    || fail "gagal memasang ${PYV}-venv - jalankan manual: apt install ${PYV}-venv"
+fi
+
 python3 -m venv "$VENV_DIR"
 "$VENV_DIR/bin/python" -m pip install --upgrade pip --quiet
 
