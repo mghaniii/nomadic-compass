@@ -90,9 +90,9 @@ if ! "$VENV_PY" -m pip --version >/dev/null 2>&1; then
 fi
 
 if command -v uv >/dev/null 2>&1; then
-  VIRTUAL_ENV="$INSTALL_DIR/venv" uv pip install -e ".[all]"
+  VIRTUAL_ENV="$INSTALL_DIR/venv" uv pip install -e "$INSTALL_DIR[all]"
 else
-  "$VENV_PY" -m pip install -e ".[all]"
+  "$VENV_PY" -m pip install -e "$INSTALL_DIR[all]"
 fi
 
 log "Cek skema config (non-interaktif)"
