@@ -87,8 +87,8 @@ fi
 #   3. Bila CLI tolak/gagal -> tulis blok langsung ke config.yaml.
 ALIAS="nomadic-compass-hermes"
 ROUTES_KEY="gateway.platforms.api_server.model_routes"
-# Provider di VPS: opencode, model: nemotron-3-ultra-free (gratis via OpenCode)
-ROUTES_JSON="{\"$ALIAS\": {\"provider\": \"opencode\", \"model\": \"nemotron-3-ultra-free\"}}"
+# Provider di VPS: google, model: gemini-flash-lite-latest (gratis via Gemini API)
+ROUTES_JSON="{\"$ALIAS\": {\"provider\": \"google\", \"model\": \"gemini-flash-lite-latest\"}}"
 ROUTE_WRITTEN=0
 
 if command -v hermes >/dev/null 2>&1; then
@@ -122,7 +122,7 @@ route_block = {
         "platforms": {
             "api_server": {
                 "model_routes": {
-                    alias: {"provider": "opencode", "model": "nemotron-3-ultra-free"}
+                    alias: {"provider": "google", "model": "gemini-flash-lite-latest"}
                 }
             }
         }

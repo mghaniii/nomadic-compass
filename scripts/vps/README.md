@@ -93,8 +93,8 @@ git commit -m "chore(vps): deployment bundles v2026.9.14"
 
 ## Konfigurasi Model ( Penting )
 
-Provider aktif: `custom` dengan base URL `https://9router.jcamp.io/v1`,
-model `oc/mimo-v2.5-free`, kredensial `OPENAI_API_KEY`.
+Provider aktif: `google` dengan model `gemini-flash-lite-latest` (gratis via
+Gemini API), kredensial `GEMINI_API_KEY` / `GOOGLE_API_KEY`.
 
 Bridge dan Next.js gateway-client mengirim `model: "nomadic-compass-hermes"`
 (alias). Karena endpoint native `/v1/runs` selalu menghonor nilai `model`,
@@ -106,32 +106,30 @@ gateway:
     api_server:
       model_routes:
         nomadic-compass-hermes:
-          provider: custom
-          model: oc/mimo-v2.5-free
+          provider: google
+          model: gemini-flash-lite-latest
 ```
 
 `install-hermes-config.sh` menulis mapping ini via `hermes config set`
 **dalam satu panggilan atomik** (literal JSON), diverifikasi dengan
 `hermes config get --json`. Bila CLI menolak, fallback menulis blok langsung
 ke `~/.hermes/config.yaml` via deep-merge PyYAML (komentor hilang; backup
-`*.pre-config-*` sudah diambil di awal script). Mapping target:
-```yaml
-gateway:
-  platforms:
-    api_server:
-      model_routes:
-        nomadic-compass-hermes:
-          provider: opencode
-          model: nemotron-3-ultra-free
-```
-Keberhasilan akhir dibuktikan oleh `verify-hermes.sh` yang mengecek
-`runtime.route_source == "model_routes"` pada hasil run — **bukan** dari
-`/v1/models` (endpoint itu hanya mengiklankan nama profil, tidak enumerasi
-route alias).
+`*.pre-config-*` sudah diambil di awal script).
 
-Bila `verify-hermes.sh` melaporkan `ALIAS TIDAK TERPETAKAN`, ikuti petunjuk
-fallback di outputnya (edit manual blok YAML di atas, lalu
-`systemctl restart nomadic-hermes-gateway`).
+Keberhasilan dibuktikan oleh `verify-hermes.sh` lewat dua sumber:
+1. **Langkah 2b**: `hermes config get ... model_routes --json` menampilkan
+   provider+model untuk alias (serialisasi config milik Hermes - sumber
+   otoritatif, bukan `/v1/models` yang hanya mengiklankan nama profil).
+2. **Langkah 4**: run selesai dengan output berisi `PONG` (bukti end-to-end
+   gateway -> provider -> respons valid).
+
+> Catatan: Hermes v0.21.3 tidak memancarkan `runtime.route_source` /
+> `requested` pada respons status run (selalu `None` meski routing sehat),
+> jadi kedua field itu tidak dipakai sebagai assertion.
+
+Bila `verify-hermes.sh` gagal di langkah 2b (alias tidak terpetakan),
+edit langsung `~/.hermes/config.yaml` tambah blok YAML di atas, lalu
+`systemctl restart nomadic-hermes-gateway`.
 
 ## Batasan Keamanan (PRD §4.2)
 
