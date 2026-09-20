@@ -32,6 +32,11 @@ Docker image tetap dipertahankan sebagai **fallback/upgrade path** di
 # 2. Upgrade ke pinned tag v2026.9.14
 ./upgrade-hermes.sh
 
+# 2b. Segarkan skema config ke versi terbaru (interaktif, sekali saja).
+#     Wajib SEBELUM install-hermes-config.sh agar model_routes ditulis ke
+#     config dengan format terbaru (bukan skema versi 0).
+hermes config migrate
+
 # 3. Konfigurasi gateway + skills + API_SERVER_KEY
 ./install-hermes-config.sh
 
