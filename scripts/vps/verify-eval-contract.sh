@@ -2,16 +2,17 @@
 # Uji kontrak evaluasi Socratic end-to-end melalui gateway (PRD §4.0).
 #
 # verify-hermes.sh membuktikan gateway meroutekan alias ke provider/model
-# yang dipetakan (output PONG). Script ini melangkah lebih jauh: mengirim
+# yang dipetakan (output PONG). Script ini melangkah lebih jauut: mengirim
 # instruction PRODUKSI (format persis worker.py: build_instruction) lalu
 # memvalidasi output terhadap schema HermesEvaluation - termasuk aturan
 # ketat pydantic (extra=forbid, score/confidence 0..1, feedback 1..2000).
 #
-# Kenapa diperlukan: model kecil (mis. gemini-flash-lite) sering membungkus
-# JSON dalam ```markdown fences``` atau menambahkan prose pembuka/penutup.
-# worker.py memang json.loads(output) mentah -> bridge gagal dengan
-# "Hermes output failed schema validation" di produksi. Dulu tertangkap
-# terlambat; script ini menangkapnya sebelum deploy.
+# FILOSOFI VERIFIER (KETAT): script ini menguji KEPATUHAN MODEL terhadap
+# instruction "return only JSON" - BUKAN gate kegagalan produksi. hermes_client
+# ._extract_json + _normalize_payload sudah menangani output non-ideal
+# (markdown fence, critical_misconception null) di sisi penerima. Kegagalan
+# di sini = sinyal kualitas model perlu diperbaiki (instruction lebih tegas
+# atau ganti model), tetapi bridge sendiri tetap berfungsi.
 set -euo pipefail
 
 HERMES_HOME_DIR="${HERMES_HOME:-$HOME/.hermes}"
@@ -102,14 +103,21 @@ raw = final.get("output")
 if not isinstance(raw, str):
     sys.exit(f"output bukan string: {type(raw).__name__}")
 
-# Lapis 1: JSON mentah. Inilah yang dilakukan worker.py - tidak ada pembersihan
-# markdown fence. Kegagalan di sini = bridge akan gagal di produksi.
+# Lapis 1 (KETAT): JSON mentah tanpa pembersihan. Ini mengukur kepatuhan
+# model; hermes_client._extract_json sudah menangani fence di produksi,
+# jadi kegagalan di sini = sinyal kualitas, bukan crash produksi.
 try:
     data = json.loads(raw)
 except json.JSONDecodeError as exc:
     print(f"  raw output (200 chars): {raw[:200]!r}")
-    sys.exit(f"output BUKAN JSON parseable: {exc}. Model membungkus JSON dengan prose/markdown fence - bridge akan menolak ini di produksi.")
-print("  Lapis 1 JSON.parse: OK (raw json.loads lulus)")
+    print(
+        "\n  [KEPATUHAN MODEL] output BUKAN JSON parseable mentah: %s.\n"
+        "  Model membungkus JSON dengan prose/markdown fence.\n"
+        "  PRODUKSI AMAN: hermes_client._extract_json menangani ini di bridge.\n"
+        "  Untuk kualitas: perketat instruction di worker.py atau ganti model." % exc
+    )
+    sys.exit(2)
+print("  Lapis 1 JSON.parse: OK (model menghasilkan JSON bersih)")
 
 # Lapis 2: validasi field seperti HermesEvaluation (extra=forbid, range 0..1).
 if not isinstance(data, dict):
@@ -132,8 +140,17 @@ score("score")
 score("confidence")
 
 cm = data.get("critical_misconception")
+if cm is None:
+    # Model kirim null (= "tidak terdeteksi"); produksi aman karena
+    # hermes_client._normalize_payload memetakan null -> False.
+    print(
+        "  [KEPATUHAN MODEL] critical_misconception: null (bukan bool).\n"
+        "  PRODUKSI AMAN: _normalize_payload memetakan null -> False.\n"
+        "  Untuk kualitas: minta model selalu emit bool true/false eksplisit."
+    )
+    sys.exit(2)
 if not isinstance(cm, bool):
-    sys.exit(f"critical_misconception harus bool, dapat {type(cm).__name__}")
+    sys.exit(f"critical_misconception harus bool/null, dapat {type(cm).__name__}")
 
 fb = data.get("feedback")
 if not isinstance(fb, str) or not (1 <= len(fb) <= 2000):
