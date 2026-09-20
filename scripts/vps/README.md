@@ -48,6 +48,44 @@ systemctl enable --now nomadic-hermes-bridge
 ./verify-hermes.sh
 ```
 
+## Transfer Bundle
+
+Dua bundle di repositori (`hermes-engine.bundle`, `scripts-vps.bundle`) berisi
+seluruh artefak yang dibutuhkan VPS, tanpa source Next.js. **Kontrak path**
+(wajib dipenuhi atau script akan gagal menemukan source):
+
+```bash
+# Ekstrak keduanya ke root yang sama persis:
+mkdir -p /usr/local/lib/nomadic-bridge/src
+cd /usr/local/lib/nomadic-bridge/src
+git bundle unbundle /path/hermes-engine.bundle   # -> hermes-engine/
+git bundle unbundle /path/scripts-vps.bundle     # -> scripts/vps/
+
+# Hasil yang diharapkan install script:
+#   install-hermes-config.sh: SKILLS_SRC = .../src/hermes-engine/skills
+#   install-bridge.sh:       SRC_DIR    = .../src/hermes-engine/bridge
+```
+
+`install-bridge.sh` juga me-referensikan
+`$BRIDGE_DIR/src/scripts/vps/nomadic-hermes-*.service` — ekstrak kedua bundle
+ke root `src/` yang sama agar path service unit juga terpenuhi.
+
+**Regenerasi bundle** (di dev machine, dari root repo):
+
+```bash
+# WAJIB: git rm bundle lama dulu, jika tidak subtree split prefix scripts/vps
+# akan menyertakan bundle lama di dalam bundle baru (rekursif, ukuran tumbuh).
+git rm -f scripts/vps/hermes-engine.bundle scripts/vps/scripts-vps.bundle
+git commit -m "chore(vps): drop old deployment bundles"
+
+git subtree split --prefix=hermes-engine -b split/hermes-engine
+git subtree split --prefix=scripts/vps    -b split/scripts-vps
+git bundle create scripts/vps/hermes-engine.bundle split/hermes-engine
+git bundle create scripts/vps/scripts-vps.bundle    split/scripts-vps
+git add scripts/vps/*.bundle
+git commit -m "chore(vps): deployment bundles v2026.9.14"
+```
+
 ## Konfigurasi Model ( Penting )
 
 Provider aktif: `custom` dengan base URL `https://9router.jcamp.io/v1`,
@@ -67,8 +105,18 @@ gateway:
           model: oc/mimo-v2.5-free
 ```
 
-`install-hermes-config.sh` menulis mapping ini via `hermes config set`.
-Jika gagal, tulis manual ke `~/.hermes/config.yaml` dan restart gateway.
+`install-hermes-config.sh` menulis mapping ini via `hermes config set`
+**dalam satu panggilan atomik** (literal JSON), diverifikasi dengan
+`hermes config get --json`. Bila CLI menolak, fallback menulis blok langsung
+ke `~/.hermes/config.yaml` via deep-merge PyYAML (komentor hilang; backup
+`*.pre-config-*` sudah diambil di awal script). Keberhasilan akhir dibuktikan
+oleh `verify-hermes.sh` yang mengecek `runtime.route_source == "model_routes"`
+pada hasil run — **bukan** dari `/v1/models` (endpoint itu hanya mengiklankan
+nama profil, tidak enumerasi route alias).
+
+Bila `verify-hermes.sh` melaporkan `ALIAS TIDAK TERPETAKAN`, ikuti petunjuk
+fallback di outputnya (edit manual blok YAML di atas, lalu
+`systemctl restart nomadic-hermes-gateway`).
 
 ## Batasan Keamanan (PRD §4.2)
 

@@ -57,14 +57,83 @@ log "Blok API_SERVER_* ditulis (mode 600)"
 # Bridge mengirim model="nomadic-compass-hermes" (alias). Endpoint native
 # /v1/runs selalu menghonor nilai model; tanpa mapping ini Hermes mencari
 # model tak dikenal di provider custom dan gagal.
+#
+# Strategi (pr-> fallback):
+#   1. hermes config set gateway.platforms.api_server.model_routes <JSON literal>
+#      Docs: nilai slot mapping diterima sebagai literal YAML/JSON dan
+#      type-checked; satu panggilan = satu tulisan atomik (tidak ada
+#      kondisi setengah-tulis dari 2 panggilan terpisah).
+#   2. hermes config get ... --json memverifikasi benar-benar tersimpan.
+#   3. Bila CLI tolak/gagal -> tulis blok langsung ke config.yaml.
+ALIAS="nomadic-compass-hermes"
+ROUTES_KEY="gateway.platforms.api_server.model_routes"
+ROUTES_JSON="{\"$ALIAS\": {\"provider\": \"custom\", \"model\": \"oc/mimo-v2.5-free\"}}"
+ROUTE_WRITTEN=0
+
 if command -v hermes >/dev/null 2>&1; then
-  log "Set model_routes alias via hermes config set"
-  hermes config set gateway.platforms.api_server.model_routes.nomadic-compass-hermes.provider custom \
-    || log "catatan: config set provider gagal - tulis manual"
-  hermes config set gateway.platforms.api_server.model_routes.nomadic-compass-hermes.model oc/mimo-v2.5-free \
-    || log "catatan: config set model gagal - tulis manual"
+  log "Set model_routes alias via hermes config set (literal JSON atomik)"
+  if hermes config set "$ROUTES_KEY" "$ROUTES_JSON" 2>&1; then
+    if hermes config get "$ROUTES_KEY" --json 2>/dev/null | grep -q "$ALIAS"; then
+      log "Verifikasi config get: alias $ALIAS tersimpan"
+      ROUTE_WRITTEN=1
+    else
+      log "catatan: config get tidak menemukan alias - jalankan fallback config.yaml"
+    fi
+  else
+    log "catatan: config set model_routes ditolak/gagal - jalankan fallback config.yaml"
+  fi
 else
   log "hermes CLI tidak ada - melompati set config"
+fi
+
+# ---------------------------------------------- fallback: edit config.yaml
+if [ "$ROUTE_WRITTEN" -eq 0 ]; then
+  log "Fallback: tulis $ROUTES_KEY langsung ke $CFG_FILE"
+  # CATATAN: safe_dump memformat ulang config.yaml (komentar hilang).
+  # Aman karena config.yaml sudah ada backup *.pre-config-$STAMP di atas.
+  if python3 - "$CFG_FILE" "$ALIAS" <<'PY'
+import sys
+from pathlib import Path
+
+cfg_path, alias = Path(sys.argv[1]), sys.argv[2]
+route_block = {
+    "gateway": {
+        "platforms": {
+            "api_server": {
+                "model_routes": {
+                    alias: {"provider": "custom", "model": "oc/mimo-v2.5-free"}
+                }
+            }
+        }
+    }
+}
+
+try:
+    import yaml
+except ImportError:
+    sys.exit("modul yaml tidak tersedia - install pyyaml atau edit config.yaml manual")
+
+data = yaml.safe_load(cfg_path.read_text()) or {}
+
+def deep_merge(target, patch):
+    for key, value in patch.items():
+        if isinstance(value, dict) and isinstance(target.get(key), dict):
+            deep_merge(target[key], value)
+        else:
+            target[key] = value
+    return target
+
+deep_merge(data, route_block)
+tmp = cfg_path.with_suffix(".yaml.new")
+tmp.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+tmp.replace(cfg_path)
+print(f"model_routes ditulis langsung ke {cfg_path}")
+PY
+  then
+    log "Fallback config.yaml berhasil - gateway membaca config saat start"
+  else
+    fail "fallback config.yaml gagal - edit manual $CFG_FILE sebelum start gateway"
+  fi
 fi
 
 # ------------------------------------------------------------- salin skills

@@ -25,6 +25,24 @@ ss -tlnp 2>/dev/null | grep -q ':8642' \
   && echo "PERINGATAN: port 8642 sudah dipakai" \
   || echo "OK: port 8642 bebas"
 
+print_header "3b. Unit systemd hermes-gateway bawaan (harus tidak aktif)"
+# 'hermes gateway start' memasang unit systemd sendiri; bila aktif, unit
+# nomadic-hermes-gateway kita akan berebut port 8642 (lihat upgrade-hermes.sh).
+if command -v systemctl >/dev/null 2>&1; then
+  FOUND=0
+  for unit in $(systemctl list-unit-files --type=service --no-legend 2>/dev/null \
+                | awk '/^hermes-gateway/ {print $1}'); do
+    FOUND=1
+    STATE="$(systemctl is-active "$unit" 2>/dev/null)"
+    [ "$STATE" = "active" ] \
+      && echo "PERINGATAN TABRAKAN: $unit aktif (port 8642 diperebutkan)" \
+      || echo "$unit: $STATE (non-aktif)"
+  done
+  [ "$FOUND" -eq 0 ] && echo "OK: tidak ada unit hermes-gateway bawaan"
+else
+  echo "systemctl tidak tersedia - lewati (non-systemd host)"
+fi
+
 print_header "4. Model & provider terkonfigurasi (config.yaml)"
 if [ -f "$HERMES_HOME_DIR/config.yaml" ]; then
   sed -n '/^model:/,/^[^ #]/p' "$HERMES_HOME_DIR/config.yaml"

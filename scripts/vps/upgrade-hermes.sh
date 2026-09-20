@@ -22,6 +22,24 @@ tar -czf "$BACKUP" -C "$HERMES_HOME_DIR" .env config.yaml SOUL.md skills state.d
 log "Backup: $BACKUP"
 
 log "Hentikan gateway jika berjalan"
+
+# CATATAN: 'hermes gateway start' (subcommand bawaan) memasang unit systemd
+# sendiri (hermes-gateway*.service / launchd). Unit nomadic-hermes-gateway.service
+# kita memanggil 'hermes gateway' (foreground) - bila unit bawaan aktif, dua
+# gateway akan berebut port 8642. Deteksi dulu, lalu hentikan semuanya.
+if command -v systemctl >/dev/null 2>&1; then
+  for unit in $(systemctl list-unit-files --type=service --no-legend 2>/dev/null \
+                | awk '/^hermes-gateway/ {print $1}'); do
+    if systemctl is-active --quiet "$unit" 2>/dev/null; then
+      log "Hentikan unit bawaan yang aktif: $unit"
+      systemctl disable --now "$unit" 2>/dev/null || true
+    else
+      log "Unit bawaan $unit tidak aktif (disable agar tidak berebut port)"
+      systemctl disable "$unit" 2>/dev/null || true
+    fi
+  done
+fi
+
 hermes gateway stop 2>/dev/null || true
 sleep 2
 pgrep -fa hermes >/dev/null && fail "masih ada proses hermes" || log "tidak ada proses hermes"

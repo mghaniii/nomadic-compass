@@ -47,17 +47,12 @@ for k in ("run_submission", "run_status", "run_stop"):
 assert feats.get("run_submission"), "run_submission tidak didukung"
 assert feats.get("run_status"), "run_status tidak didukung"
 
-print("== 3. /v1/models (alias nomadic-compass-hermes) ==")
-s, b = req("/v1/models")
-if s == 200:
-    ids = [m.get("id") for m in json.loads(b).get("data", [])]
-    print(f"  model: {ids}")
-    if "nomadic-compass-hermes" not in ids:
-        print("  PERINGATAN: alias belum terlihat di /v1/models")
-else:
-    print(f"  HTTP {s} (non-fatal)")
+# CATATAN: /v1/models SENGAJA TIDAK DIPAKAI sebagai bukti alias. Docs resmi:
+# /v1/models hanya mengiklankan nama profil / API_SERVER_MODEL_NAME, bukan
+# enumerasi route alias model_routes. Bukti definitif ada di field
+# runtime.route_source pada status run (lihat langkah 4).
 
-print("== 4. Smoke test POST /v1/runs (model alias) ==")
+print("== 3. Smoke test POST /v1/runs (model alias) ==")
 s, b = req("/v1/runs", "POST",
            {"input": "Reply with exactly the word PONG and nothing else.",
             "model": "nomadic-compass-hermes"},
@@ -70,7 +65,7 @@ if not run_id:
     sys.exit("tidak ada run_id di respons")
 print(f"  run_id: {run_id}")
 
-print("== 5. Poll hasil run ==")
+print("== 4. Poll hasil run + verifikasi route alias ==")
 deadline = time.time() + 90
 final = None
 while time.time() < deadline:
@@ -89,6 +84,29 @@ if not final:
 if final.get("status") != "completed":
     sys.exit(f"run berakhir {final.get('status')}: {str(final.get('error'))[:200]}")
 print(f"  output: {str(final.get('output'))[:200]}")
+
+# Bukti definitif: route_source == "model_routes" berarti alias
+# "nomadic-compass-hermes" di-resolve lewat gateway.platforms.api_server.model_routes.
+# Selain itu ("global"/"raw_request") = alias TIDAK terpetakan -> minta fallback.
+runtime = final.get("runtime") or {}
+route_source = runtime.get("route_source")
+requested = final.get("requested") or {}
+print(f"  runtime: provider={runtime.get('provider')} model={runtime.get('model')}")
+print(f"  route_source: {route_source}  requested: {requested}")
+if route_source != "model_routes":
+    sys.exit(
+        "ALIAS TIDAK TERPETAKAN (route_source=%r). model_routes gagal. "
+        "Jalankan fallback: edit langsung ~/.hermes/config.yaml, tambah blok\n"
+        "  gateway:\n"
+        "    platforms:\n"
+        "      api_server:\n"
+        "        model_routes:\n"
+        "          nomadic-compass-hermes:\n"
+        "            provider: custom\n"
+        "            model: oc/mimo-v2.5-free\n"
+        "lalu restart: systemctl restart nomadic-hermes-gateway" % route_source
+    )
+print("  OK: alias terpetakan via model_routes")
 
 print("\nSEMUA PEMERIKSAAN LULUS")
 PY
