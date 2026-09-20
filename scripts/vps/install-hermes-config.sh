@@ -53,6 +53,24 @@ mv "$ENV_FILE.new" "$ENV_FILE"
 chmod 600 "$ENV_FILE"
 log "Blok API_SERVER_* ditulis (mode 600)"
 
+# ------------------------------------------------- gateway.api_server di config
+# v0.21.3 (config schema 44): blok API server harus ada di config.yaml.
+# API_SERVER_* di .env tetap lebih diutamakan saat overlap, tapi tanpa kunci
+# ini di config, gateway tidak membuka port 8642.
+if command -v hermes >/dev/null 2>&1; then
+  log "Set gateway.api_server.* di config.yaml (schema 44)"
+  hermes config set gateway.api_server.enabled true \
+    || log "catatan: config set enabled gagal"
+  hermes config set gateway.api_server.port 8642 \
+    || log "catatan: config set port gagal"
+  hermes config set gateway.api_server.host 127.0.0.1 \
+    || log "catatan: config set host gagal"
+  hermes config set gateway.api_server.cors_origins "" \
+    || log "catatan: config set cors_origins gagal"
+else
+  log "hermes CLI tidak ada - melompati set gateway.api_server"
+fi
+
 # ------------------------------------------------- alias model via hermes CLI
 # Bridge mengirim model="nomadic-compass-hermes" (alias). Endpoint native
 # /v1/runs selalu menghonor nilai model; tanpa mapping ini Hermes mencari
