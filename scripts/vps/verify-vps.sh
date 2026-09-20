@@ -10,7 +10,9 @@ print_header() { printf '\n=== %s ===\n' "$1"; }
 print_header "1. Versi & proses Hermes"
 command -v hermes >/dev/null 2>&1 && hermes --version || echo "PERINGATAN: hermes tidak ada di PATH"
 echo "--- proses hidup (harus kosong) ---"
-pgrep -fa hermes || echo "OK: tidak ada proses hermes berjalan"
+# Abaikan helper git-core/git-remote-https untuk repo hermes-agent (URL
+# mengandung "hermes-agent" -> false positive pada pgrep).
+pgrep -fa hermes 2>/dev/null | grep -vE 'git-core|git-remote-https?' || echo "OK: tidak ada proses hermes berjalan"
 
 print_header "2. Status git install Hermes (tree harus bersih)"
 if [ -d "$INSTALL_DIR/.git" ]; then

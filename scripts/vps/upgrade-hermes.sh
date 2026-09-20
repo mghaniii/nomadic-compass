@@ -42,7 +42,11 @@ fi
 
 hermes gateway stop 2>/dev/null || true
 sleep 2
-pgrep -fa hermes >/dev/null && fail "masih ada proses hermes" || log "tidak ada proses hermes"
+# CATATAN: pgrep -fa hermes juga mencocokkan helper git-core/git-remote-https
+# yang URL-nya mengandung "hermes-agent" (fetch background). Filter itu agar
+# tidak false-positive menahan upgrade.
+pgrep -fa hermes 2>/dev/null | grep -vE 'git-core|git-remote-https?' | grep -q . \
+  && fail "masih ada proses hermes" || log "tidak ada proses hermes"
 
 log "Fetch tag dari origin"
 git -C "$INSTALL_DIR" fetch --tags --quiet origin
