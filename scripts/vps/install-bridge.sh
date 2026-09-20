@@ -29,9 +29,15 @@ python3 -m venv "$VENV_DIR"
 log "Install dependensi (httpx + pydantic, pinned)"
 "$VENV_DIR/bin/pip" install -r "$SRC_DIR/requirements.txt" --quiet
 
-log "Salin source bridge"
-mkdir -p "$BRIDGE_DIR/app"
-cp -a "$SRC_DIR"/. "$BRIDGE_DIR/app/"
+log "Salin source bridge sebagai paket 'bridge'"
+# worker.py memakai relative import (from .hermes_client import ...) dan
+# systemd menjalankan 'python -m bridge.worker' -> butuh direktori paket
+# app/bridge/, bukan file flat di app/.
+rm -rf "$BRIDGE_DIR/app"
+mkdir -p "$BRIDGE_DIR/app/bridge"
+cp -a "$SRC_DIR"/. "$BRIDGE_DIR/app/bridge/"
+# __init__.py ada di sumber; pastikan agar paket terlihat.
+touch "$BRIDGE_DIR/app/bridge/__init__.py"
 
 log "Validasi impor cepat"
 if "$VENV_DIR/bin/python" -c "import sys; sys.path.insert(0, '$BRIDGE_DIR/app'); import bridge.worker" 2>&1; then
