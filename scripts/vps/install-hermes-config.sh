@@ -58,7 +58,7 @@ log "Blok API_SERVER_* ditulis (mode 600)"
 # /v1/runs selalu menghonor nilai model; tanpa mapping ini Hermes mencari
 # model tak dikenal di provider custom dan gagal.
 #
-# Strategi (pr-> fallback):
+# Strategi (pr→fallback):
 #   1. hermes config set gateway.platforms.api_server.model_routes <JSON literal>
 #      Docs: nilai slot mapping diterima sebagai literal YAML/JSON dan
 #      type-checked; satu panggilan = satu tulisan atomik (tidak ada
@@ -67,7 +67,8 @@ log "Blok API_SERVER_* ditulis (mode 600)"
 #   3. Bila CLI tolak/gagal -> tulis blok langsung ke config.yaml.
 ALIAS="nomadic-compass-hermes"
 ROUTES_KEY="gateway.platforms.api_server.model_routes"
-ROUTES_JSON="{\"$ALIAS\": {\"provider\": \"custom\", \"model\": \"oc/mimo-v2.5-free\"}}"
+# Provider di VPS: opencode, model: nemotron-3-ultra-free (gratis via OpenCode)
+ROUTES_JSON="{\"$ALIAS\": {\"provider\": \"opencode\", \"model\": \"nemotron-3-ultra-free\"}}"
 ROUTE_WRITTEN=0
 
 if command -v hermes >/dev/null 2>&1; then
@@ -101,7 +102,7 @@ route_block = {
         "platforms": {
             "api_server": {
                 "model_routes": {
-                    alias: {"provider": "custom", "model": "oc/mimo-v2.5-free"}
+                    alias: {"provider": "opencode", "model": "nemotron-3-ultra-free"}
                 }
             }
         }

@@ -102,8 +102,8 @@ if route_source != "model_routes":
         "      api_server:\n"
         "        model_routes:\n"
         "          nomadic-compass-hermes:\n"
-        "            provider: custom\n"
-        "            model: oc/mimo-v2.5-free\n"
+        "            provider: opencode\n"
+        "            model: nemotron-3-ultra-free\n"
         "lalu restart: systemctl restart nomadic-hermes-gateway" % route_source
     )
 print("  OK: alias terpetakan via model_routes")

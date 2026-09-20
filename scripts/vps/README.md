@@ -109,10 +109,20 @@ gateway:
 **dalam satu panggilan atomik** (literal JSON), diverifikasi dengan
 `hermes config get --json`. Bila CLI menolak, fallback menulis blok langsung
 ke `~/.hermes/config.yaml` via deep-merge PyYAML (komentor hilang; backup
-`*.pre-config-*` sudah diambil di awal script). Keberhasilan akhir dibuktikan
-oleh `verify-hermes.sh` yang mengecek `runtime.route_source == "model_routes"`
-pada hasil run — **bukan** dari `/v1/models` (endpoint itu hanya mengiklankan
-nama profil, tidak enumerasi route alias).
+`*.pre-config-*` sudah diambil di awal script). Mapping target:
+```yaml
+gateway:
+  platforms:
+    api_server:
+      model_routes:
+        nomadic-compass-hermes:
+          provider: opencode
+          model: nemotron-3-ultra-free
+```
+Keberhasilan akhir dibuktikan oleh `verify-hermes.sh` yang mengecek
+`runtime.route_source == "model_routes"` pada hasil run — **bukan** dari
+`/v1/models` (endpoint itu hanya mengiklankan nama profil, tidak enumerasi
+route alias).
 
 Bila `verify-hermes.sh` melaporkan `ALIAS TIDAK TERPETAKAN`, ikuti petunjuk
 fallback di outputnya (edit manual blok YAML di atas, lalu
