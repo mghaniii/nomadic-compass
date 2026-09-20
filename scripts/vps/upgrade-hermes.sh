@@ -43,19 +43,19 @@ fi
 hermes gateway stop 2>/dev/null || true
 sleep 2
 
-# 'pgrep -f hermes' false-positive pada: shell yang menjalankan script ini
-# (cmdline mengandung "upgrade-hermes.sh"), helper git-core/git-remote-https
-# (URL hermes-agent), dan pipeline grep. Saring berdasarkan comm (=executable
-# nama) tiap PID; proses Hermes sungguhan berjalan sebagai python dengan
-# cmdline hermes.
-LEFTOVER=""
-for _pid in $(pgrep -f hermes 2>/dev/null); do
-  case "$(cat /proc/$_pid/comm 2>/dev/null)" in
-    bash|sh|dash|grep|pgrep|git|git-remote-https|git-core*) ;;
-    *) LEFTOVER="$LEFTOVER $_pid($(cat /proc/$_pid/comm 2>/dev/null))" ;;
-  esac
-done
-[ -n "$LEFTOVER" ] && fail "masih ada proses hermes:$LEFTOVER" || log "tidak ada proses hermes"
+# Pengecekan: port 8642 (sinyal berwibawa bahwa gateway hidup). Sebelumnya
+# pakai pgrep -f hermes, tapi pola itu false-positive pada shell script ini
+# sendiri (cmdline "upgrade-hermes.sh"), helper git (URL hermes-agent), dan
+# pipeline grep. Port bebas = gateway benar-benar berhenti.
+if command -v ss >/dev/null 2>&1; then
+  if ss -tlnp 2>/dev/null | grep -q ':8642'; then
+    fail "port 8642 masih dipakai - gateway masih berjalan; hentikan dulu"
+  else
+    log "tidak ada gateway mendengarkan port 8642"
+  fi
+else
+  log "ss tidak tersedia - lewati cek port (asumsikan berhenti)"
+fi
 
 log "Fetch tag dari origin"
 git -C "$INSTALL_DIR" fetch --tags --quiet origin
