@@ -75,6 +75,20 @@ git -C "$INSTALL_DIR" checkout --quiet "$TARGET_TAG"
 log "Sekarang di: $(git -C "$INSTALL_DIR" describe --tags 2>/dev/null || echo "$TARGET_TAG")"
 
 log "Reinstall dependensi ke venv"
+# Beberapa venv hermes dibuat tanpa pip (--without-pip / venv minimal).
+# Pulihkan dulu bila hilang: ensurepip -> get-pip.py.
+if ! "$VENV_PY" -m pip --version >/dev/null 2>&1; then
+  log "pip tidak ada di venv - pulihkan via ensurepip"
+  if ! "$VENV_PY" -m ensurepip --upgrade >/dev/null 2>&1; then
+    log "ensurepip gagal - unduh get-pip.py"
+    curl -fsSL https://bootstrap.pypa.io/get-pip.py -o /tmp/get-pip.py \
+      || fail "tidak bisa mengunduh get-pip.py"
+    "$VENV_PY" /tmp/get-pip.py || fail "get-pip.py gagal memasang pip"
+  fi
+  "$VENV_PY" -m pip --version >/dev/null 2>&1 \
+    || fail "pip masih tidak tersedia setelah pemulihan"
+fi
+
 if command -v uv >/dev/null 2>&1; then
   VIRTUAL_ENV="$INSTALL_DIR/venv" uv pip install -e ".[all]"
 else
