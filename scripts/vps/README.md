@@ -51,6 +51,12 @@ systemctl enable --now nomadic-hermes-bridge
 
 # 6. Verifikasi health + smoke test Runs API
 ./verify-hermes.sh
+
+# 7. Uji kontrak evaluasi Socratic end-to-end (sebelum enable bridge!).
+#    Membuktikan output model memenuhi schema HermesEvaluation yang
+#    ketat (extra=forbid, score 0..1). verify-hermes.sh hanya bukti
+#    routing (PONG); script ini bukti output siap produksi.
+./verify-eval-contract.sh
 ```
 
 ## Transfer Bundle
@@ -169,6 +175,7 @@ hermes gateway restart
 | `upgrade-hermes.sh` | Pin Hermes ke v2026.9.14 + backup |
 | `install-hermes-config.sh` | API_SERVER_* env, skills, model_routes, key |
 | `install-bridge.sh` | Bridge worker venv + systemd template |
-| `verify-hermes.sh` | Health check + smoke test Runs API |
+| `verify-hermes.sh` | Health check + smoke test Runs API (routing) |
+| `verify-eval-contract.sh` | Uji kontrak JSON HermesEvaluation end-to-end (produksi) |
 | `nomadic-hermes-gateway.service` | systemd unit gateway |
 | `nomadic-hermes-bridge.service` | systemd unit bridge worker |
