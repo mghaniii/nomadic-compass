@@ -1,0 +1,20 @@
+[Unit]
+Description=Nomadic Compass - Official NousResearch Hermes Gateway (native)
+Documentation=https://hermes-agent.nousresearch.com/docs/user-guide/features/api-server
+ConditionPathExists=/usr/local/bin/hermes
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=%h
+Environment=HERMES_HOME=%h
+ExecStart=/usr/local/bin/hermes gateway
+Restart=always
+RestartSec=10
+TimeoutStopSec=60
+KillMode=mixed
+
+[Install]
+WantedBy=multi-user.target
