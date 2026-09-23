@@ -137,6 +137,12 @@ export const RATE_LIMITS = {
    *  while still bounding accidental abuse from a script run in a
    *  loop or a compromised admin session spamming role flips. */
   adminAction: { limit: 30, windowMs: 60_000 },
+  /** Hermes stack health probe. Each call runs a tiny paid inference
+   *  (Hermes -> provider) plus a container TCP probe, so the budget is
+   *  deliberately low: 10/min is ample for an operator dashboard
+   *  polling a handful of times while diagnosing, without turning the
+   *  endpoint into a free inference faucet. */
+  hermesHealth: { limit: 10, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

@@ -42,43 +42,30 @@ function parseDueAt(dueDate?: string, dueTime?: string): Date | null {
   return date;
 }
 
-function buildHermesMissionInstruction(
+// Jalur Hermes adalah primary (PRD "Official Hermes Boundary"); inference
+// Atria terukur ~30–100s, jadi default 90s agar misi benar-benar dilayani
+// Hermes, bukan jatuh ke fallback AiGateway hanya karena model lambat.
+function missionTimeoutMs(): number {
+  const configured = Number(process.env.HERMES_MISSION_TIMEOUT_MS || 90_000);
+  if (!Number.isFinite(configured)) return 90_000;
+  return Math.min(300_000, Math.max(10_000, Math.trunc(configured)));
+}
+
+export function buildHermesMissionInstruction(
   missionTitle: string,
   category: string,
   notes?: string
 ): string {
-  const categoryContext =
-    category === 'reminder'
-      ? 'agenda atau janji temu lapangan penting (misal: bimbingan dosen, tenggat tugas kuliah, konsultasi proyek)'
-      : category === 'action'
-        ? 'misi aksi nyata / proyek fisik (misal: koding modul, membuat sketsa, implementasi langsung)'
-        : 'misi belajar mandiri (sintesis konsep, eksplorasi teori, atau retensi ingatan)';
+  // Intent-only (saran konfigurasi §8): kontrak output, label header, dan
+  // CTA adalah milik SKILL.md (hermes-engine = source of truth). Next.js
+  // hanya mengirim intent + data misi, bukan menyalin rules skill.
+  return `Use the nomadic_mission_mentor skill.
 
-  return `Anda adalah Hermes, Pamong Sokratis dari Nomadic Compass, dengan skill nomadic_mission_mentor aktif.
-Tugas: Racik motivasi kontekstual dan susun pesan WhatsApp terstruktur untuk misi manual pengguna.
+Mission: ${missionTitle}
+Category: ${category}
+Notes: ${notes || '-'}
 
-Judul Misi: "${missionTitle}"
-Kategori: ${categoryContext}
-Catatan: "${notes || '-'}"
-
-Keluarkan HANYA JSON valid dengan fields persis:
-{
-  "category": "${category}",
-  "motivation": "1-2 kalimat motivasi hangat, bijak, empatik, orientasi fokus nyata (bukan klise). Bahasa Indonesia.",
-  "messageText": "Pesan WhatsApp lengkap siap kirim: header *HERMES — [Label]*, target, jadwal (jika ada), durasi (jika bukan reminder), panduan, motivasi dalam kutipan, call-to-action per kategori. Format Markdown WhatsApp (bold *text*)."
-}
-
-Label header per kategori:
-- reminder: "Pengingat Agenda & Tugas Personal"
-- action: "Misi Aksi Nyata (Nglakoni)"
-- study: "Misi Pendalaman Konsep"
-
-Call-to-action per kategori:
-- reminder: "Semoga agenda Anda berjalan lancar! Anda dapat mencatat refleksinya nanti setelah selesai."
-- action: "Selesaikan karya fisik Anda dan unggah buktinya di Workspace Nglakoni untuk verifikasi AI!"
-- study: "Buka dialog Sokratis di Web Dashboard untuk berdiskusi bersama Pamong Hermes!"
-
-JANGAN tambahkan field lain, JANGAN gunakan markdown code block, KELUARKAN HANYA JSON.`;
+Return only the JSON defined by the skill's output format, with "category" set to ${category}. No code fences, no extra fields.`;
 }
 
 export async function POST(request: Request) {
@@ -198,7 +185,7 @@ export async function POST(request: Request) {
           const instruction = buildHermesMissionInstruction(missionTitle, category, notes);
           const result = await hermesClient.waitForResult(
             await hermesClient.startRun(missionId, 1, instruction),
-            { deadlineMs: 18_000, pollMs: 1_000 }
+            { deadlineMs: missionTimeoutMs(), pollMs: 1_000 }
           );
           motivation = result.motivation;
           motivationSource = 'hermes-gateway';

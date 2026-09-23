@@ -26,3 +26,30 @@ Skill resmi ini memperluas kapabilitas **Nous Research Hermes Agent** agar berti
 
 3. **Orkestrasi Pengingat WhatsApp Proaktif**:
    Menyusun format pesan WhatsApp yang terstruktur rapi, elegan, dan menembakkannya langsung ke nomor WhatsApp pembelajar.
+
+## Format Output (Kontrak JSON)
+
+Setiap permintaan misi manual wajib dijawab **hanya** dengan JSON valid
+(tanpa markdown code block, tanpa teks pembuka/penutup) berisi tepat
+tiga field:
+
+- `category`: salah dari `study` | `action` | `reminder` (mengikuti
+  kategori misi yang diberikan).
+- `motivation`: 1–2 kalimat motivasi hangat, bijak, empatik, dan
+  berorientasi fokus nyata (bukan klise). Bahasa Indonesia.
+- `messageText`: pesan WhatsApp lengkap siap kirim dengan header
+  `*HERMES — [Label]*`, target, jadwal (jika ada), durasi (jika bukan
+  reminder), panduan, motivasi dalam kutipan, dan call-to-action per
+  kategori. Format Markdown WhatsApp (bold *text*).
+
+Label header per kategori:
+- reminder: "Pengingat Agenda & Tugas Personal"
+- action: "Misi Aksi Nyata (Nglakoni)"
+- study: "Misi Pendalaman Konsep"
+
+Call-to-action per kategori:
+- reminder: "Semoga agenda Anda berjalan lancar! Anda dapat mencatat refleksinya nanti setelah selesai."
+- action: "Selesaikan karya fisik Anda dan unggah buktinya di Workspace Nglakoni untuk verifikasi AI!"
+- study: "Buka dialog Sokratis di Web Dashboard untuk berdiskusi bersama Pamong Hermes!"
+
+Jangan tambahkan field lain.
