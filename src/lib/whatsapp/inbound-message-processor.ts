@@ -31,6 +31,7 @@ import { handleInboundAuthChallenge } from '@/lib/auth/wa-challenge'
 import { ACTIVE_TOPIC_COLUMNS, resolveActiveTopic, pickMostRecentlyTouchedTopic } from '@/lib/horizon/active-topic';
 import { capDialogueHistory } from '@/lib/horizon/dialogue-history';
 import { logSocraticSync } from '@/lib/horizon/sync-log';
+import type { LearningPathModule } from '@/lib/horizon/types';
 import { continueSocraticDialogue } from '@/lib/ai'
 import { OpenAI, AzureOpenAI } from 'openai'
 
@@ -1212,9 +1213,8 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
         console.log(`[webhook:socratic] Continuing Socratic dialogue for "${activeTopic.title}" (Turn ${turnCount}, Persona: ${personaToUse})...`);
 
         // Baca sub-topik spesifik dari hasil AI breakdown Modul 01 (jika ada)
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const mod01 = Array.isArray(activeTopic.ai_modules)
-          ? (activeTopic.ai_modules as any[]).find((m) => m.moduleNumber === '01')
+          ? (activeTopic.ai_modules as LearningPathModule[]).find((m) => m.moduleNumber === '01')
           : null;
         const socraticSubtopics: string[] = Array.isArray(mod01?.subtopics)
           ? (mod01.subtopics as unknown[]).filter((s): s is string => typeof s === 'string')
@@ -1317,7 +1317,7 @@ if (!isSystemCommand && (hasExplicitPersonaTag || socraticCandidateText.length >
             .eq('id', attempt.id);
 
           if (Array.isArray(activeTopic.ai_modules)) {
-            const updatedModules = activeTopic.ai_modules.map((m: any) => {
+            const updatedModules = activeTopic.ai_modules.map((m: LearningPathModule) => {
               if (m.moduleNumber === '01') {
                 return { ...m, status: 'completed', statusLabel: 'Lulus evaluasi nalar Sokratis' };
               }

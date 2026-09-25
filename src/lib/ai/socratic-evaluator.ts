@@ -1,4 +1,5 @@
 import { aiGateway } from './gateway';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { ChatMessage } from './types';
 import { hybridSearchEngine } from './hybrid-search';
 
@@ -338,7 +339,7 @@ export interface SocraticDialogueInput {
   /** ID pembelajar aktif untuk integrasi pencarian dokumen Knowledge Vault */
   learnerId?: string | null;
   /** Client database Supabase untuk pencarian dokumen */
-  supabaseClient?: any;
+  supabaseClient?: SupabaseClient;
 }
 
 export interface SocraticDialogueResult {

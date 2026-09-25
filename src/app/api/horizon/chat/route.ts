@@ -11,6 +11,7 @@ import {
   MAX_DIALOGUE_TURNS,
 } from '@/lib/horizon/dialogue-history';
 import { ACTIVE_TOPIC_COLUMNS, pickActiveTopic } from '@/lib/horizon/active-topic';
+import type { ActiveTopicCandidate } from '@/lib/horizon/active-topic';
 import { logSocraticSync } from '@/lib/horizon/sync-log';
 
 // Zod Schema for Socratic Chat Payload
@@ -94,7 +95,7 @@ export async function GET(req: Request) {
 
     // 1 & 2. Fetch topics and resolve target topic efficiently
     let activeTopic: TopicRecord | null = null;
-    let allTopics: any[] | null = null;
+    let allTopics: ActiveTopicCandidate[] | null = null;
 
     if (requestedTopicId) {
       // Parallelize fetching all topics (for sidebar selector) and the explicitly requested topic
