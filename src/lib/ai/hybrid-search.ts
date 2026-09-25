@@ -55,6 +55,15 @@ function getDefaultSupabaseClient(): SupabaseClient | null {
   return _defaultSupabaseClient;
 }
 
+/**
+ * Sanitizes tokens before interpolating into PostgREST ILIKE filter clauses.
+ * Strips SQL LIKE wildcard `_` and reserved PostgREST characters, allows alphanumeric, spaces, and hyphens.
+ * Caps length at 64 characters to prevent filter bloat (defense-in-depth).
+ */
+export function sanitizePostgrestFilterTerm(term: string): string {
+  return term.replace(/[^a-zA-Z0-9\s-]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 64);
+}
+
 export class HybridSearchEngine {
   /**
    * Tier 1: Internal RAG Search via Supabase pgvector cosine similarity + Keyword Lexical Search
@@ -66,6 +75,12 @@ export class HybridSearchEngine {
     threshold = 0.25,
     maxResults = 5
   ): Promise<SearchResultItem[]> {
+    // SEC-VAULT-02: Fail-closed guard — never run cross-tenant queries if learnerId is missing/invalid
+    if (!learnerId || typeof learnerId !== 'string' || learnerId.trim().length === 0) {
+      return [];
+    }
+
+    const cleanLearnerId = learnerId.trim();
     const resultsMap = new Map<string, SearchResultItem>();
 
     // 1. Vector semantic search via Azure OpenAI 1536D embedding and pgvector RPC
@@ -73,15 +88,13 @@ export class HybridSearchEngine {
       try {
         const queryEmbedding = await generateEmbedding(query);
 
-        // First attempt: with learnerId filter if provided
+        // Vector search: strictly scoped to learnerId
         const rpcParams: Record<string, unknown> = {
           query_embedding: queryEmbedding,
           match_threshold: threshold,
           match_count: maxResults,
+          filter_learner_id: cleanLearnerId,
         };
-        if (learnerId) {
-          rpcParams.filter_learner_id = learnerId;
-        }
 
         let { data, error } = await supabase.rpc("match_knowledge_chunks", rpcParams);
 
@@ -158,23 +171,28 @@ export class HybridSearchEngine {
         let queryBuilder = supabase
           .from("knowledge_chunks")
           .select("id, source_id, chunk_index, content, metadata")
-          .limit(candidateScanLimit);
-
-        if (learnerId) {
-          queryBuilder = queryBuilder.eq("learner_id", learnerId);
-        }
+          .limit(candidateScanLimit)
+          .eq("learner_id", cleanLearnerId);
 
         const orClauses: string[] = [];
         // Add class code variants first for maximum matching priority
         for (const variant of targetClassVariants.slice(0, 3)) {
-          orClauses.push(`content.ilike.%${variant}%`);
+          const sanitizedVariant = sanitizePostgrestFilterTerm(variant);
+          if (sanitizedVariant.length > 0) {
+            orClauses.push(`content.ilike.%${sanitizedVariant}%`);
+          }
         }
         for (const term of searchTargetTerms) {
-          orClauses.push(`content.ilike.%${term}%`);
+          const sanitizedTerm = sanitizePostgrestFilterTerm(term);
+          if (sanitizedTerm.length > 0) {
+            orClauses.push(`content.ilike.%${sanitizedTerm}%`);
+          }
         }
 
-        const orFilters = Array.from(new Set(orClauses)).join(",");
-        queryBuilder = queryBuilder.or(orFilters);
+        const uniqueOrClauses = Array.from(new Set(orClauses));
+        if (uniqueOrClauses.length > 0) {
+          queryBuilder = queryBuilder.or(uniqueOrClauses.join(","));
+        }
 
         let { data: textData } = await queryBuilder;
 
@@ -233,12 +251,22 @@ export class HybridSearchEngine {
       // 2b. Document Title Match Fallback: Only run if content search found fewer than maxResults
       if (resultsMap.size < maxResults) {
         try {
-          const titleOrFilters = rawTokens.filter((t) => t.length >= 3).map((t) => `title.ilike.%${t}%`).join(",");
+          const titleTerms = rawTokens
+            .map((t) => sanitizePostgrestFilterTerm(t))
+            .filter((t) => t.length >= 3);
+          const titleOrFilters = Array.from(new Set(titleTerms))
+            .map((t) => `title.ilike.%${t}%`)
+            .join(",");
+
           if (titleOrFilters) {
-            let sourceQuery: any = supabase.from("knowledge_sources").select("id, title");
-            if (learnerId && typeof sourceQuery.eq === "function") {
-              sourceQuery = sourceQuery.eq("learner_id", learnerId);
+            let sourceQuery: any = supabase
+              .from("knowledge_sources")
+              .select("id, title");
+
+            if (typeof sourceQuery.eq === "function") {
+              sourceQuery = sourceQuery.eq("learner_id", cleanLearnerId);
             }
+
             if (typeof sourceQuery.or === "function") {
               sourceQuery = sourceQuery.or(titleOrFilters);
             }
@@ -251,9 +279,15 @@ export class HybridSearchEngine {
 
             if (Array.isArray(matchedSources) && matchedSources.length > 0) {
               const sourceIds = matchedSources.map((s) => s.id);
-              const { data: chunksFromSources } = await supabase
+              let chunkQuery: any = supabase
                 .from("knowledge_chunks")
-                .select("id, source_id, chunk_index, content, metadata")
+                .select("id, source_id, chunk_index, content, metadata");
+
+              if (typeof chunkQuery.eq === "function") {
+                chunkQuery = chunkQuery.eq("learner_id", cleanLearnerId);
+              }
+
+              const { data: chunksFromSources } = await chunkQuery
                 .in("source_id", sourceIds)
                 .order("chunk_index", { ascending: true })
                 .limit(maxResults - resultsMap.size);

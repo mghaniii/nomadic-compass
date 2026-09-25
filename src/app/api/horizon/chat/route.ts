@@ -582,6 +582,7 @@ export async function POST(req: Request) {
       provider: dialogueResult.provider,
       model: dialogueResult.model,
       sentiment: dialogueResult.sentiment,
+      llm_proposal_rejected: Boolean(dialogueResult.llmProposalRejected),
     };
     const cappedHistory = capDialogueHistory(dialogueHistory);
     const { data: persistedTurn, error: persistError } = await session.db.rpc('socratic_record_turn', {
