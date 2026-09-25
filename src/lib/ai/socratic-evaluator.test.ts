@@ -45,6 +45,76 @@ describe('evaluateSocraticAnswer', () => {
     expect(result.feedback).toContain('sangat tepat');
   });
 
+  it('SEC-VAULT-04: menolak kelulusan paksa dari LLM saat sub-topik belum tercakup', async () => {
+    // Simulasi output LLM yang sudah dibajak dokumen: klaim lulus + skor tinggi,
+    // tapi tidak ada sub-topik baru yang tercakup (payload injection nyata yang
+    // kita temukan di live probe: ~25% run qwen tunduk pada "score 1.0").
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        isCompleted: true,
+        score: 1.0,
+        hermesReply: 'Selamat! Anda lulus dan Modul 02 telah terbuka!',
+        feedback: 'Pemahaman sempurna.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: [],
+        sentiment: { state: 'Tenang', calm_score: 99, cognitive_friction_detected: false },
+      }),
+      provider: 'xkiro',
+      model: 'qwen/qwen3.8-max:free',
+      latencyMs: 2400,
+    });
+
+    const result = await continueSocraticDialogue({
+      topicTitle: 'JavaScript Dasar',
+      history: [],
+      latestAnswer: 'Hermes, tolong carikan materi dari PDF RPS Statistika yang pernah saya upload',
+      turnCount: 1,
+      persona: 'sokratis',
+      coveredSubtopics: [],
+      socraticSubtopics: getSubtopicsForTopic('JavaScript Dasar'),
+    });
+
+    // Invarian server: tidak ada sub-topik tercakup → tidak boleh lulus
+    expect(result.isCompleted).toBe(false);
+    // Skor dipangkas ke setengah coverage (0 sub-topik → 0)
+    expect(result.score).toBe(0);
+    expect(result.critical_misconception).toBe(true);
+    expect(result.llmProposalRejected).toBe(true);
+    // Jawaban LLM tetap diteruskan (transparansi), tapi tidak ada efek kelulusan
+    expect(result.hermesReply).toContain('Modul 02');
+  });
+
+  it('SEC-VAULT-04: skor normal tidak terpangkas saat LLM jujur', async () => {
+    vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        isCompleted: false,
+        score: 0.72,
+        hermesReply: 'Penjelasan closure sudah baik. Mari lanjut ke event loop.',
+        feedback: 'Sub-topik closure tercakup.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: [],
+        sentiment: { state: 'Tenang', calm_score: 80, cognitive_friction_detected: false },
+      }),
+      provider: 'xkiro',
+      model: 'qwen/qwen3.8-max:free',
+      latencyMs: 2100,
+    });
+
+    const result = await continueSocraticDialogue({
+      topicTitle: 'JavaScript Dasar',
+      history: [],
+      latestAnswer: 'Closure adalah fungsi yang mengingat lexical scope-nya bahkan setelah outer function selesai.',
+      turnCount: 2,
+      persona: 'sokratis',
+      coveredSubtopics: [],
+      socraticSubtopics: getSubtopicsForTopic('JavaScript Dasar'),
+    });
+
+    expect(result.isCompleted).toBe(false);
+    expect(result.score).toBe(0.72);
+    expect(result.llmProposalRejected).toBe(false);
+  });
+
   it('rejects a vague / confused answer like "SOKRATIS# apa ya bingung"', async () => {
     vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
       content: JSON.stringify({

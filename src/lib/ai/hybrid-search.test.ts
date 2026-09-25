@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-import { HybridSearchEngine } from "./hybrid-search";
+import { HybridSearchEngine, sanitizePostgrestFilterTerm } from "./hybrid-search";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 describe("HybridSearchEngine (3-Tier Search Orchestration)", () => {
@@ -192,5 +192,69 @@ describe("HybridSearchEngine (3-Tier Search Orchestration)", () => {
     expect(res.results).toEqual([]);
     expect(tavilySpy).not.toHaveBeenCalled();
     expect(ddgsSpy).not.toHaveBeenCalled();
+  });
+
+  describe("Security & Hardening (SEC-VAULT-02 & SEC-VAULT-03)", () => {
+    it("fails closed and immediately returns [] when learnerId is empty or whitespace without querying database", async () => {
+      const mockRpc = vi.fn();
+      const mockFrom = vi.fn();
+      const client = { rpc: mockRpc, from: mockFrom } as unknown as SupabaseClient;
+
+      expect(await engine.searchInternalRag("query", "", client)).toEqual([]);
+      expect(await engine.searchInternalRag("query", "   ", client)).toEqual([]);
+      expect(await engine.searchInternalRag("query", null as any, client)).toEqual([]);
+      expect(await engine.searchInternalRag("query", undefined as any, client)).toEqual([]);
+
+      expect(mockRpc).not.toHaveBeenCalled();
+      expect(mockFrom).not.toHaveBeenCalled();
+    });
+
+    it("sanitizes PostgREST filter terms by stripping SQL LIKE wildcard _ and capping length at 64", () => {
+      expect(sanitizePostgrestFilterTerm("RPS_2024")).toBe("RPS 2024");
+      expect(sanitizePostgrestFilterTerm("test,term(injection).attack")).toBe("test term injection attack");
+      expect(sanitizePostgrestFilterTerm("a".repeat(100))).toHaveLength(64);
+    });
+
+    it("regression test: maps class-code query 'kuis statistika TIF RP 24B' into precise variants in database query", async () => {
+      let capturedOrClause = "";
+      let capturedLearnerFilter = "";
+
+      const mockFrom = vi.fn().mockReturnValue({
+        select: vi.fn().mockReturnValue({
+          limit: vi.fn().mockReturnValue({
+            eq: vi.fn().mockImplementation((col: string, val: string) => {
+              if (col === "learner_id") capturedLearnerFilter = val;
+              return {
+                or: vi.fn().mockImplementation((clause: string) => {
+                  capturedOrClause = clause;
+                  return Promise.resolve({ data: [], error: null });
+                }),
+              };
+            }),
+          }),
+          or: vi.fn().mockReturnValue({
+            limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+          }),
+        }),
+      });
+
+      const client = {
+        rpc: vi.fn().mockResolvedValue({ data: [], error: null }),
+        from: mockFrom,
+      } as unknown as SupabaseClient;
+
+      await engine.searchInternalRag(
+        "kuis statistika TIF RP 24B",
+        "learner-uuid-1",
+        client,
+        0.25,
+        5
+      );
+
+      expect(capturedLearnerFilter).toBe("learner-uuid-1");
+      expect(capturedOrClause).toContain("content.ilike.%tif rp 24b%");
+      expect(capturedOrClause).toContain("content.ilike.%24b%");
+      expect(capturedOrClause).toContain("content.ilike.%statistika%");
+    });
   });
 });
