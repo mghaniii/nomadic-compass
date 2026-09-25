@@ -49,9 +49,38 @@ vi.mock('@/lib/durable-jobs/queue', () => ({
   enqueueJob: vi.fn().mockResolvedValue({ id: 'test-job-id' }),
 }));
 
+vi.mock('@/lib/whatsapp/inbound-message-processor', () => ({
+  processInboundWebhook: vi.fn(),
+}));
+
+const { mockHandleInboundAuthChallenge, mockParseChallengeToken, mockSendTextMessage } = vi.hoisted(() => ({
+  mockHandleInboundAuthChallenge: vi.fn(),
+  mockParseChallengeToken: vi.fn().mockReturnValue(null),
+  mockSendTextMessage: vi.fn().mockResolvedValue({ messageId: 'wamid.reply.1' }),
+}));
+
+vi.mock('@/lib/auth/wa-challenge', () => ({
+  parseChallengeTokenFromMessage: mockParseChallengeToken,
+  handleInboundAuthChallenge: mockHandleInboundAuthChallenge,
+}));
+
+vi.mock('@/lib/whatsapp/meta-api', () => ({
+  sendTextMessage: mockSendTextMessage,
+}));
+
+vi.mock('@/lib/whatsapp/phone-utils', () => ({
+  normalizePhone: vi.fn((phone: string) => phone),
+}));
+
+vi.mock('@/lib/durable-jobs/outbox', () => ({
+  enqueueOutboxEvent: vi.fn().mockResolvedValue({ id: 'outbox-1' }),
+}));
+
 import { GET, POST } from './route';
 import { verifyMetaWebhookSignature } from '@/lib/whatsapp/webhook-signature';
 import { enqueueJob } from '@/lib/durable-jobs/queue';
+import * as inboundProcessor from '@/lib/whatsapp/inbound-message-processor';
+import { enqueueOutboxEvent } from '@/lib/durable-jobs/outbox';
 
 describe('WhatsApp Webhook Route (/api/whatsapp/webhook)', () => {
   beforeEach(() => {
@@ -296,9 +325,8 @@ describe('WhatsApp Webhook Route (/api/whatsapp/webhook)', () => {
       expect(json.status).toBe('received');
     });
 
-    it('handles inbound message with direct .env token safely without null dereference', async () => {
+    it('never processes the payload inline — the queue owns business logic', async () => {
       vi.mocked(verifyMetaWebhookSignature).mockReturnValue(true);
-      process.env.META_WA_ACCESS_TOKEN = 'mock-access-token';
 
       const payload = {
         entry: [
@@ -307,24 +335,10 @@ describe('WhatsApp Webhook Route (/api/whatsapp/webhook)', () => {
               {
                 value: {
                   messaging_product: 'whatsapp',
-                  metadata: {
-                    phone_number_id: '987654321',
-                    display_phone_number: '628999888777',
-                  },
-                  contacts: [
-                    {
-                      profile: { name: 'Budi Test' },
-                      wa_id: '628999888777',
-                    },
-                  ],
+                  metadata: { phone_number_id: '123456789', display_phone_number: '6281' },
+                  contacts: [{ profile: { name: 'Test' }, wa_id: '6281' }],
                   messages: [
-                    {
-                      id: 'wamid.DIRECT_ENV_TEST',
-                      from: '628999888777',
-                      timestamp: '1700000000',
-                      type: 'text',
-                      text: { body: 'Pesan uji direct .env' },
-                    },
+                    { id: 'wamid.NO_INLINE', from: '6281', timestamp: '1700000000', type: 'text', text: { body: 'hi' } },
                   ],
                 },
                 field: 'messages',
@@ -336,20 +350,160 @@ describe('WhatsApp Webhook Route (/api/whatsapp/webhook)', () => {
 
       const req = new Request('http://localhost:3000/api/whatsapp/webhook', {
         method: 'POST',
-        headers: {
-          'x-hub-signature-256': 'sha256=valid-signature',
+        headers: { 'x-hub-signature-256': 'sha256=valid-signature' },
+        body: JSON.stringify(payload),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(200);
+      await new Promise((r) => setTimeout(r, 50));
+
+      // The ingest layer must hand work to the queue, never run it here.
+      expect(inboundProcessor.processInboundWebhook).not.toHaveBeenCalled();
+      expect(enqueueJob).toHaveBeenCalled();
+    });
+  });
+
+  describe('POST (Login Fast-Path)', () => {
+    const authPayload = {
+      entry: [
+        {
+          changes: [
+            {
+              value: {
+                messaging_product: 'whatsapp',
+                metadata: { phone_number_id: '123456789', display_phone_number: '6281' },
+                contacts: [{ profile: { name: 'Test User' }, wa_id: '6281' }],
+                messages: [
+                  {
+                    id: 'wamid.AUTH1',
+                    from: '6289657531379',
+                    timestamp: '1700000000',
+                    type: 'text',
+                    text: { body: 'AUTH a'.repeat(64) },
+                  },
+                ],
+              },
+              field: 'messages',
+            },
+          ],
         },
+      ],
+    };
+
+    const postAuth = () =>
+      new Request('http://localhost:3000/api/whatsapp/webhook', {
+        method: 'POST',
+        headers: { 'x-hub-signature-256': 'sha256=valid-signature' },
+        body: JSON.stringify(authPayload),
+      });
+
+    beforeEach(() => {
+      vi.mocked(verifyMetaWebhookSignature).mockReturnValue(true);
+    });
+
+    it('handles AUTH challenges inline (fast-path) and skips the queue', async () => {
+      mockParseChallengeToken.mockReturnValue('a'.repeat(64));
+      mockHandleInboundAuthChallenge.mockResolvedValue({
+        handled: true,
+        replyText: '✅ Login Berhasil!',
+        authUserId: 'user-123',
+        learnerId: 'learner-456',
+      });
+
+      const res = await POST(postAuth());
+
+      expect(res.status).toBe(200);
+      // Challenge processed inline, reply sent directly via Meta API.
+      expect(mockHandleInboundAuthChallenge).toHaveBeenCalledWith(
+        expect.anything(),
+        '6289657531379',
+        authPayload.entry[0].changes[0].value.messages[0].text.body,
+        'Test User'
+      );
+      expect(mockSendTextMessage).toHaveBeenCalledWith({
+        to: '6289657531379',
+        text: '✅ Login Berhasil!',
+        phoneNumberId: '123456789',
+      });
+      // Reply recorded as published so the outbox worker never re-sends it.
+      expect(enqueueOutboxEvent).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ status: 'published' })
+      );
+      // Crucially, the queue must be bypassed for the real-time handshake.
+      expect(enqueueJob).not.toHaveBeenCalled();
+      expect(inboundProcessor.processInboundWebhook).not.toHaveBeenCalled();
+    });
+
+    it('still ACKs 200 and does not enqueue when the reply send fails (login already succeeded)', async () => {
+      mockParseChallengeToken.mockReturnValue('a'.repeat(64));
+      mockHandleInboundAuthChallenge.mockResolvedValue({
+        handled: true,
+        replyText: '✅ Login Berhasil!',
+        authUserId: 'user-123',
+      });
+      mockSendTextMessage.mockRejectedValueOnce(new Error('Meta API 500'));
+
+      const res = await POST(postAuth());
+
+      expect(res.status).toBe(200);
+      expect(mockHandleInboundAuthChallenge).toHaveBeenCalled();
+      expect(enqueueJob).not.toHaveBeenCalled();
+    });
+
+    it('ACKs without queue re-processing when the fast-path throws, to prevent double reply', async () => {
+      mockParseChallengeToken.mockReturnValue('a'.repeat(64));
+      mockHandleInboundAuthChallenge.mockRejectedValue(new Error('DB connection lost'));
+
+      const res = await POST(postAuth());
+
+      expect(res.status).toBe(200);
+      expect(mockSendTextMessage).not.toHaveBeenCalled();
+      // Crucially: the AUTH message is NOT handed to the queue, because the
+      // worker would re-run handleInboundAuthChallenge and send a second
+      // WhatsApp reply (double-processing after a possibly-consumed challenge).
+      expect(enqueueJob).not.toHaveBeenCalled();
+      expect(inboundProcessor.processInboundWebhook).not.toHaveBeenCalled();
+    });
+
+    it('defers the reply to the outbox (pending) when the inline Meta send fails', async () => {
+      mockParseChallengeToken.mockReturnValue('a'.repeat(64));
+      mockHandleInboundAuthChallenge.mockResolvedValue({
+        handled: true,
+        replyText: '✅ Login Berhasil!',
+        authUserId: 'user-123',
+      });
+      mockSendTextMessage.mockRejectedValueOnce(new Error('Meta API 500'));
+
+      const res = await POST(postAuth());
+
+      expect(res.status).toBe(200);
+      expect(mockSendTextMessage).toHaveBeenCalled();
+      // Login succeeded; the reply is queued for the outbox worker to retry.
+      // Status 'pending' (not 'published') because the inline send failed.
+      expect(enqueueOutboxEvent).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ status: 'pending', eventType: 'whatsapp.reply' })
+      );
+      expect(enqueueJob).not.toHaveBeenCalled();
+    });
+
+    it('routes non-AUTH text messages to the queue as usual', async () => {
+      mockParseChallengeToken.mockReturnValue(null);
+      const payload = JSON.parse(JSON.stringify(authPayload));
+      payload.entry[0].changes[0].value.messages[0].text.body = 'Halo, saya mau bertanya';
+      const req = new Request('http://localhost:3000/api/whatsapp/webhook', {
+        method: 'POST',
+        headers: { 'x-hub-signature-256': 'sha256=valid-signature' },
         body: JSON.stringify(payload),
       });
 
       const res = await POST(req);
 
       expect(res.status).toBe(200);
-      const json = await res.json();
-      expect(json.status).toBe('received');
-
-      // Wait a tick for async worker to complete without unhandled exception
-      await new Promise((r) => setTimeout(r, 50));
+      expect(mockHandleInboundAuthChallenge).not.toHaveBeenCalled();
+      expect(enqueueJob).toHaveBeenCalled();
     });
   });
 });
