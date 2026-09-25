@@ -92,54 +92,47 @@ export function getLastBreakStorageKey(date: Date = new Date()): string {
  * - Recalibrates session on break completion (empathic & discipline reinforcement).
  */
 export function useCircadianTimer(initialBaseSeconds: number = 0): CircadianTimerState {
-  const [totalSeconds, setTotalSeconds] = useState<number>(() => {
-    if (typeof window === 'undefined') return initialBaseSeconds;
-    try {
-      const key = getTodayStorageKey();
-      const saved = localStorage.getItem(key);
-      if (saved !== null) {
-        const parsed = parseInt(saved, 10);
-        if (!Number.isNaN(parsed) && parsed >= 0) return parsed;
-      }
-    } catch {
-      // Ignore localStorage errors
-    }
-    return initialBaseSeconds;
-  });
+  // All three states initialize to the SSR-safe default so the server's HTML
+  // matches the client's first render byte-for-byte. The persisted localStorage
+  // values are applied in the hydration effect below — reading them here (in
+  // the useState initializer) would make the client's first paint differ from
+  // the server HTML and React would log a hydration mismatch on every reload
+  // for anyone with accumulated screen time.
+  const [totalSeconds, setTotalSeconds] = useState<number>(initialBaseSeconds);
+  const [sessionSeconds, setSessionSeconds] = useState<number>(initialBaseSeconds);
+  const [lastBreakFormatted, setLastBreakFormatted] = useState<string | null>(null);
+  const [isTabActive, setIsTabActive] = useState<boolean>(true);
 
-  const [sessionSeconds, setSessionSeconds] = useState<number>(() => {
-    if (typeof window === 'undefined') return initialBaseSeconds;
+  // Hydrate persisted values AFTER mount so the first client render matches
+  // the server (initialBaseSeconds / null). localStorage is only reachable in
+  // the browser anyway; the typeof window guard keeps it a no-op on the server.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
     try {
-      const key = getSessionStorageKey();
-      const saved = localStorage.getItem(key);
-      if (saved !== null) {
-        const parsed = parseInt(saved, 10);
-        if (!Number.isNaN(parsed) && parsed >= 0) return parsed;
+      const savedTotal = localStorage.getItem(getTodayStorageKey());
+      if (savedTotal !== null) {
+        const parsed = parseInt(savedTotal, 10);
+        if (!Number.isNaN(parsed) && parsed >= 0) setTotalSeconds(parsed);
       }
-    } catch {
-      // Ignore localStorage errors
-    }
-    return initialBaseSeconds;
-  });
-
-  const [lastBreakFormatted, setLastBreakFormatted] = useState<string | null>(() => {
-    if (typeof window === 'undefined') return null;
-    try {
-      const key = getLastBreakStorageKey();
-      const saved = localStorage.getItem(key);
-      if (saved) {
-        const date = new Date(parseInt(saved, 10));
+      const savedSession = localStorage.getItem(getSessionStorageKey());
+      if (savedSession !== null) {
+        const parsed = parseInt(savedSession, 10);
+        if (!Number.isNaN(parsed) && parsed >= 0) setSessionSeconds(parsed);
+      }
+      const savedBreak = localStorage.getItem(getLastBreakStorageKey());
+      if (savedBreak) {
+        const date = new Date(parseInt(savedBreak, 10));
         if (!Number.isNaN(date.getTime())) {
-          return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+          setLastBreakFormatted(
+            date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+          );
         }
       }
     } catch {
-      // Ignore localStorage errors
+      // Ignore localStorage errors (private browsing / quota)
     }
-    return null;
-  });
+  }, []);
 
-  const [isTabActive, setIsTabActive] = useState<boolean>(true);
   const totalSecondsRef = useRef<number>(totalSeconds);
   totalSecondsRef.current = totalSeconds;
   const sessionSecondsRef = useRef<number>(sessionSeconds);

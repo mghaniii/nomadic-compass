@@ -441,21 +441,6 @@ export async function getHorizonDashboardData(
         m01Evaluation = evalRes?.data ?? null;
         m02Proof = proofRes?.data ?? null;
         topicReflection = topicReflectRes?.data ?? null;
-
-        if (!m02Proof) {
-          try {
-            const { data: directProof } = await supabase
-              .from('proof_attempts')
-              .select('*')
-              .eq('learner_id', learnerId)
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            m02Proof = directProof;
-          } catch {
-            // ignore
-          }
-        }
       } catch {
         // safe fallback
       }
@@ -687,15 +672,15 @@ export async function getHorizonDashboardData(
       const mod02 = rawAiModules.find((m, idx) => m.moduleNumber === '02' || m.moduleNumber === 2 || m.module_number === '02' || idx === 1);
       const mod03 = rawAiModules.find((m, idx) => m.moduleNumber === '03' || m.moduleNumber === 3 || m.module_number === '03' || idx === 2);
 
-      const realMod2Progress = stage3Verified
+      const realMod2Progress = !stage1Passed
+        ? 0
+        : stage3Verified
         ? 100
         : stage3Submitted
         ? 75
         : stage2Done
         ? 50
-        : stage1Passed
-        ? 25
-        : 0;
+        : 25;
 
       pipeline = [
         {
@@ -722,18 +707,18 @@ export async function getHorizonDashboardData(
           id: mod02?.id || `mod-02-${activeTopic.id}`,
           moduleType: 'project',
           title: mod02?.title || `Praktik: ${activeTopic.title}`,
-          badgeLabel: stage3Verified
+          badgeLabel: !stage1Passed
+            ? 'Terkunci (Selesaikan Modul 01)'
+            : stage3Verified
             ? 'Tuntas Terverifikasi (3-Layer)'
             : stage3Submitted
             ? 'Menunggu Verifikasi'
-            : stage1Passed
-            ? 'Sedang Dikerjakan'
-            : 'Terkunci (Selesaikan Modul 01)',
-          badgeVariant: stage3Verified
+            : 'Sedang Dikerjakan',
+          badgeVariant: !stage1Passed
+            ? 'muted'
+            : stage3Verified
             ? 'success'
-            : stage3Submitted || stage1Passed
-            ? 'warning'
-            : 'muted',
+            : 'warning',
           description:
             mod02?.description ||
             activeTopic.desired_outcome ||

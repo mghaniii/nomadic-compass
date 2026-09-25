@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -135,17 +135,13 @@ function ActiveModule({
   onOpenDrawer?: () => void;
   targetGoal?: { id?: string; title?: string };
 }) {
-  // Build checklist from module.checklist if provided, else generate from description
+  // Build checklist from module.checklist if provided, else empty. This same
+  // default is used for BOTH the server render and the client's first render so
+  // they match byte-for-byte; the persisted localStorage toggles are adopted in
+  // the post-mount effect below. Reading storage inside the initializer made the
+  // client's first paint differ from the server HTML for anyone who had ticked a
+  // checklist item -> React hydration mismatch on every reload of this page.
   const [checklistState, setChecklistState] = useState<Record<string, boolean>>(() => {
-    if (typeof window !== 'undefined') {
-      try {
-        const saved = localStorage.getItem(`nomadic_sprint_checklist_${module.id}`);
-        if (saved) return JSON.parse(saved);
-      } catch {
-        // ignore
-      }
-    }
-    // Build initial state from module.checklist or empty
     if (module.checklist && module.checklist.length > 0) {
       return Object.fromEntries(
         module.checklist.map((item) => [item.id, item.isCompleted ?? false])
@@ -153,6 +149,28 @@ function ActiveModule({
     }
     return {};
   });
+
+  // Adopt persisted checklist toggles after mount so hydration stays warning-free.
+  // This replaces the default above wholesale (matching the previous behaviour,
+  // which also returned the saved object without merging) once React has hydrated.
+  useEffect(() => {
+    /* eslint-disable react-hooks/set-state-in-effect -- adopting persisted
+       client-only state after mount; reading it during render would diverge
+       from the server HTML and break hydration. Same accepted pattern as
+       socratic-dialog-view.tsx and use-circadian-timer.ts. */
+    if (typeof window === 'undefined') return;
+    try {
+      const saved = localStorage.getItem(`nomadic_sprint_checklist_${module.id}`);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          setChecklistState(parsed);
+        }
+      }
+    } catch {
+      // ignore malformed / unavailable storage
+    }
+  }, [module.id]);
 
   const toggleChecklist = (id: string) => {
     setChecklistState((prev) => {

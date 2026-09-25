@@ -28,8 +28,11 @@ import {
  *
  * The boot script in `src/app/layout.tsx` has already applied both
  * `data-theme` and `data-mode` before React hydrates, so by the time
- * this Provider mounts the page is already painted correctly. We just
- * read what's there and keep it in sync going forward.
+ * this Provider mounts the page is already painted correctly. The
+ * Provider therefore initializes to the SSR defaults and adopts the
+ * boot-script values in a post-mount effect — reading them in the
+ * useState initializer would diverge from the server HTML on first
+ * hydration for anyone whose saved choice differs from the defaults.
  *
  * Persistence is localStorage only (device-scoped). A future
  * follow-up could mirror to `profiles.preferences` for cross-device
@@ -77,8 +80,29 @@ function readInitialMode(): Mode {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [theme, setThemeState] = useState<ThemeId>(readInitialTheme);
-  const [mode, setModeState] = useState<Mode>(readInitialMode);
+  // Initialize to the SSR defaults so the server's HTML matches the client's
+  // first render byte-for-byte. The boot script in layout.tsx has already
+  // applied the user's real `data-theme` / `data-mode` to <html> before React
+  // hydrates, so the page paints correctly without React state doing anything.
+  //
+  // Reading those attributes in the useState initializer (the old approach)
+  // made the client's first render diverge from the server HTML whenever the
+  // user's saved theme/mode differed from the defaults — a hydration mismatch
+  // surfacing in every consumer (ModeToggle icon, settings panels). Adopting
+  // them in a post-mount effect instead keeps hydration warning-free and lets
+  // the React UI catch up to what the boot script already painted.
+  const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
+  const [mode, setModeState] = useState<Mode>(DEFAULT_MODE);
+
+  // Adopt what the boot script applied (falling back to localStorage, then
+  // the defaults) once, after mount. This is what the React UI controls read.
+  useEffect(() => {
+    const resolvedTheme = readInitialTheme();
+    if (resolvedTheme !== theme) setThemeState(resolvedTheme);
+    const resolvedMode = readInitialMode();
+    if (resolvedMode !== mode) setModeState(resolvedMode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const setTheme = useCallback((next: ThemeId) => {
     setThemeState(next);

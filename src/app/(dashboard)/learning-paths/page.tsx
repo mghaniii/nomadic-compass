@@ -123,12 +123,13 @@ export default function LearningPathsPage() {
   const handleStartTarget = async (targetId: string) => {
     try {
       await activateTarget(targetId);
-      toast.success('Target kurikulum aktif! Memulai uji pemahaman Modul 01...');
-      // Auto-scroll ke kartu sprint aktif & buka dialog Modul 01
+      toast.success('Target kurikulum aktif! Uji pemahaman Modul 01 siap dimulai kapan saja Anda siap.');
+      // Arahkan user ke kartu sprint aktif, tapi jangan luncurkan modal suara
+      // otomatis — evaluasi dimulai oleh user lewat tombol "Uji Pemahaman
+      // Modul 01" di kartu tersebut (PRD §7.10.6: evaluasi dibuka via klik user).
       setTimeout(() => {
         const sprintCard = document.getElementById('active-sprint-card');
         sprintCard?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        handleOpenVoiceModal();
       }, 300);
     } catch (err) {
       toast.error((err as Error).message || 'Gagal mengaktifkan target.');

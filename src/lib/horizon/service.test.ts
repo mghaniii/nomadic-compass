@@ -328,6 +328,76 @@ describe('Nomadic Compass Heutagogy Service', () => {
       expect(data.emotionalDynamics).toHaveLength(1);
       expect(data.emotionalDynamics[0].noteSnippet).toContain('Belajar itu seperti bertani');
     });
+
+    it('locks Module 02 at 0% with muted badge when Module 01 has not been passed', async () => {
+      const { getHorizonDashboardData } = await import('./service');
+
+      type StepResult = { data: unknown; error: unknown; count?: number };
+      interface FluentStep {
+        select(): FluentStep;
+        eq(): FluentStep;
+        neq(): FluentStep;
+        order(): FluentStep;
+        limit(): FluentStep;
+        nullsFirst(): FluentStep;
+        maybeSingle(): Promise<StepResult>;
+        single(): Promise<StepResult>;
+        then<TResult>(onFulfilled: (value: StepResult) => TResult): Promise<TResult>;
+      }
+
+      const step = (result: StepResult): FluentStep => {
+        const self: FluentStep = {
+          select: () => self,
+          eq: () => self,
+          neq: () => self,
+          order: () => self,
+          limit: () => self,
+          nullsFirst: () => self,
+          maybeSingle: () => Promise.resolve(result),
+          single: () => Promise.resolve(result),
+          then: (onFulfilled) => Promise.resolve(result).then(onFulfilled),
+        };
+        return self;
+      };
+
+      const byTable: Record<string, FluentStep> = {
+        learners: step({ data: { id: 'learner-1', display_name: 'Budi' }, error: null }),
+        whatsapp_identities: step({ data: null, error: null }),
+        recall_items: step({ data: [], error: null }),
+        missions: step({ data: [], error: null }),
+        topics: step({
+          data: {
+            id: 'top-1',
+            title: 'TypeScript Dasar',
+            status: 'active',
+            ai_modules: [
+              { moduleNumber: '01', title: 'Pahami TypeScript' },
+              { moduleNumber: '02', title: 'Praktik TypeScript' },
+              { moduleNumber: '03', title: 'Ulas TypeScript' },
+            ],
+          },
+          error: null,
+          count: 1,
+        }),
+        module_evaluations: step({ data: null, error: null }), // stage1Passed = false
+        proof_attempts: step({ data: { id: 'p-1', status: 'pending' }, error: null }), // alien proof exists
+        reflections: step({ data: [], count: 0, error: null }),
+      };
+
+      const mockSupabase = {
+        from: vi
+          .fn()
+          .mockImplementation((table: string) => byTable[table] || step({ data: null, error: null })),
+      } as unknown as Parameters<typeof getHorizonDashboardData>[2];
+
+      const data = await getHorizonDashboardData('auth-1', 'budi@example.com', mockSupabase, 'learner-1');
+
+      const mod02 = data.pipeline.find((m) => m.moduleType === 'project');
+      expect(mod02).toBeDefined();
+      expect(mod02?.progressPercent).toBe(0); // MUST be 0%, not 75%!
+      expect(mod02?.badgeLabel).toBe('Terkunci (Selesaikan Modul 01)');
+      expect(mod02?.badgeVariant).toBe('muted'); // MUST be muted, not warning!
+    });
   });
 });
 
