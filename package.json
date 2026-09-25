@@ -29,6 +29,7 @@
   },
   "scripts": {
     "dev": "next dev",
+    "dev:worker": "node scripts/dev-worker.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
