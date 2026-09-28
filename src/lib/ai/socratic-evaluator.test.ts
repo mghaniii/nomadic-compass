@@ -401,4 +401,153 @@ describe('continueSocraticDialogue', () => {
       expect(result.sentiment?.cognitive_friction_detected).toBe(false);
     });
   });
+
+  // ============================================================
+  // Tag-only session start: "#sokratis" murni (tanpa teks jawaban).
+  // Sebelumnya placeholder "(memulai sesi...)" bocor ke dialogue_history,
+  // dikirim sebagai latestAnswer, disimpan sebagai `answer`, dan ditelaah
+  // AI sebagai jawaban pembelajar. Lihat .qoder/plans/placeholder-leak-fix.md.
+  // ============================================================
+  describe('continueSocraticDialogue — tag-only session start (isTagOnlyStart)', () => {
+    beforeEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('TIDAK memicu pre-check "jawaban terlalu singkat" saat isTagOnlyStart', async () => {
+      // Tanpa mock LLM: jika pre-check terpicu, fungsi balik sebelum panggil AI
+      // dengan hermesReply berisi "terlalu singkat" + sentiment Stuck + score 0.1.
+      vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.3,
+          hermesReply: 'Halo pembelajar! Mari kita mulai: menurutmu apa itu basis data?',
+          feedback: 'Sesi dibuka tanpa jawaban; tidak ada yang dinilai.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [],
+          sentiment: { state: 'Tenang', calm_score: 90, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'Belajar Database SQL Dasar',
+        history: [],
+        latestAnswer: '', // tag-only: tag sudah dicepat oleh webhook
+        turnCount: 0,
+        isTagOnlyStart: true,
+      });
+
+      expect(result.hermesReply).not.toContain('terlalu singkat');
+      expect(result.sentiment?.state).not.toBe('Stuck');
+      expect(result.score).not.toBe(0.1);
+      expect(result.isCompleted).toBe(false);
+      expect(result.newlyCoveredSubtopics).toEqual([]);
+    });
+
+    it('mengganti blok <learner_response> dengan instruksi session-start', async () => {
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.3,
+          hermesReply: 'Selamat datang! Pertanyaan pertama: apa fungsi primary key?',
+          feedback: 'Sesi dibuka.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [],
+          sentiment: { state: 'Tenang', calm_score: 90, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      await continueSocraticDialogue({
+        topicTitle: 'Belajar Database SQL Dasar',
+        history: [],
+        latestAnswer: '',
+        turnCount: 0,
+        isTagOnlyStart: true,
+      });
+
+      expect(chatSpy).toHaveBeenCalled();
+      const userMsg = chatSpy.mock.calls[0][0].messages.at(-1);
+      expect(userMsg?.content).not.toContain('<learner_response>');
+      expect(userMsg?.content).toContain('INSTRUKSI Khusus');
+    });
+
+    it('menolak coverage palsu yang diklaim LLM saat session start', async () => {
+      // LLM "halusinasi": mengklaim 3 sub-topik tercakup + isCompleted true,
+      // padahal pembelajar tidak memberi jawaban apa pun. Server harus memaksa
+      // kosong — paralel defense-in-depth dengan SEC-VAULT-04.
+      vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: true,
+          score: 0.95,
+          hermesReply: 'Luar biasa, kamu sudah menguasai semuanya!',
+          feedback: 'Pemahaman sempurna.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [
+            'Tipe data dasar SQL',
+            'Pembuatan tabel & constraint',
+            'Query SELECT dasar',
+          ],
+          sentiment: { state: 'Tenang', calm_score: 95, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'Belajar Database SQL Dasar',
+        history: [],
+        latestAnswer: '',
+        turnCount: 0,
+        isTagOnlyStart: true,
+      });
+
+      expect(result.newlyCoveredSubtopics).toEqual([]);
+      expect(result.isCompleted).toBe(false);
+    });
+
+    it('regresi: tag DENGAN teks jawaban tetap diproses sebagai jawaban normal', async () => {
+      // "#sokratis: saya kira primary key itu..." → isTagOnlyStart false,
+      // jawaban masuk blok <learner_response> seperti biasa.
+      // NOTE: topik "Belajar Database SQL Dasar" tidak ada di kamus TOPIC_SUBTOPICS,
+      // jadi getSubtopicsForTopic() memakai DEFAULT_SUBTOPICS. Filter server-side
+      // (allSubtopics.includes) menolak sub-topik lain — mock harus pakai nama yang
+      // valid, atau test ini menguji filter, bukan jalur jawaban normal.
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.6,
+          hermesReply: 'Arah pemahamanmu tepat. Lanjut: bagaimana relasi antar tabel?',
+          feedback: 'Pemahaman konsep dasar primary key terlihat.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: ['Definisi & prinsip fundamental topik'],
+          sentiment: { state: 'Tenang', calm_score: 85, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'Belajar Database SQL Dasar',
+        history: [
+          { role: 'hermes', text: 'Apa itu primary key?', timestamp: new Date().toISOString() },
+        ],
+        latestAnswer: 'Primary key adalah kolom unik yang membedakan tiap baris dalam tabel.',
+        turnCount: 1,
+        // isTagOnlyStart TIDAK di-set — default undefined
+      });
+
+      expect(chatSpy).toHaveBeenCalled();
+      const userMsg = chatSpy.mock.calls[0][0].messages.at(-1);
+      expect(userMsg?.content).toContain('<learner_response>');
+      expect(userMsg?.content).toContain('Primary key adalah kolom unik');
+      expect(result.newlyCoveredSubtopics).toEqual(['Definisi & prinsip fundamental topik']);
+    });
+  });
 });

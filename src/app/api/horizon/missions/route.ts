@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { learningSession, learningFailure } from '@/lib/nglakoni/server';
 import { evaluateCircadianSchedule } from '@/lib/horizon/circadian-guard';
-import type { EmotionalFrictionState } from '@/lib/horizon/types';
+import { resolveFrictionState } from '@/lib/horizon/friction';
 import { generateContextualMotivation } from '@/lib/ai/mission-mentor/prompt';
 import { composeWhatsAppMessage } from '@/lib/ai/mission-mentor/message';
 import { createHermesGatewayClient } from '@/lib/hermes/gateway-client';
+import { enqueueJob } from '@/lib/durable-jobs/queue';
 
 const bodySchema = z.object({
   missionTitle: z.string().min(1).max(200),
@@ -75,7 +76,10 @@ export async function POST(request: Request) {
     const parsed = bodySchema.safeParse(rawBody);
     if (!parsed.success) {
       return NextResponse.json(
-        { success: false, error: parsed.error.issues[0]?.message || 'Payload tidak valid' },
+        {
+          success: false,
+          error: parsed.error.issues[0]?.message || 'Payload tidak valid',
+        },
         { status: 400 }
       );
     }
@@ -143,7 +147,10 @@ export async function POST(request: Request) {
 
     if (!resolvedPipelineId) {
       return NextResponse.json(
-        { success: false, error: 'Belum ada pipeline. Buat pipeline terlebih dahulu.' },
+        {
+          success: false,
+          error: 'Belum ada pipeline. Buat pipeline terlebih dahulu.',
+        },
         { status: 400 }
       );
     }
@@ -163,7 +170,8 @@ export async function POST(request: Request) {
 
     // 4. Generate idempotency key for manual mission
     const crypto = await import('crypto');
-    const missionHash = crypto.createHash('sha256')
+    const missionHash = crypto
+      .createHash('sha256')
       .update(`${learnerId}:${missionTitle}:${Date.now()}`)
       .digest('hex')
       .slice(0, 16);
@@ -182,7 +190,11 @@ export async function POST(request: Request) {
       if (health.status === 'healthy') {
         try {
           // Build instruction for Hermes with nomadic_mission_mentor skill context
-          const instruction = buildHermesMissionInstruction(missionTitle, category, notes);
+          const instruction = buildHermesMissionInstruction(
+            missionTitle,
+            category,
+            notes
+          );
           const result = await hermesClient.waitForResult(
             await hermesClient.startRun(missionId, 1, instruction),
             { deadlineMs: missionTimeoutMs(), pollMs: 1_000 }
@@ -190,14 +202,29 @@ export async function POST(request: Request) {
           motivation = result.motivation;
           motivationSource = 'hermes-gateway';
         } catch (err) {
-          console.warn('[missions] Hermes gateway failed, falling back to AiGateway:', err);
-          motivation = await generateContextualMotivation(missionTitle, category, notes);
+          console.warn(
+            '[missions] Hermes gateway failed, falling back to AiGateway:',
+            err
+          );
+          motivation = await generateContextualMotivation(
+            missionTitle,
+            category,
+            notes
+          );
         }
       } else {
-        motivation = await generateContextualMotivation(missionTitle, category, notes);
+        motivation = await generateContextualMotivation(
+          missionTitle,
+          category,
+          notes
+        );
       }
     } else {
-      motivation = await generateContextualMotivation(missionTitle, category, notes);
+      motivation = await generateContextualMotivation(
+        missionTitle,
+        category,
+        notes
+      );
     }
 
     // 6. Resolve phone number for WA
@@ -228,32 +255,25 @@ export async function POST(request: Request) {
     let dndWindow = { start: '', end: '' };
 
     if (!forceSend && rawPhone) {
-      const [{ data: learnerProfile }, { data: latestReflection }] = await Promise.all([
-        db
-          .from('learners')
-          .select('timezone, dnd_start_time, active_start_time, scheduler_mode')
-          .eq('id', learnerId)
-          .maybeSingle(),
-        db
-          .from('reflections')
-          .select('reflection_notes, energy_level')
-          .eq('learner_id', learnerId)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle(),
-      ]);
+      const [{ data: learnerProfile }, { data: latestReflection }] =
+        await Promise.all([
+          db
+            .from('learners')
+            .select(
+              'timezone, dnd_start_time, active_start_time, scheduler_mode'
+            )
+            .eq('id', learnerId)
+            .maybeSingle(),
+          db
+            .from('reflections')
+            .select('reflection_notes, energy_level')
+            .eq('learner_id', learnerId)
+            .order('created_at', { ascending: false })
+            .limit(1)
+            .maybeSingle(),
+        ]);
 
-      let frictionState: EmotionalFrictionState | null = null;
-      if (latestReflection?.reflection_notes) {
-        const rn = latestReflection.reflection_notes;
-        if (rn.includes('[Kondisi: Lelah]') || (latestReflection.energy_level && latestReflection.energy_level <= 2)) {
-          frictionState = 'Lelah';
-        } else if (rn.includes('[Kondisi: Overwhelmed]')) {
-          frictionState = 'Overwhelmed';
-        } else if (rn.includes('[Kondisi: Stuck]')) {
-          frictionState = 'Stuck';
-        }
-      }
+      const frictionState = resolveFrictionState(latestReflection);
 
       const evalResult = evaluateCircadianSchedule(
         {
@@ -288,6 +308,10 @@ export async function POST(request: Request) {
     // 9. Atomic transaction via multiple inserts (service-role bypasses triggers)
     const dealId = crypto.randomUUID();
 
+    const isScheduledOrFuture =
+      circadianHold || (dueAt ? dueAt > new Date() : false);
+    const missionInitialStatus = isScheduledOrFuture ? 'scheduled' : 'queued';
+
     // Insert mission
     const { error: missionErr } = await db.from('missions').insert({
       id: missionId,
@@ -295,8 +319,10 @@ export async function POST(request: Request) {
       topic_id: resolvedTopicId || null,
       mission_type: missionTypeFromCategory(category),
       title: missionTitle,
-      description: notes ? `${notes}\n[Motivasi Hermes: ${motivation}]` : motivation,
-      status: circadianHold ? 'scheduled' : 'queued',
+      description: notes
+        ? `${notes}\n[Motivasi Hermes: ${motivation}]`
+        : motivation,
+      status: missionInitialStatus,
       idempotency_key: idempotencyKey,
       scheduled_at: dueAt?.toISOString() || null,
       due_at: dueAt?.toISOString() || null,
@@ -313,7 +339,9 @@ export async function POST(request: Request) {
       mission_id: missionId,
       title: missionTitle,
       value: category === 'reminder' ? 0 : focusMinutes,
-      notes: notes ? `${notes}\n[Kategori: ${category}]\n[Motivasi Hermes: ${motivation}]` : `[Kategori: ${category}]\n[Motivasi Hermes: ${motivation}]`,
+      notes: notes
+        ? `${notes}\n[Kategori: ${category}]\n[Motivasi Hermes: ${motivation}]`
+        : `[Kategori: ${category}]\n[Motivasi Hermes: ${motivation}]`,
       expected_close_date: dueDate || null,
       status: 'open',
     });
@@ -327,34 +355,29 @@ export async function POST(request: Request) {
     });
     if (deliveryErr) throw deliveryErr;
 
-    // 10. Enqueue outbox event for WA dispatch (if phone resolved and not held)
-    let outboxStatus = 'saved_only';
-    if (rawPhone && !circadianHold) {
-      const { data: outboxEvent, error: outboxErr } = await db.from('outbox_events').insert({
-        event_type: 'mission_reminder',
-        aggregate_type: 'mission',
-        aggregate_id: missionId,
-        destination: 'whatsapp',
+    // 10. Enqueue durable reminder job — job holds authority over time.
+    // Outbox is reserved for delivery; the job decides WHEN (PRD §3.8/§3.9).
+    let jobStatus = 'needs_phone';
+    if (rawPhone) {
+      const dueAtDate = dueAt ?? new Date();
+      await enqueueJob(db, {
+        queueName: 'default',
+        taskType: 'mission_reminder',
         payload: {
+          missionId,
           to: rawPhone,
           text: waMessage,
         },
-        status: 'pending',
-        attempts: 0,
-      }).select('id').single();
+        runAt: dueAtDate,
+        maxAttempts: 48,
+        idempotencyKey: `mission-reminder:${missionId}`,
+      });
 
-      if (!outboxErr && outboxEvent) {
-        outboxStatus = 'queued';
-      }
-    } else if (rawPhone && circadianHold) {
-      outboxStatus = 'held';
-    } else {
-      outboxStatus = 'needs_phone';
-    }
-
-    // Update mission status if held
-    if (circadianHold) {
-      await db.from('missions').update({ status: 'scheduled' }).eq('id', missionId);
+      jobStatus = circadianHold
+        ? 'held'
+        : dueAtDate > new Date()
+          ? 'scheduled'
+          : 'queued';
     }
 
     return NextResponse.json({
@@ -362,7 +385,7 @@ export async function POST(request: Request) {
       data: {
         missionId,
         dealId,
-        status: outboxStatus,
+        status: jobStatus,
         motivation,
         motivationSource,
         localTime: localTimeFormatted,

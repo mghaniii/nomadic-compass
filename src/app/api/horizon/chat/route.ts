@@ -1,25 +1,48 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { checkRateLimit } from '@/lib/rate-limit';
-import { learningSession, activateTopic, learningFailure } from '@/lib/nglakoni/server';
-import { continueSocraticDialogue, getSubtopicsForTopic } from '@/lib/ai/socratic-evaluator';
+import {
+  learningSession,
+  activateTopic,
+  learningFailure,
+} from '@/lib/nglakoni/server';
+import {
+  continueSocraticDialogue,
+  getSubtopicsForTopic,
+} from '@/lib/ai/socratic-evaluator';
 import type { LearningPathModule } from '@/lib/horizon/types';
-import { mirrorDialogTurn, resolveLearnerConversationId } from '@/lib/horizon/wa-conversation';
+import {
+  mirrorDialogTurn,
+  resolveLearnerConversationId,
+} from '@/lib/horizon/wa-conversation';
 import {
   capDialogueHistory,
   isDialogueHistoryOverflow,
   MAX_DIALOGUE_TURNS,
 } from '@/lib/horizon/dialogue-history';
-import { ACTIVE_TOPIC_COLUMNS, pickActiveTopic } from '@/lib/horizon/active-topic';
+import {
+  ACTIVE_TOPIC_COLUMNS,
+  pickActiveTopic,
+} from '@/lib/horizon/active-topic';
 import type { ActiveTopicCandidate } from '@/lib/horizon/active-topic';
 import { logSocraticSync } from '@/lib/horizon/sync-log';
+import {
+  evaluateCircadianSchedule,
+  getQuietHoursSoftReply,
+} from '@/lib/horizon/circadian-guard';
 
 // Zod Schema for Socratic Chat Payload
 const chatPayloadSchema = z
   .object({
     action: z.enum(['chat', 'switch_topic']).default('chat'),
-    message: z.string().trim().max(1500, 'Pesan maksimal 1.500 karakter').optional(),
-    persona: z.enum(['sokratis', 'santai', 'sarkas', 'lecture']).default('sokratis'),
+    message: z
+      .string()
+      .trim()
+      .max(1500, 'Pesan maksimal 1.500 karakter')
+      .optional(),
+    persona: z
+      .enum(['sokratis', 'santai', 'sarkas', 'lecture'])
+      .default('sokratis'),
     topicTitle: z.string().optional(),
     topicId: z.string().uuid('topicId harus UUID valid').optional(),
     history: z
@@ -152,7 +175,9 @@ export async function GET(req: Request) {
       if (chosenTopic?.id) {
         const { data: selectedTopic } = await session.db
           .from('topics')
-          .select('id, title, description, ai_modules, status, updated_at, last_activated_at')
+          .select(
+            'id, title, description, ai_modules, status, updated_at, last_activated_at'
+          )
           .eq('id', chosenTopic.id)
           .maybeSingle();
         activeTopic = selectedTopic;
@@ -215,7 +240,9 @@ export async function GET(req: Request) {
         .maybeSingle(),
       session.db
         .from('reflections')
-        .select('id, difficulty_rating, confidence_rating, energy_level, created_at')
+        .select(
+          'id, difficulty_rating, confidence_rating, energy_level, created_at'
+        )
         .eq('topic_id', activeTopic.id)
         .eq('learner_id', session.learnerId)
         .order('created_at', { ascending: false })
@@ -234,29 +261,42 @@ export async function GET(req: Request) {
     const recallItems = recallRes.data;
 
     // 4. Extract subtopics from ai_modules Modul 01
-    const dbModules = (activeTopic.ai_modules ?? []) as unknown as Array<Record<string, unknown>>;
+    const dbModules = (activeTopic.ai_modules ?? []) as unknown as Array<
+      Record<string, unknown>
+    >;
     const mod01 = dbModules.find((m) => m.moduleNumber === '01');
     const socraticSubtopics: string[] =
       Array.isArray(mod01?.subtopics) && mod01.subtopics.length > 0
-        ? (mod01.subtopics as unknown[]).filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        ? (mod01.subtopics as unknown[]).filter(
+            (s): s is string => typeof s === 'string' && s.trim().length > 0
+          )
         : Array.isArray(mod01?.checklist) && mod01.checklist.length > 0
-        ? (mod01.checklist as unknown[])
-            .map((c) => (c && typeof c === 'object' && 'text' in c ? String((c as { text: unknown }).text).trim() : ''))
-            .filter((s): s is string => s.length > 0)
-        : getSubtopicsForTopic(activeTopic.title);
+          ? (mod01.checklist as unknown[])
+              .map((c) =>
+                c && typeof c === 'object' && 'text' in c
+                  ? String((c as { text: unknown }).text).trim()
+                  : ''
+              )
+              .filter((s): s is string => s.length > 0)
+          : getSubtopicsForTopic(activeTopic.title);
 
     const evalResult = record(evalRecord?.result);
     const deepResult = record(evalRecord?.deep_result);
     const hasCurrentDeepResult =
-      Number(evalRecord?.deep_evaluated_version || 0) === Number(evalRecord?.dialogue_version || 0) &&
+      Number(evalRecord?.deep_evaluated_version || 0) ===
+        Number(evalRecord?.dialogue_version || 0) &&
       Number(evalRecord?.dialogue_version || 0) > 0 &&
       typeof deepResult.score === 'number';
-    const coveredSubtopics: string[] = Array.isArray(evalResult.covered_subtopics)
+    const coveredSubtopics: string[] = Array.isArray(
+      evalResult.covered_subtopics
+    )
       ? evalResult.covered_subtopics
       : [];
 
     // 5. Extract dialogue history
-    const rawHistory: DialogueHistoryItem[] = Array.isArray(evalResult.dialogue_history)
+    const rawHistory: DialogueHistoryItem[] = Array.isArray(
+      evalResult.dialogue_history
+    )
       ? evalResult.dialogue_history
       : [];
 
@@ -273,7 +313,10 @@ export async function GET(req: Request) {
       // makes the UI render no channel badge, which is the honest answer.
       channel: h.channel,
       timestamp: h.timestamp
-        ? new Date(h.timestamp).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+        ? new Date(h.timestamp).toLocaleTimeString('id-ID', {
+            hour: '2-digit',
+            minute: '2-digit',
+          })
         : 'Sokratis',
       createdAt: h.timestamp || new Date().toISOString(),
     }));
@@ -281,7 +324,10 @@ export async function GET(req: Request) {
     // If no history yet, seed with initial Hermes question
     if (formattedMessages.length === 0) {
       const initialQuestion =
-        evalRecord?.question && evalRecord.question.toLowerCase().includes(activeTopic.title.toLowerCase())
+        evalRecord?.question &&
+        evalRecord.question
+          .toLowerCase()
+          .includes(activeTopic.title.toLowerCase())
           ? evalRecord.question
           : `Salam pembelajar. Topik yang sedang aktif di sprint belajarmu saat ini adalah **${activeTopic.title}**.\n\nMenurut pemahamanmu sendiri, sebenarnya apa itu ${activeTopic.title} dan apa peran utamanya?`;
 
@@ -324,39 +370,54 @@ export async function GET(req: Request) {
     }
 
     // Compute real pedagogical flow metrics
-    const isNgertiPassed = evalRecord?.status === 'passed' || mod01?.status === 'completed';
-    const ngertiScore = hasCurrentDeepResult && typeof deepResult.score === 'number'
-      ? deepResult.score
-      : typeof evalResult.score === 'number'
-        ? evalResult.score
-        : isNgertiPassed ? 1 : 0;
+    const isNgertiPassed =
+      evalRecord?.status === 'passed' || mod01?.status === 'completed';
+    const ngertiScore =
+      hasCurrentDeepResult && typeof deepResult.score === 'number'
+        ? deepResult.score
+        : typeof evalResult.score === 'number'
+          ? evalResult.score
+          : isNgertiPassed
+            ? 1
+            : 0;
     const rawEvaluationStatus = isNgertiPassed
       ? 'passed'
       : evalRecord?.deep_evaluation_status || 'idle';
-    const evaluationStatus = rawEvaluationStatus === 'idle' || rawEvaluationStatus === 'completed'
-      ? 'awaiting_answer'
-      : rawEvaluationStatus;
+    const evaluationStatus =
+      rawEvaluationStatus === 'idle' || rawEvaluationStatus === 'completed'
+        ? 'awaiting_answer'
+        : rawEvaluationStatus;
 
     const isNglakoniUnlocked = isNgertiPassed;
-    const isNglakoniVerified = latestProof?.status === 'verified' || mission?.status === 'completed';
+    const isNglakoniVerified =
+      latestProof?.status === 'verified' || mission?.status === 'completed';
     const nglakoniStatus = isNglakoniVerified
       ? 'verified'
       : latestProof?.status === 'pending'
-      ? 'pending'
-      : isNglakoniUnlocked
-      ? 'ready'
-      : 'locked';
+        ? 'pending'
+        : isNglakoniUnlocked
+          ? 'ready'
+          : 'locked';
 
     const items = recallItems || [];
     const avgRetention =
       items.length > 0
-        ? Math.round((items.reduce((acc, curr) => acc + (curr.retention_estimate || 0), 0) / items.length) * 100)
+        ? Math.round(
+            (items.reduce(
+              (acc, curr) => acc + (curr.retention_estimate || 0),
+              0
+            ) /
+              items.length) *
+              100
+          )
         : reflection
-        ? 85
-        : 0;
+          ? 85
+          : 0;
 
     const nowIso = new Date().toISOString();
-    const dueReviews = items.filter((item) => item.next_review_at && item.next_review_at <= nowIso).length;
+    const dueReviews = items.filter(
+      (item) => item.next_review_at && item.next_review_at <= nowIso
+    ).length;
 
     const isNgrosoUnlocked = isNglakoniVerified || !!reflection;
 
@@ -413,7 +474,10 @@ export async function GET(req: Request) {
     });
   } catch (error) {
     console.error('[Socratic Chat GET Error]', error);
-    return NextResponse.json({ success: true, data: { activeTopic: null, availableTopics: [], messages: [] } });
+    return NextResponse.json({
+      success: true,
+      data: { activeTopic: null, availableTopics: [], messages: [] },
+    });
   }
 }
 
@@ -431,7 +495,8 @@ export async function POST(req: Request) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Batas frekuensi tercapai. Tarik napas sejenak sebelum mengirim pesan kembali.',
+          error:
+            'Batas frekuensi tercapai. Tarik napas sejenak sebelum mengirim pesan kembali.',
           resetInMs: rateLimit.reset - Date.now(),
         },
         { status: 429 }
@@ -442,8 +507,12 @@ export async function POST(req: Request) {
     const json = await req.json();
     const parseResult = chatPayloadSchema.safeParse(json);
     if (!parseResult.success) {
-      const errorMsg = parseResult.error.issues[0]?.message || 'Format pesan tidak valid';
-      return NextResponse.json({ success: false, error: errorMsg }, { status: 400 });
+      const errorMsg =
+        parseResult.error.issues[0]?.message || 'Format pesan tidak valid';
+      return NextResponse.json(
+        { success: false, error: errorMsg },
+        { status: 400 }
+      );
     }
 
     const { action, message, persona, topicId } = parseResult.data;
@@ -451,7 +520,10 @@ export async function POST(req: Request) {
     // Handle topic switching action
     if (action === 'switch_topic') {
       if (!topicId) {
-        return NextResponse.json({ success: false, error: 'topicId wajib disertakan' }, { status: 400 });
+        return NextResponse.json(
+          { success: false, error: 'topicId wajib disertakan' },
+          { status: 400 }
+        );
       }
 
       const result = await activateTopic(session, topicId);
@@ -459,6 +531,34 @@ export async function POST(req: Request) {
         success: true,
         message: 'Topik aktif berhasil dialihkan',
         activeTopicId: result.topicId,
+      });
+    }
+
+    // 2.5 Circadian soft-mode: tahan dialog di quiet hours, tapi tetap layani secara ramah
+    const { data: circadianProfile } = await session.db
+      .from('learners')
+      .select('timezone, dnd_start_time, active_start_time, scheduler_mode')
+      .eq('id', session.learnerId)
+      .maybeSingle();
+
+    const circadianEval = evaluateCircadianSchedule({
+      timezone: circadianProfile?.timezone,
+      dndStartTime: circadianProfile?.dnd_start_time,
+      activeStartTime: circadianProfile?.active_start_time,
+      schedulerMode: circadianProfile?.scheduler_mode,
+    });
+
+    if (circadianEval.isQuietHours) {
+      const softReply = getQuietHoursSoftReply('web');
+      return NextResponse.json({
+        success: true,
+        data: {
+          reply: softReply,
+          softMode: true,
+          status: 'quiet_hours',
+          persona,
+          timestamp: new Date().toISOString(),
+        },
       });
     }
 
@@ -504,7 +604,8 @@ export async function POST(req: Request) {
 
     const existingResult = record(attempt?.result);
     const dialogueHistory: DialogueHistoryItem[] =
-      Array.isArray(existingResult.dialogue_history) && existingResult.dialogue_history.length > 0
+      Array.isArray(existingResult.dialogue_history) &&
+      existingResult.dialogue_history.length > 0
         ? [...existingResult.dialogue_history]
         : [
             {
@@ -515,7 +616,9 @@ export async function POST(req: Request) {
             },
           ];
 
-    const coveredSubtopics: string[] = Array.isArray(existingResult.covered_subtopics)
+    const coveredSubtopics: string[] = Array.isArray(
+      existingResult.covered_subtopics
+    )
       ? existingResult.covered_subtopics
       : [];
 
@@ -529,13 +632,19 @@ export async function POST(req: Request) {
       channel: 'web',
     });
 
-    const turnCount = dialogueHistory.filter((t) => t.role === 'learner').length;
+    const turnCount = dialogueHistory.filter(
+      (t) => t.role === 'learner'
+    ).length;
 
     // Sub-topik kurikulum dari ai_modules Modul 01
-    const dbModules = (activeTopic.ai_modules ?? []) as unknown as Array<Record<string, unknown>>;
+    const dbModules = (activeTopic.ai_modules ?? []) as unknown as Array<
+      Record<string, unknown>
+    >;
     const mod01 = dbModules.find((m) => m.moduleNumber === '01');
     const socraticSubtopics: string[] = Array.isArray(mod01?.subtopics)
-      ? (mod01.subtopics as unknown[]).filter((s): s is string => typeof s === 'string')
+      ? (mod01.subtopics as unknown[]).filter(
+          (s): s is string => typeof s === 'string'
+        )
       : [];
 
     // 5. Evaluasi Sokratis terpadu (sama persis dengan engine WhatsApp)
@@ -556,7 +665,10 @@ export async function POST(req: Request) {
     });
 
     const mergedCoveredSubtopics = [
-      ...new Set([...coveredSubtopics, ...dialogueResult.newlyCoveredSubtopics]),
+      ...new Set([
+        ...coveredSubtopics,
+        ...dialogueResult.newlyCoveredSubtopics,
+      ]),
     ];
 
     // Append Hermes reply turn
@@ -586,22 +698,25 @@ export async function POST(req: Request) {
       llm_proposal_rejected: Boolean(dialogueResult.llmProposalRejected),
     };
     const cappedHistory = capDialogueHistory(dialogueHistory);
-    const { data: persistedTurn, error: persistError } = await session.db.rpc('socratic_record_turn', {
-      p_user: session.userId,
-      p_topic_id: activeTopic.id,
-      p_expected_version: Number(attempt?.dialogue_version || 0),
-      p_message: messageText,
-      p_persona: persona,
-      // Keep the payload inside the RPC's 24-entry guard (029). The WhatsApp
-      // webhook writes dialogue_history without that guard, so a long
-      // WhatsApp-only session can leave the stored array over the limit — and
-      // then every web turn is rejected with 23514 until it is trimmed. Capping
-      // here re-normalises the row on the next web turn instead of staying
-      // permanently stuck.
-      p_dialogue_history: cappedHistory,
-      p_quick_result: quickResult,
-      p_enqueue_deep: isCompleted && workerEnabled,
-    });
+    const { data: persistedTurn, error: persistError } = await session.db.rpc(
+      'socratic_record_turn',
+      {
+        p_user: session.userId,
+        p_topic_id: activeTopic.id,
+        p_expected_version: Number(attempt?.dialogue_version || 0),
+        p_message: messageText,
+        p_persona: persona,
+        // Keep the payload inside the RPC's 24-entry guard (029). The WhatsApp
+        // webhook writes dialogue_history without that guard, so a long
+        // WhatsApp-only session can leave the stored array over the limit — and
+        // then every web turn is rejected with 23514 until it is trimmed. Capping
+        // here re-normalises the row on the next web turn instead of staying
+        // permanently stuck.
+        p_dialogue_history: cappedHistory,
+        p_quick_result: quickResult,
+        p_enqueue_deep: isCompleted && workerEnabled,
+      }
+    );
 
     if (isDialogueHistoryOverflow(dialogueHistory)) {
       console.warn(
@@ -610,24 +725,26 @@ export async function POST(req: Request) {
     }
 
     if (persistError || !persistedTurn) {
-      const status = persistError?.code === '40001'
-        ? 409
-        : persistError?.code === '42501'
-          ? 403
-          : persistError?.code === 'P0002'
-            ? 404
-            : persistError?.code === '23514'
-              // RPC rejected the payload shape (500 would misreport a client
-              // input problem as a server crash — the same mapping the shared
-              // `command()` helper uses for control_violation).
-              ? 422
-              : 500;
+      const status =
+        persistError?.code === '40001'
+          ? 409
+          : persistError?.code === '42501'
+            ? 403
+            : persistError?.code === 'P0002'
+              ? 404
+              : persistError?.code === '23514'
+                ? // RPC rejected the payload shape (500 would misreport a client
+                  // input problem as a server crash — the same mapping the shared
+                  // `command()` helper uses for control_violation).
+                  422
+                : 500;
       return NextResponse.json(
         {
           success: false,
-          error: status === 409
-            ? 'Dialog telah berubah dari kanal lain. Muat ulang topik sebelum mengirim kembali.'
-            : 'Dialog tidak dapat disimpan secara durable. Silakan coba lagi.',
+          error:
+            status === 409
+              ? 'Dialog telah berubah dari kanal lain. Muat ulang topik sebelum mengirim kembali.'
+              : 'Dialog tidak dapat disimpan secara durable. Silakan coba lagi.',
         },
         { status }
       );
@@ -646,15 +763,17 @@ export async function POST(req: Request) {
       note: cappedHistory.length < dialogueHistory.length ? 'trimmed' : null,
     });
 
-    const evaluationStatus = persistedTurn.evaluationStatus === 'idle'
-      ? 'awaiting_answer'
-      : persistedTurn.evaluationStatus;
+    const evaluationStatus =
+      persistedTurn.evaluationStatus === 'idle'
+        ? 'awaiting_answer'
+        : persistedTurn.evaluationStatus;
 
     if (isCompleted && !workerEnabled) {
       return NextResponse.json(
         {
           success: false,
-          error: 'Validasi mendalam Hermes sedang dinonaktifkan. Jawaban tersimpan, tetapi Modul 02 belum dapat dibuka.',
+          error:
+            'Validasi mendalam Hermes sedang dinonaktifkan. Jawaban tersimpan, tetapi Modul 02 belum dapat dibuka.',
           data: {
             reply: dialogueResult.hermesReply,
             evaluation: {
@@ -671,10 +790,22 @@ export async function POST(req: Request) {
     // 7. Pencatatan ganda ke reflections dan CRM messages (best-effort)
     try {
       const sent = dialogueResult.sentiment;
-      const energy = sent?.state === 'Tenang' ? 5 : sent?.state === 'Lelah' ? 2 : sent?.state === 'Overwhelmed' ? 2 : 4;
+      const energy =
+        sent?.state === 'Tenang'
+          ? 5
+          : sent?.state === 'Lelah'
+            ? 2
+            : sent?.state === 'Overwhelmed'
+              ? 2
+              : 4;
       const diff = sent?.cognitive_friction_detected ? 4 : 2;
-      const conf = Math.min(5, Math.max(1, Math.round(dialogueResult.score * 5)));
-      const emotionTag = sent?.state ? `[Emosi: ${sent.state}] [Calm: ${sent.calm_score}%] ` : '';
+      const conf = Math.min(
+        5,
+        Math.max(1, Math.round(dialogueResult.score * 5))
+      );
+      const emotionTag = sent?.state
+        ? `[Emosi: ${sent.state}] [Calm: ${sent.calm_score}%] `
+        : '';
 
       await session.db.from('reflections').insert({
         learner_id: session.learnerId,
@@ -689,10 +820,13 @@ export async function POST(req: Request) {
       // (identitas WhatsApp → kontak → percakapan). Blok sebelumnya menulis ke
       // conversation terbaru milik akun, sehingga dialog seorang learner bisa
       // mendarat di thread kontak lain.
-      const targetConversationId = await resolveLearnerConversationId(session.db, {
-        learnerId: session.learnerId,
-        accountId: session.accountId,
-      });
+      const targetConversationId = await resolveLearnerConversationId(
+        session.db,
+        {
+          learnerId: session.learnerId,
+          accountId: session.accountId,
+        }
+      );
 
       if (targetConversationId) {
         await mirrorDialogTurn(session.db, {

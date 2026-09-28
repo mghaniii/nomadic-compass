@@ -42,6 +42,10 @@ export async function middleware(request: NextRequest) {
   if (!user && protectedPaths.some(path => request.nextUrl.pathname.startsWith(path))) {
     const url = request.nextUrl.clone()
     url.pathname = '/login'
+    // Drop the protected page's query string (e.g. /settings?tab=profile) so
+    // the login URL stays clean. Post-login always lands on /dashboard by
+    // design — The Horizon is the learner's command center.
+    url.search = ''
     return NextResponse.redirect(url)
   }
 

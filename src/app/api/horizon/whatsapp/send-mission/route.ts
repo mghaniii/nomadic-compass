@@ -4,7 +4,7 @@ import { sendTextMessage } from '@/lib/whatsapp/meta-api';
 import { sanitizePhoneForMeta, isValidE164 } from '@/lib/whatsapp/phone-utils';
 import { attachPhoneToLearner } from '@/lib/horizon/wa-identity';
 import { evaluateCircadianSchedule } from '@/lib/horizon/circadian-guard';
-import type { EmotionalFrictionState } from '@/lib/horizon/types';
+import { resolveFrictionState } from '@/lib/horizon/friction';
 import { generateContextualMotivation, type MissionCategory } from '@/lib/ai/mission-mentor';
 import { composeWhatsAppMessage } from '@/lib/ai/mission-mentor';
 
@@ -100,17 +100,7 @@ export async function POST(request: Request) {
           .maybeSingle(),
       ]);
 
-      let frictionState: EmotionalFrictionState | null = null;
-      if (latestReflection?.reflection_notes) {
-        const notes = latestReflection.reflection_notes;
-        if (notes.includes('[Kondisi: Lelah]') || (latestReflection.energy_level && latestReflection.energy_level <= 2)) {
-          frictionState = 'Lelah';
-        } else if (notes.includes('[Kondisi: Overwhelmed]')) {
-          frictionState = 'Overwhelmed';
-        } else if (notes.includes('[Kondisi: Stuck]')) {
-          frictionState = 'Stuck';
-        }
-      }
+      const frictionState = resolveFrictionState(latestReflection);
 
       const circadianEval = evaluateCircadianSchedule(
         {

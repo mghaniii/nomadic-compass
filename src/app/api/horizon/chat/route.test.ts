@@ -13,7 +13,10 @@ vi.mock('@/lib/nglakoni/server', () => ({
   // (as `LearningError` does) keeps it, everything else becomes 500.
   learningFailure: (error: unknown) =>
     NextResponse.json(
-      { success: false, error: error instanceof Error ? error.message : 'Gagal' },
+      {
+        success: false,
+        error: error instanceof Error ? error.message : 'Gagal',
+      },
       { status: (error as { status?: number }).status ?? 500 }
     ),
 }));
@@ -36,13 +39,24 @@ function queryChain(data: unknown) {
   return chain;
 }
 
-function sessionWithRpc(rpc: ReturnType<typeof vi.fn>, historyLength = 0) {
+function sessionWithRpc(
+  rpc: ReturnType<typeof vi.fn>,
+  historyLength = 0,
+  customProfile?: Record<string, unknown>
+) {
   const topic = {
     id: topicId,
     title: 'JavaScript Dasar',
     description: 'Dasar bahasa',
     status: 'active',
-    ai_modules: [{ id: 'module-1', moduleNumber: '01', title: 'Dasar', subtopics: ['Konsep inti'] }],
+    ai_modules: [
+      {
+        id: 'module-1',
+        moduleNumber: '01',
+        title: 'Dasar',
+        subtopics: ['Konsep inti'],
+      },
+    ],
   };
   const evaluation = {
     id: 'attempt-1',
@@ -59,22 +73,38 @@ function sessionWithRpc(rpc: ReturnType<typeof vi.fn>, historyLength = 0) {
   };
   const reflectionInsert = vi.fn().mockResolvedValue({ error: null });
   const messageInsert = vi.fn().mockResolvedValue({ error: null });
+  const learnerProfile = customProfile ?? {
+    timezone: 'Asia/Jakarta',
+    dnd_start_time: '22:00:00',
+    active_start_time: '07:00:00',
+    scheduler_mode: 'adhoc',
+  };
   const from = vi.fn((table: string) => {
     if (table === 'topics') return queryChain(topic);
     if (table === 'module_evaluations') return queryChain(evaluation);
     if (table === 'conversations') return queryChain(null);
     if (table === 'reflections') return { insert: reflectionInsert };
     if (table === 'messages') return { insert: messageInsert };
+    if (table === 'learners') return queryChain(learnerProfile);
     throw new Error(`Tabel tidak diduga: ${table}`);
   });
-  return { userId: 'user-1', learnerId: 'learner-1', accountId: 'account-1', db: { from, rpc } };
+  return {
+    userId: 'user-1',
+    learnerId: 'learner-1',
+    accountId: 'account-1',
+    db: { from, rpc },
+  };
 }
 
 function request() {
   return new Request('https://app.test/api/horizon/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ topicId, message: 'JavaScript mengatur interaksi di browser.', persona: 'sokratis' }),
+    body: JSON.stringify({
+      topicId,
+      message: 'JavaScript mengatur interaksi di browser.',
+      persona: 'sokratis',
+    }),
   });
 }
 
@@ -97,7 +127,11 @@ describe('POST /api/horizon/chat durable evaluation', () => {
       model: 'test',
     });
     const rpc = vi.fn().mockResolvedValue({
-      data: { dialogueVersion: 3, evaluationStatus: 'idle', isCompleted: false },
+      data: {
+        dialogueVersion: 3,
+        evaluationStatus: 'idle',
+        isCompleted: false,
+      },
       error: null,
     });
     mocks.session.mockResolvedValue(sessionWithRpc(rpc));
@@ -105,7 +139,10 @@ describe('POST /api/horizon/chat durable evaluation', () => {
     const response = await POST(request());
     const body = await response.json();
     expect(response.status).toBe(200);
-    expect(rpc).toHaveBeenCalledWith('socratic_record_turn', expect.objectContaining({ p_enqueue_deep: false }));
+    expect(rpc).toHaveBeenCalledWith(
+      'socratic_record_turn',
+      expect.objectContaining({ p_enqueue_deep: false })
+    );
     expect(body.data.evaluation.status).toBe('awaiting_answer');
     expect(body.data.isCompleted).toBe(false);
   });
@@ -122,15 +159,27 @@ describe('POST /api/horizon/chat durable evaluation', () => {
       model: 'test',
     });
     const rpc = vi.fn().mockResolvedValue({
-      data: { dialogueVersion: 3, evaluationStatus: 'queued', jobId: 'job-1', isCompleted: false },
+      data: {
+        dialogueVersion: 3,
+        evaluationStatus: 'queued',
+        jobId: 'job-1',
+        isCompleted: false,
+      },
       error: null,
     });
     mocks.session.mockResolvedValue(sessionWithRpc(rpc));
 
     const response = await POST(request());
     const body = await response.json();
-    expect(rpc).toHaveBeenCalledWith('socratic_record_turn', expect.objectContaining({ p_enqueue_deep: true }));
-    expect(body.data.evaluation).toMatchObject({ status: 'queued', jobId: 'job-1', authoritative: false });
+    expect(rpc).toHaveBeenCalledWith(
+      'socratic_record_turn',
+      expect.objectContaining({ p_enqueue_deep: true })
+    );
+    expect(body.data.evaluation).toMatchObject({
+      status: 'queued',
+      jobId: 'job-1',
+      authoritative: false,
+    });
     expect(body.data.isCompleted).toBe(false);
   });
 
@@ -145,7 +194,11 @@ describe('POST /api/horizon/chat durable evaluation', () => {
       newlyCoveredSubtopics: ['Konsep inti'],
     });
     const rpc = vi.fn().mockResolvedValue({
-      data: { dialogueVersion: 3, evaluationStatus: 'disabled', isCompleted: false },
+      data: {
+        dialogueVersion: 3,
+        evaluationStatus: 'disabled',
+        isCompleted: false,
+      },
       error: null,
     });
     mocks.session.mockResolvedValue(sessionWithRpc(rpc));
@@ -153,14 +206,20 @@ describe('POST /api/horizon/chat durable evaluation', () => {
     const response = await POST(request());
     const body = await response.json();
     expect(response.status).toBe(503);
-    expect(rpc).toHaveBeenCalledWith('socratic_record_turn', expect.objectContaining({ p_enqueue_deep: false }));
+    expect(rpc).toHaveBeenCalledWith(
+      'socratic_record_turn',
+      expect.objectContaining({ p_enqueue_deep: false })
+    );
     expect(body.data.evaluation.authoritative).toBe(false);
   });
 
   it('mengembalikan 401 (bukan 500) ketika sesi tidak valid', async () => {
-    const authError = Object.assign(new Error('Silakan masuk terlebih dahulu.'), {
-      status: 401,
-    });
+    const authError = Object.assign(
+      new Error('Silakan masuk terlebih dahulu.'),
+      {
+        status: 401,
+      }
+    );
     mocks.session.mockRejectedValue(authError);
 
     const response = await POST(request());
@@ -182,7 +241,11 @@ describe('POST /api/horizon/chat durable evaluation', () => {
       model: 'qwen/qwen3.8-max:free',
     });
     const rpc = vi.fn().mockResolvedValue({
-      data: { dialogueVersion: 27, evaluationStatus: 'idle', isCompleted: false },
+      data: {
+        dialogueVersion: 27,
+        evaluationStatus: 'idle',
+        isCompleted: false,
+      },
       error: null,
     });
     // 24 entri tersimpan + seed + 1 jawaban + 1 balasan = 27 > batas RPC 029.
@@ -191,13 +254,38 @@ describe('POST /api/horizon/chat durable evaluation', () => {
     const response = await POST(request());
 
     expect(response.status).toBe(200);
-    const payload = rpc.mock.calls[0][1] as { p_dialogue_history: Array<{ role: string }> };
+    const payload = rpc.mock.calls[0][1] as {
+      p_dialogue_history: Array<{ role: string }>;
+    };
     expect(payload.p_dialogue_history.length).toBeLessThanOrEqual(24);
     // Giliran pembuka tetap di posisi pertama; balasan terbaru tetap terakhir.
     expect(payload.p_dialogue_history[0]).toMatchObject({ text: 'turn-0' });
-    expect(payload.p_dialogue_history[payload.p_dialogue_history.length - 1]).toMatchObject({
+    expect(
+      payload.p_dialogue_history[payload.p_dialogue_history.length - 1]
+    ).toMatchObject({
       role: 'hermes',
       text: 'Balasan Hermes.',
     });
+  });
+
+  it('mengembalikan respons soft-mode saat quiet hours aktif', async () => {
+    const quietProfile = {
+      timezone: 'Asia/Jakarta',
+      dnd_start_time: '00:00:00',
+      active_start_time: '23:59:00',
+      scheduler_mode: 'hybrid',
+    };
+    const rpc = vi.fn();
+    mocks.session.mockResolvedValueOnce(sessionWithRpc(rpc, 0, quietProfile));
+
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.softMode).toBe(true);
+    expect(body.data.status).toBe('quiet_hours');
+    expect(body.data.reply).toContain('Sudah larut malam, Pembelajar.');
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

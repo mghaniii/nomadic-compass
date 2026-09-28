@@ -1,4 +1,4 @@
-"use client";
+'use client';
 
 import {
   createContext,
@@ -8,17 +8,17 @@ import {
   useCallback,
   useMemo,
   type ReactNode,
-} from "react";
-import { createClient } from "@/lib/supabase/client";
-import type { User } from "@supabase/supabase-js";
-import { DEFAULT_CURRENCY } from "@/lib/currency";
+} from 'react';
+import { createClient } from '@/lib/supabase/client';
+import type { User } from '@supabase/supabase-js';
+import { DEFAULT_CURRENCY } from '@/lib/currency';
 import {
   canEditSettings as canEditSettingsFor,
   canManageMembers as canManageMembersFor,
   canSendMessages as canSendMessagesFor,
   isAccountRole,
   type AccountRole,
-} from "@/lib/auth/roles";
+} from '@/lib/auth/roles';
 
 interface Profile {
   id: string;
@@ -36,12 +36,17 @@ interface Profile {
   account_role: AccountRole | null;
 }
 
-interface Learner {
+export interface Learner {
   id: string;
   display_name: string;
   timezone: string;
   locale: string;
   persona_mode: 'sokratis' | 'santai' | 'sarkas';
+  scheduler_mode?: 'fixed' | 'adaptive' | 'hybrid';
+  active_start_time?: string;
+  active_end_time?: string;
+  dnd_start_time?: string;
+  dnd_end_time?: string;
 }
 
 interface AccountSummary {
@@ -80,7 +85,7 @@ interface AuthContextValue {
   /** Re-fetch the current user's learner data — call after a save from
    *  the settings form so the UI reflects the change without a
    *  full page reload. */
-  refreshLearner: () => Promise<void>;
+  refreshLearner: (updated?: Learner | null) => Promise<void>;
 
   // ----------------------------------------------------------
   // Account-scoped context (added by the account-sharing series)
@@ -145,20 +150,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setProfileLoading(true);
     try {
       const { data, error } = await supabase
-        .from("profiles")
+        .from('profiles')
         .select(
           // `account:accounts!inner(id, name)` — explicit join on the
           // single FK profiles.account_id → accounts.id. `!inner` so a
           // missing account collapses to null rather than a half-
           // populated row (shouldn't happen post-017 NOT NULL, but
           // belt-and-braces against forks running older schemas).
-          "id, full_name, email, avatar_url, role, beta_features, account_id, account_role, account:accounts!inner(id, name, default_currency)",
+          'id, full_name, email, avatar_url, role, beta_features, account_id, account_role, account:accounts!inner(id, name, default_currency)'
         )
-        .eq("user_id", userId)
+        .eq('user_id', userId)
         .maybeSingle();
 
       if (error) {
-        console.error("[AuthProvider] fetchProfile error:", {
+        console.error('[AuthProvider] fetchProfile error:', {
           message: error.message,
           details: error.details,
           hint: error.hint,
@@ -173,7 +178,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // the schema's inferred cardinality — normalise to the object
         // form before reading.
         const accountRaw = Array.isArray(data.account)
-          ? data.account[0] ?? null
+          ? (data.account[0] ?? null)
           : (data.account as {
               id: string;
               name: string;
@@ -216,7 +221,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setAccount(accountRow);
       }
     } catch (err) {
-      console.error("[AuthProvider] fetchProfile threw:", err);
+      console.error('[AuthProvider] fetchProfile threw:', err);
     } finally {
       setProfileLoading(false);
     }
@@ -232,11 +237,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // by RLS (learner_auth_links by auth.uid(), learners by
       // current_learner_id()), so no service role is needed here.
       const { data: link } = await supabase
-        .from("learner_auth_links")
-        .select("learner_id")
-        .eq("auth_user_id", userId)
-        .is("revoked_at", null)
-        .order("verified_at", { ascending: false })
+        .from('learner_auth_links')
+        .select('learner_id')
+        .eq('auth_user_id', userId)
+        .is('revoked_at', null)
+        .order('verified_at', { ascending: false })
         .limit(1)
         .maybeSingle();
 
@@ -248,9 +253,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         // hand us the row, otherwise `learner` stays null in the browser until
         // a manual page reload. Failures degrade to the old null behaviour.
         try {
-          const res = await fetch("/api/horizon/learner", {
-            headers: { "Content-Type": "application/json" },
-            cache: "no-store",
+          const res = await fetch('/api/horizon/learner', {
+            headers: { 'Content-Type': 'application/json' },
+            cache: 'no-store',
           });
           if (res.ok) {
             const json = await res.json();
@@ -261,23 +266,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                 timezone: json.data.timezone,
                 locale: json.data.locale,
                 persona_mode: json.data.persona_mode,
+                scheduler_mode: json.data.scheduler_mode ?? 'hybrid',
+                active_start_time: json.data.active_start_time ?? '07:00:00',
+                active_end_time: json.data.active_end_time ?? '22:00:00',
+                dnd_start_time: json.data.dnd_start_time ?? '22:00:00',
+                dnd_end_time: json.data.dnd_end_time ?? '07:00:00',
               });
             }
           }
         } catch (err) {
-          console.warn("[AuthProvider] learner ensure fallback failed:", err);
+          console.warn('[AuthProvider] learner ensure fallback failed:', err);
         }
         return;
       }
 
       const { data, error } = await supabase
-        .from("learners")
-        .select("id, display_name, timezone, locale, persona_mode")
-        .eq("id", link.learner_id)
+        .from('learners')
+        .select(
+          'id, display_name, timezone, locale, persona_mode, scheduler_mode, active_start_time, active_end_time, dnd_start_time, dnd_end_time'
+        )
+        .eq('id', link.learner_id)
         .maybeSingle();
 
       if (error) {
-        console.error("[AuthProvider] fetchLearner error:", {
+        console.error('[AuthProvider] fetchLearner error:', {
           message: error.message,
           details: error.details,
           hint: error.hint,
@@ -293,10 +305,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           timezone: data.timezone,
           locale: data.locale,
           persona_mode: data.persona_mode,
+          scheduler_mode: data.scheduler_mode ?? 'hybrid',
+          active_start_time: data.active_start_time ?? '07:00:00',
+          active_end_time: data.active_end_time ?? '22:00:00',
+          dnd_start_time: data.dnd_start_time ?? '22:00:00',
+          dnd_end_time: data.dnd_end_time ?? '07:00:00',
         });
       }
     } catch (err) {
-      console.error("[AuthProvider] fetchLearner threw:", err);
+      console.error('[AuthProvider] fetchLearner threw:', err);
     } finally {
       setLearnerLoading(false);
     }
@@ -308,7 +325,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const safetyTimer = setTimeout(() => {
       if (mounted) {
-        console.warn("[AuthProvider] getSession() timed out after 3s");
+        console.warn('[AuthProvider] getSession() timed out after 3s');
         setLoading(false);
         setProfileLoading(false);
       }
@@ -321,7 +338,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           error,
         } = await supabase.auth.getSession();
 
-        if (error) console.error("[AuthProvider] getSession error:", error.message);
+        if (error)
+          console.error('[AuthProvider] getSession error:', error.message);
 
         if (!mounted) return;
         const currentUser = session?.user ?? null;
@@ -341,7 +359,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setProfileLoading(false);
         }
       } catch (err) {
-        console.error("[AuthProvider] init threw:", err);
+        console.error('[AuthProvider] init threw:', err);
       } finally {
         if (mounted) setLoading(false);
         clearTimeout(safetyTimer);
@@ -384,18 +402,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setUser(null);
     setProfile(null);
     setAccount(null);
-    window.location.href = "/login";
+    window.location.href = '/login';
   }, []);
 
   const refreshProfile = useCallback(async () => {
     if (!user?.id) return;
     await fetchProfile(user.id);
-  }, [user?.id, fetchProfile]);
+  }, [user, fetchProfile]);
 
-  const refreshLearner = useCallback(async () => {
-    if (!user?.id) return;
-    await fetchLearner(user.id);
-  }, [user?.id, fetchLearner]);
+  const refreshLearner = useCallback(
+    async (updated?: Learner | null) => {
+      if (updated !== undefined) {
+        setLearner(updated);
+        return;
+      }
+      if (!user?.id) return;
+      await fetchLearner(user.id);
+    },
+    [user, fetchLearner]
+  );
 
   // Derive the role booleans once per profile change rather than on
   // every consumer render. Cheap regardless, but the memo also gives
@@ -406,10 +431,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return {
       accountRole: role,
       accountId: profile?.account_id ?? null,
-      isOwner: role === "owner",
-      isAdmin: role === "admin",
-      isAgent: role === "agent",
-      isViewer: role === "viewer",
+      isOwner: role === 'owner',
+      isAdmin: role === 'admin',
+      isAgent: role === 'agent',
+      isViewer: role === 'viewer',
       canManageMembers: role ? canManageMembersFor(role) : false,
       canEditSettings: role ? canEditSettingsFor(role) : false,
       canSendMessages: role ? canSendMessagesFor(role) : false,
@@ -457,7 +482,7 @@ export function useAuth(): AuthContextValue {
       profileLoading: false,
       learnerLoading: false,
       signOut: async () => {
-        window.location.href = "/login";
+        window.location.href = '/login';
       },
       refreshProfile: async () => {},
       refreshLearner: async () => {},

@@ -28,7 +28,10 @@ export interface CircadianEvaluation {
 /**
  * Parses "HH:MM" or "HH:MM:SS" into minutes from midnight (0..1439).
  */
-export function timeStringToMinutes(timeStr?: string | null, defaultMinutes: number = 0): number {
+export function timeStringToMinutes(
+  timeStr?: string | null,
+  defaultMinutes: number = 0
+): number {
   if (!timeStr || typeof timeStr !== 'string') return defaultMinutes;
   const parts = timeStr.trim().split(':');
   if (parts.length < 2) return defaultMinutes;
@@ -42,7 +45,11 @@ export function timeStringToMinutes(timeStr?: string | null, defaultMinutes: num
  * Checks whether a given minute of the day falls within a night/quiet window (start -> end).
  * Handles overnight wraps (e.g. 22:00 to 07:00 -> 1320 to 420).
  */
-export function isMinuteInQuietWindow(currentMin: number, startMin: number, endMin: number): boolean {
+export function isMinuteInQuietWindow(
+  currentMin: number,
+  startMin: number,
+  endMin: number
+): boolean {
   if (startMin === endMin) return false;
   if (startMin < endMin) {
     // Daytime window: e.g. 13:00 to 14:00
@@ -97,10 +104,12 @@ export function evaluateCircadianSchedule(
 
   // 2. Check Quiet Hours
   const isQuietHours =
-    schedulerMode !== 'adhoc' && isMinuteInQuietWindow(currentMin, dndStartMin, activeStartMin);
+    schedulerMode !== 'adhoc' &&
+    isMinuteInQuietWindow(currentMin, dndStartMin, activeStartMin);
 
   // 3. Check Emotional Friction / Cognitive Fatigue
-  const isFatigued = frictionState === 'Lelah' || frictionState === 'Overwhelmed';
+  const isFatigued =
+    frictionState === 'Lelah' || frictionState === 'Overwhelmed';
 
   // 4. Determine Ethical AI Scheduler Action
   if (isQuietHours) {
@@ -147,4 +156,28 @@ export function evaluateCircadianSchedule(
       end: activeStartStr.slice(0, 5),
     },
   };
+}
+
+/**
+ * Helper to generate a consistent soft-mode reply message during quiet hours.
+ * Supports WhatsApp-flavored markdown and web-friendly text.
+ */
+export function getQuietHoursSoftReply(
+  channel: 'whatsapp' | 'web' = 'whatsapp'
+): string {
+  if (channel === 'whatsapp') {
+    return (
+      `🌙 *HERMES — Pamong Nomadic Compass*\n\n` +
+      `Sudah larut malam, Pembelajar. Pesanmu saya catat, tapi mari kita lanjutkan ` +
+      `dialog ini besok pagi setelah tubuhmu beristirahat — nalar yang segar lebih ` +
+      `berharga daripada jawaban yang dipaksakan.\n\n` +
+      `_Sekarang waktunya beristirahat. Tidur nyenyak._`
+    );
+  }
+
+  return (
+    `🌙 Sudah larut malam, Pembelajar. Pesanmu saya catat, tapi mari kita lanjutkan ` +
+    `dialog ini besok pagi setelah tubuhmu beristirahat — nalar yang segar lebih ` +
+    `berharga daripada jawaban yang dipaksakan. Sekarang waktunya beristirahat. Tidur nyenyak.`
+  );
 }

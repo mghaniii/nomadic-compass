@@ -328,6 +328,17 @@ export interface SocraticDialogueInput {
   latestAnswer: string;
   turnCount: number;
   persona?: SocraticPersona;
+  /**
+   * True saat pembelajar hanya mengirim tag persona tanpa teks jawaban
+   * (mis. `#sokratis` murni) — permintaan memulai/melanjutkan sesi.
+   *
+   * Harus dibedakan dari "jawaban terlalu singkat": tidak ada jawaban untuk
+   * dinilai, jadi pre-check <10 char tidak boleh terpicu (ia akan menandai
+   * pembelajar "Stuck" + score 0.1 + menulis `reflections` palsu), dan prompt
+   * AI diganti instruksi session-start alih-alih blok <learner_response> kosong
+   * yang akan ditelaah AI sebagai jawaban.
+   */
+  isTagOnlyStart?: boolean;
   /** Sub-topik yang sudah dicakup dari turn-turn sebelumnya */
   coveredSubtopics?: string[];
   /**
@@ -363,6 +374,7 @@ export async function continueSocraticDialogue(
 ): Promise<SocraticDialogueResult> {
   const { topicTitle, history, latestAnswer, turnCount, coveredSubtopics = [], socraticSubtopics } = input;
   const persona: SocraticPersona = input.persona || 'sokratis';
+  const isTagOnlyStart = Boolean(input.isTagOnlyStart);
   const trimmed = latestAnswer.trim();
 
   // Ambil daftar sub-topik:
@@ -381,8 +393,11 @@ export async function continueSocraticDialogue(
 
   // ─── Pre-check: jawaban terlalu singkat (< 10 karakter bermakna) ───────────
   // Tidak perlu panggil AI — langsung kembalikan teguran Hermes sesuai persona.
+  // Dilewati untuk tag-only start: `#sokratis` murni adalah permintaan mulai
+  // sesi, bukan jawaban singkat. Menandainya "Stuck" akan memalsukan
+  // `reflections` dan skor pembelajar.
   const wordCount = trimmed.split(/\s+/).filter(w => w.length > 0).length;
-  if (trimmed.length < 10 || wordCount < 3) {
+  if (!isTagOnlyStart && (trimmed.length < 10 || wordCount < 3)) {
     const lastHermesQuestion = [...(history || [])]
       .reverse()
       .find(h => h.role === 'hermes')?.text || 'pertanyaan sebelumnya';
@@ -607,9 +622,21 @@ Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
     });
   }
 
+  // Tag-only start: tidak ada jawaban pembelajar untuk dinilai. Blok
+  // <learner_response> kosong akan ditelaah AI sebagai jawaban (placeholder
+  // bocor). Ganti dengan instruksi eksplisit: hasilkan pertanyaan terbuka,
+  // jangan klaim pemahaman/sub-topik tercakup apa pun.
+  const learnerBlock = trimmed
+    ? `Jawaban Terbaru Pembelajar:\n<learner_response>\n${trimmed}\n</learner_response>`
+    : `[INSTRUKSI Khusus: Pembelajar baru saja memulai/melanjutkan sesi dengan tag persona ` +
+      `tanpa menyertakan jawaban apa pun. JANGAN menilai pemahaman, JANGAN klaim ` +
+      `sub-topik tercakup, dan JANGAN tandai isCompleted. Hasilkan SATU pertanyaan ` +
+      `terbuka yang hangat tentang area yang belum tercakup (${uncoveredSubtopics[0] ?? topicTitle}), ` +
+      `memancing pembelajar berpikir. Sapaan singkat lalu langsung ke pertanyaan.]`;
+
   messages.push({
     role: 'user',
-    content: `Riwayat Dialog Sebelumnya:\n${formattedHistory || '(Belum ada riwayat)'}\n\nJawaban Terbaru Pembelajar:\n<learner_response>\n${trimmed}\n</learner_response>`,
+    content: `Riwayat Dialog Sebelumnya:\n${formattedHistory || '(Belum ada riwayat)'}\n\n${learnerBlock}`,
   });
 
   try {
@@ -646,6 +673,15 @@ Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
       cleanText = cleanText.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
     }
     const parsed = JSON.parse(cleanText);
+
+    // Tag-only start: pembelajar tidak memberi jawaban, jadi tidak ada sub-topik
+    // yang bisa tercakup turn ini, berapa pun klaim LLM. Ini defense-in-depth
+    // paralel dengan SEC-VAULT-04: prompt sudah melarang klaim pemahaman, tapi
+    // output LLM tidak pernah dipercaya tanpa verifikasi server-side.
+    if (isTagOnlyStart) {
+      parsed.newlyCoveredSubtopics = [];
+      parsed.isCompleted = false;
+    }
 
     const newlyCovered: string[] = Array.isArray(parsed.newlyCoveredSubtopics)
       ? (parsed.newlyCoveredSubtopics as unknown[]).filter(
