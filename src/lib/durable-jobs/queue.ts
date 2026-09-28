@@ -45,18 +45,24 @@ export async function enqueueJob(
 /**
  * Atomic claim of pending/expired jobs using PostgreSQL FOR UPDATE SKIP LOCKED.
  * Guarantees zero duplicate execution across concurrent workers.
+ *
+ * `taskType` / `queueName` scope the claim (migration 034) so a Next.js-owned
+ * worker never steals jobs belonging to another consumer — notably the
+ * `socratic-deep-evaluation` jobs owned by the Python bridge.
  */
 export async function claimJobs(
   supabase: SupabaseClient,
   workerId: string,
-  options?: { lockSeconds?: number; maxBatch?: number }
+  options?: { lockSeconds?: number; maxBatch?: number; taskType?: string; queueName?: string }
 ): Promise<JobRecord[]> {
-  const { lockSeconds = 60, maxBatch = 1 } = options ?? {};
+  const { lockSeconds = 60, maxBatch = 1, taskType, queueName } = options ?? {};
 
   const { data, error } = await supabase.rpc('claim_jobs', {
     p_worker_id: workerId,
     p_lock_seconds: lockSeconds,
     p_max_batch: maxBatch,
+    ...(taskType ? { p_task_type: taskType } : {}),
+    ...(queueName ? { p_queue_name: queueName } : {}),
   });
 
   if (error) {

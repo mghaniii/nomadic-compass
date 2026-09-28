@@ -51,6 +51,8 @@ export type OutboxDestination = 'whatsapp' | 'internal_event' | 'email';
 export interface OutboxPayload {
   to?: string;
   text?: string;
+  /** phone_number_id that owns the outbound send; resolved to credentials at dispatch time. */
+  phoneNumberId?: string;
   mediaUrl?: string;
   mediaType?: 'image' | 'audio' | 'document' | 'video';
   interactiveButtons?: Array<{ id: string; title: string }>;

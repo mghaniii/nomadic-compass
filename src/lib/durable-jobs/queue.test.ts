@@ -8,6 +8,12 @@ vi.mock('@/lib/whatsapp/meta-api', () => ({
   sendTextMessage: vi.fn(),
 }));
 
+// Token resolution now reads env/db via the credentials helper; stub it so the
+// dispatch test never builds a real Supabase client.
+vi.mock('@/lib/whatsapp/credentials', () => ({
+  resolveWhatsAppAccessToken: vi.fn().mockResolvedValue('mock-access-token'),
+}));
+
 describe('Durable Job Queue (queue.ts)', () => {
   let mockSupabase: Partial<SupabaseClient>;
 
@@ -94,6 +100,27 @@ describe('Durable Job Queue (queue.ts)', () => {
     });
     expect(jobs.length).toBe(1);
     expect(jobs[0].id).toBe('job-1');
+  });
+
+  it('scopes claim_jobs to a task_type so foreign queues are not stolen', async () => {
+    const rpcMock = vi.fn().mockResolvedValue({ data: [], error: null });
+
+    mockSupabase = {
+      rpc: rpcMock as unknown as SupabaseClient['rpc'],
+    };
+
+    await claimJobs(mockSupabase as SupabaseClient, 'worker-1', {
+      taskType: 'process_inbound_webhook',
+      queueName: 'whatsapp_inbound',
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith('claim_jobs', {
+      p_worker_id: 'worker-1',
+      p_lock_seconds: 60,
+      p_max_batch: 1,
+      p_task_type: 'process_inbound_webhook',
+      p_queue_name: 'whatsapp_inbound',
+    });
   });
 
   it('calls complete_job RPC properly', async () => {
@@ -211,7 +238,9 @@ describe('Transactional Outbox Pattern (outbox.ts)', () => {
       aggregate_type: 'mission',
       aggregate_id: null,
       destination: 'whatsapp',
-      payload: { to: '6281234567890', text: 'Tugas harian sudah siap!' },
+      // The phone_number_id that received the inbound message; credentials are
+      // resolved per-tenant at dispatch time, never stored in the payload.
+      payload: { to: '6281234567890', text: 'Tugas harian sudah siap!', phoneNumberId: 'test-phone-id' },
       status: 'processing' as const,
       attempts: 1,
       locked_by: 'worker-1',
@@ -226,7 +255,7 @@ describe('Transactional Outbox Pattern (outbox.ts)', () => {
     expect(success).toBe(true);
     expect(metaApi.sendTextMessage).toHaveBeenCalledWith({
       phoneNumberId: 'test-phone-id',
-      accessToken: 'test-token',
+      accessToken: 'mock-access-token',
       to: '6281234567890',
       text: 'Tugas harian sudah siap!',
       contextMessageId: undefined,
@@ -234,5 +263,73 @@ describe('Transactional Outbox Pattern (outbox.ts)', () => {
     expect(rpcMock).toHaveBeenCalledWith('complete_outbox_event', {
       p_event_id: 'outbox-123',
     });
+  });
+
+  it('fails the outbox event when no access token resolves', async () => {
+    const { resolveWhatsAppAccessToken } = await import('@/lib/whatsapp/credentials');
+    vi.mocked(resolveWhatsAppAccessToken).mockResolvedValueOnce(null);
+
+    const rpcMock = vi.fn().mockResolvedValue({ error: null });
+    mockSupabase = { rpc: rpcMock as unknown as SupabaseClient['rpc'] };
+
+    const outboxRecord = {
+      id: 'outbox-no-token',
+      event_type: 'mission_notification',
+      aggregate_type: 'mission',
+      aggregate_id: null,
+      destination: 'whatsapp',
+      payload: { to: '6281234567890', text: 'hi', phoneNumberId: 'test-phone-id' },
+      status: 'processing' as const,
+      attempts: 1,
+      locked_by: 'worker-1',
+      lock_until: null,
+      published_at: null,
+      error_message: null,
+      created_at: new Date().toISOString(),
+    };
+
+    const success = await dispatchOutboxToWhatsApp(mockSupabase as SupabaseClient, outboxRecord);
+
+    expect(success).toBe(false);
+    expect(metaApi.sendTextMessage).not.toHaveBeenCalled();
+    expect(rpcMock).toHaveBeenCalledWith('fail_outbox_event', {
+      p_event_id: 'outbox-no-token',
+      p_error_message: expect.stringContaining('test-phone-id'),
+    });
+  });
+
+  it('fails the outbox event when the payload has no phone_number_id', async () => {
+    // Guard against an ambient META_WA_PHONE_NUMBER_ID satisfying the fallback.
+    const savedPhoneId = process.env.META_WA_PHONE_NUMBER_ID;
+    delete process.env.META_WA_PHONE_NUMBER_ID;
+
+    const rpcMock = vi.fn().mockResolvedValue({ error: null });
+    mockSupabase = { rpc: rpcMock as unknown as SupabaseClient['rpc'] };
+
+    const outboxRecord = {
+      id: 'outbox-no-phoneid',
+      event_type: 'mission_notification',
+      aggregate_type: 'mission',
+      aggregate_id: null,
+      destination: 'whatsapp',
+      payload: { to: '6281234567890', text: 'hi' },
+      status: 'processing' as const,
+      attempts: 1,
+      locked_by: 'worker-1',
+      lock_until: null,
+      published_at: null,
+      error_message: null,
+      created_at: new Date().toISOString(),
+    };
+
+    const success = await dispatchOutboxToWhatsApp(mockSupabase as SupabaseClient, outboxRecord);
+
+    expect(success).toBe(false);
+    expect(rpcMock).toHaveBeenCalledWith('fail_outbox_event', {
+      p_event_id: 'outbox-no-phoneid',
+      p_error_message: expect.stringContaining('phone_number_id'),
+    });
+
+    if (savedPhoneId !== undefined) process.env.META_WA_PHONE_NUMBER_ID = savedPhoneId;
   });
 });
