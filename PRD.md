@@ -434,8 +434,8 @@ Modul-modul berikut dikonfirmasi sebagai fitur inti edukasi dan **dilarang dihap
    Bento Grid utama pembelajar (*Stepper Tri-Nga, Inner Horizon Quote, Circadian Rhythm, Memory Vault, Zen Focus, Brain Knowledge Vault*).
 3. **`/learning-paths` — Kurikulum & Pembongkaran Topik**:
    Ruang penataan modul dan evaluasi pemahaman pembelajar.
-4. **`/inbox` — Ruang Dialog Sokratis**:
-   Ruang interaksi dialog reflektif antara pembelajar dan Agent Hermes.
+4. **`/inbox` — Ruang Dialog Sokratis & Obrolan Web**:
+   Ruang interaksi dialog reflektif antara pembelajar dan Agent Hermes via antarmuka Web langsung, tersinkronisasi secara real-time dua arah dengan percakapan WhatsApp (*Unified Dual-Channel Memory Stream*), terisolasi per topik kurikulum, serta dilengkapi pendamping konteks belajar gaya NotebookLM.
 5. **Entitas Data Identitas Pembelajar (`contacts` di Database)**:
    Tabel database `contacts` dan modul utilitas `src/lib/contacts/dedupe.ts` **tetap dipertahankan** karena nomor WhatsApp pengirim wajib terikat pada `contact_id` agar pesan masuk dapat disimpan dan dialirkan ke agen.
 6. **Infrastruktur Dasar WhatsApp**:
@@ -2150,6 +2150,145 @@ Minimum:
 - no color-only status;
 - responsive zoom;
 - adequate touch targets.
+
+---
+
+## 7.10 Ruang Dialog Sokratis & Obrolan Web (`/inbox`)
+
+### 7.10.1 Konsep & Fungsi Utama
+
+`/inbox` adalah antarmuka web interaktif (*Personal Learning & Socratic Space*) bagi pembelajar untuk berdialog langsung dengan AI Pamong (Agent Hermes / Fast-Path LLM Gateway) di peramban web. Halaman ini bukan sekadar live-chat konvensional, melainkan lingkungan belajar berorientasi dialektika reflektif dan pemahaman konseptual (*Heutagogy Tri-Nga*).
+
+Fitur ini memungkinkan pembelajar untuk:
+1. Mendiskusikan konsep materi secara terarah tanpa contekan instan;
+2. Menelaah bab/modul kurikulum yang sedang dipelajari secara interaktif;
+3. Menguji pemahaman melalui pertanyaan pemantik dan studi kasus;
+4. Beralih gaya interaksi (persona) sesuai kebutuhan belajar;
+5. Membaca dan meninjau kembali rangkuman percakapan yang terjadi baik di Web maupun di WhatsApp.
+
+---
+
+### 7.10.2 Dual-Channel Unified Memory Stream
+
+Nomadic Compass mengintegrasikan kanal WhatsApp dan Web ke dalam satu aliran memori yang utuh:
+
+```text
+📱 Pesan WhatsApp  ──► Webhook Gateway ──► Supabase Dialog History
+                                                    ▲
+                                                    │ (Bi-directional Sync)
+                                                    ▼
+💻 Pesan Web       ──► /api/horizon/chat ─► Supabase Dialog History
+```
+
+1. **Sinkronisasi Dua Arah:**
+   - Pertanyaan atau jawaban yang dikirimkan pembelajar via WhatsApp otomatis tersimpan di riwayat dialog topik terkait dan langsung tampil di linimasa `/inbox` web.
+   - Jawaban dan diskusi yang dilakukan pembelajar di antarmuka web `/inbox` tercatat ke dalam memori sesi AI, sehingga saat pembelajar kembali membuka WhatsApp, agen mempertahankan kesinambungan konteks obrolan yang sama.
+2. **Pencerminan Saluran (Channel Badge):**
+   - Setiap balon pesan di antarmuka menampilkan penanda saluran (`web` vs `whatsapp`), memberikan kejelasan visual bagi pembelajar mengenai kanal komunikasi yang digunakan saat pesan tersebut dikirim.
+
+---
+
+### 7.10.3 Topic-Scoped Architecture & Deterministic Routing
+
+Obrolan di `/inbox` tidak digabung menjadi satu utas obrolan global tak terbatas (*unbounded single thread*), melainkan **diisolasi ketat berdasarkan Topik Kurikulum** (`topicId`):
+
+1. **Isolasi Konteks per Topik:**
+   - Riwayat pesan dipartisi berdasarkan `topicId` di basis data (`topics.ai_modules.dialogue_history` dan `messages`).
+   - Cache lokal peramban diisolasi menggunakan kunci `wacrm:socratic:messages:<topicId>`, mencegah kebocoran riwayat antar topik berbeda.
+2. **Deterministic Active Topic Selection:**
+   - Jika pengguna mengakses `/inbox` tanpa parameter query, sistem menjalankan algoritma *active-topic ranking* deterministik (`lib/horizon/active-topic.ts`):
+     - Memprioritaskan topik dengan status `active`;
+     - Menggunakan `last_activated_at DESC NULLS LAST`;
+     - Disusul `updated_at DESC` sebagai tie-break deterministik.
+3. **Proteksi Race Condition:**
+   - Saat pengguna berpindah topik dengan cepat di sidebar, permintaan riwayat sebelumnya yang masih berjalan otomatis dibatalkan (*abort controller*) dan token permintaan divalidasi (`currentFetchTopicRef`) guna memastikan tidak terjadi kontaminasi data lintas topik.
+
+---
+
+### 7.10.4 NotebookLM-Style Learning Context Sidebar
+
+Antarmuka `/inbox` dilengkapi panel pendamping belajar interaktif di sisi kanan (`learning-context-sidebar.tsx`) yang terinspirasi dari pola NotebookLM:
+
+1. **Resizable & Collapsible Drawer:**
+   - Pengguna dapat menyesuaikan lebar sidebar secara bebas dengan menyeret *drag handle* (rentang 280px hingga 620px, default 380px).
+   - Dilengkapi *snap collapse threshold* (<200px) dan otomatis diciutkan pada layar berukuran kecil/ponsel (<768px).
+2. **Topic Selector:**
+   - Dropdown pemilihan modul/topik kurikulum secara cepat tanpa harus kembali ke halaman `/learning-paths`.
+3. **Pedagogical Flow Tri-Nga Tracker:**
+   - Menampilkan visualisasi progres pembelajar dalam 4 tahap Heutagogy:
+     - `01 Paham` (Eksplorasi konsep & microlearning)
+     - `02 Renung` (Refleksi kesulitan materi & Ngroso)
+     - `03 Aksi Nyata` (Pelaksanaan tantangan Nglakoni di dunia nyata)
+     - `04 Karya Terverifikasi` (Evaluasi 3-Layer Proof yang telah tuntas)
+4. **Live Hermes & Provider Gateway Status:**
+   - Telemetri status aktif mesin AI:
+     - Provider aktif yang sedang melayani request (`Cloudflare Workers AI`, `Gemini`, atau `Groq`);
+     - Latensi inferensi terkini;
+     - Estimasi token dan kesehatan gateway.
+5. **Daftar Periksa Subtopik (Subtopics Checklist):**
+   - Menampilkan daftar materi spesifik dalam topik aktif beserta status ketuntasan pembahasannya.
+6. **Pintasan Zen Focus Quiz:**
+   - Tombol pemicu cepat untuk meluncurkan *Zen Focus Quiz Modal* guna menguji retensi ingatan seketika (*active recall*).
+
+---
+
+### 7.10.5 Integrasi 4 Dynamic Persona Switcher
+
+Pembelajar dapat mengganti kepribadian AI Pamong secara instan melalui menu dropdown di antarmuka web, dengan penyesuaian visual (*theming*) dan nada instruksional:
+
+| Persona | Badge | Nuansa Visual | Karakteristik Pedagogis |
+| :--- | :--- | :--- | :--- |
+| **🏛️ Pamong Sokratis** | `/sokratis` | Emerald Green | *Default*. Menuntun pemahaman melalui pertanyaan pemantik reflektif tanpa memberi contekan instan. |
+| **😄 Teman Santai** | `/santai` | Warm Amber | Kasual dan luwes. Menggunakan analogi keseharian dan kehangatan teman belajar satu meja. |
+| **😏 Coach Pedas** | `/sarkas` | Rose Red | *Tough-Love Disiplin*. Memberikan sentilan tajam cerdas untuk mendobrak kebiasaan menunda dan malas (tanpa menyerang martabat pribadi). |
+| **📖 Kuliah Langsung** | `Direct Mode` | Royal Indigo | *Lecture Mode*. Penjelasan komprehensif dari hulu ke hilir secara lugas dan tuntas tanpa pertanyaan balik. |
+
+---
+
+### 7.10.6 Cross-Module Deep Linking & Pre-population
+
+Halaman `/inbox` terhubung erat dengan modul ekosistem Nomadic Compass lainnya:
+
+1. **Deep Link Kurikulum (`?topicId=<uuid>`):**
+   - Mengklik tombol "Bahas Sokratis" pada *Active Sprint Card* (`/learning-paths`) atau *Top Stepper* (`/dashboard`) akan langsung membuka `/inbox` dengan topik yang sudah terpilih dan riwayat siap pakai.
+2. **Context Pre-population (`?refContext=<text>`):**
+   - Saat pembelajar menemukan kutipan penting di *Brain Knowledge Vault Drawer* (hasil ekstraksi PDF/RAG), tombol *Tanya ke Pamong* akan mengarahkan ke `/inbox?refContext=...` dan langsung mengisi teks kutipan ke dalam textarea input chat secara otomatis.
+
+---
+
+### 7.10.7 Zen Focus Mode (Collapsible Navbar)
+
+Untuk mendukung sesi membaca dan berefleksi secara mendalam tanpa distraksi visual (*deep reading & contemplation*):
+- Antarmuka `/inbox` menyediakan tombol *Zen Mode* untuk menyembunyikan header navigasi utama aplikasi.
+- Status preferensi disimpan secara aman di `localStorage` (`wacrm:inbox:navbar-hidden`) sehingga tetap konsisten antar sesi reload.
+- Tombol apung pemulih (*floating restore trigger*) disediakan di pojok atas untuk menampilkan kembali navbar kapan saja.
+
+---
+
+### 7.10.8 Kontrak API `/api/horizon/chat`
+
+Backend Next.js menyediakan endpoint khusus untuk melayani seluruh interaksi `/inbox`:
+
+1. **`GET /api/horizon/chat`**
+   - **Query Params:** `topicId` (opsional UUID), `listOnly` (boolean).
+   - **Respons:**
+     - `availableTopics`: Ringkasan seluruh topik aktif dan tersimpan.
+     - `activeTopic`: Detail topik terpilih beserta daftar modulnya.
+     - `pedagogicalFlow`: Progres 4 tahap Tri-Nga terkini.
+     - `hermesStatus`: Telemetri latensi, model, dan provider gateway.
+     - `messages`: Riwayat percakapan tervalidasi yang telah diurutkan berdasarkan waktu.
+2. **`POST /api/horizon/chat`**
+   - **Payload (Schema Zod):**
+     - `action`: `'chat'` | `'switch_topic'`
+     - `message`: Teks pesan pembelajar (maksimal 1.500 karakter).
+     - `persona`: `'sokratis'` | `'santai'` | `'sarkas'` | `'lecture'`.
+     - `topicId`: UUID topik target.
+     - `history`: Cuplikan riwayat pesan terkini (maksimal 10 putaran).
+   - **Operasi Backend:**
+     - Memverifikasi otentikasi sesi pembelajar via Supabase RLS.
+     - Melakukan pengecekan *rate-limiting*.
+     - Meneruskan percakapan ke engine sokratis (*AiGateway* Cloudflare → Gemini → Groq).
+     - Menyimpan giliran pesan ke riwayat database dan mencerminkan pesan ke percakapan WhatsApp pembelajar via `mirrorDialogTurn`.
 
 ---
 

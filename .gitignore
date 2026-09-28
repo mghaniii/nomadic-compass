@@ -49,3 +49,11 @@ next-env.d.ts
 __pycache__/
 *.pyc
 .system_generated/
+
+# Hermes runtime data (mounted HERMES_HOME: gateway.sock, *.db, caches)
+# Must never be committed or scanned by the Next.js toolchain.
+hermes-engine/.hermes-data/
+
+
+# Qoder IDE plan/session artifacts
+.qoder/
