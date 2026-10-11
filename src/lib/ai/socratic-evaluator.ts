@@ -66,9 +66,15 @@ export interface GenerateSocraticQuestionInput {
   previousFeedback?: string | null;
 }
 
+export interface GenerateSocraticQuestionResult {
+  question: string;
+  provider: string;
+  model: string;
+}
+
 export async function generateSocraticQuestion(
   input: GenerateSocraticQuestionInput
-): Promise<string> {
+): Promise<GenerateSocraticQuestionResult> {
   const { topicTitle, subtopics, previousFeedback } = input;
   const list = subtopics && subtopics.length > 0 ? subtopics : getSubtopicsForTopic(topicTitle);
 
@@ -114,15 +120,27 @@ Pedoman Perumusan Pertanyaan:
     });
 
     if (response.isGracefulFallback || !response.content.trim()) {
-      return defaultFallback;
+      return {
+        question: defaultFallback,
+        provider: 'deterministic-fallback',
+        model: 'deterministic',
+      };
     }
 
     let question = response.content.trim();
     question = question.replace(/^["'`]+|["'`]+$/g, '').trim();
-    return question || defaultFallback;
+    return {
+      question: question || defaultFallback,
+      provider: response.provider,
+      model: response.model,
+    };
   } catch (err) {
     console.warn('[socratic-evaluator] generateSocraticQuestion fallback note:', err);
-    return defaultFallback;
+    return {
+      question: defaultFallback,
+      provider: 'deterministic-fallback',
+      model: 'deterministic',
+    };
   }
 }
 

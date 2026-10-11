@@ -72,6 +72,7 @@ interface OpenSessionRow {
   feedback: string | null;
   result: OpenSessionResult | null;
   topic_id: string | null;
+  dialogue_version?: number | null;
 }
 
 function cleanEnv(val: string | undefined): string {
@@ -1373,7 +1374,9 @@ async function processMessage(
       //      ketika belum ada sesi terbuka.
       const { data: openSessions } = await adminClient
         .from('module_evaluations')
-        .select('id, status, question, answer, feedback, result, topic_id')
+        .select(
+          'id, status, question, answer, feedback, result, topic_id, dialogue_version'
+        )
         .eq('learner_id', learnerId)
         .eq('status', 'awaiting_answer')
         .order('updated_at', { ascending: false })
@@ -1446,7 +1449,9 @@ async function processMessage(
           // bawah sengaja identik dengan query sesi terbuka di atas.
           const { data: latestAttempt } = await adminClient
             .from('module_evaluations')
-            .select('id, status, question, answer, feedback, result, topic_id')
+            .select(
+              'id, status, question, answer, feedback, result, topic_id, dialogue_version'
+            )
             .eq('topic_id', activeTopic.id)
             .eq('learner_id', learnerId)
             .order('updated_at', { ascending: false })
@@ -1644,92 +1649,143 @@ async function processMessage(
           }
 
           if (dialogueResult.isCompleted && dialogueResult.score >= 0.7) {
-            const turnPersisted = await persistSocraticTurn(
-              adminClient,
-              attempt.id,
-              activeTopic.id,
-              {
-                // null untuk tag-only start: tidak ada jawaban pembelajar untuk
-                // dicatat. Kolom `answer` nullable (migration 028). Sebelumnya
-                // placeholder "(memulai sesi...)" tersimpan permanen di sini.
-                answer: answerToProcess,
-                status: 'passed',
-                feedback: dialogueResult.feedback,
-                result: {
-                  ...existingResult,
-                  active_persona: personaToUse,
-                  score: dialogueResult.score,
-                  turn_count: turnCount,
-                  dialogue_history: cappedDialogueHistory,
-                  covered_subtopics: mergedCoveredSubtopics,
-                  critical_misconception: dialogueResult.critical_misconception,
-                  source: 'whatsapp_socratic_flow',
-                  provider: dialogueResult.provider,
-                  model: dialogueResult.model,
-                  sentiment: dialogueResult.sentiment,
-                },
-                updated_at: new Date().toISOString(),
-              },
-              cappedDialogueHistory.length,
-              cappedDialogueHistory.length < dialogueHistory.length
-                ? 'trimmed'
-                : null
-            );
-            if (!turnPersisted) {
-              // Module completion has side effects: it flips Module 01 to
-              // `completed`, unlocks Module 02, and tells the learner they passed.
-              // Every one of those must be gated on a *confirmed* write. If the
-              // evaluation row could not be updated, cascading the unlock would
-              // open Module 02 from a lost turn, and the reply below would claim
-              // "UJI SOKRATIS TUNTAS" for a turn that was never recorded.
-              //
-              // Bail out instead: no unlock, no pass notice, no mirror. The
-              // evaluation row is untouched (still `awaiting_answer` with the old
-              // covered_subtopics), so the learner's next inbound message re-runs
-              // this turn from the stored state and re-attempts the write.
-              console.error(
-                `[webhook:socratic] skipping module unlock and pass notice for topic ${activeTopic.id} because the evaluation turn for ${attempt.id} was not persisted.`
+            const workerEnabled = process.env.HERMES_WORKER_ENABLED === 'true';
+            const messageText = (
+              answerToProcess ||
+              socraticCandidateText ||
+              'Jawaban Sokratis'
+            ).slice(0, 1500);
+
+            if (!workerEnabled) {
+              const { error: recordErr } = await adminClient.rpc(
+                'socratic_record_turn_learner',
+                {
+                  p_learner: learnerId,
+                  p_topic_id: activeTopic.id,
+                  p_expected_version: attempt.dialogue_version ?? 0,
+                  p_message: messageText,
+                  p_persona: personaToUse,
+                  p_dialogue_history: cappedDialogueHistory,
+                  p_quick_result: {
+                    ...dialogueResult,
+                    completionCandidate: true,
+                    covered_subtopics: mergedCoveredSubtopics,
+                  },
+                  p_enqueue_deep: false,
+                  p_source: 'whatsapp_socratic_flow',
+                }
+              );
+
+              if (recordErr?.code === '40001') {
+                await enqueueReply(
+                  '⚠️ _Sesi dialog Anda telah diperbarui dari perangkat lain. Silakan kirimkan kembali tanggapan Anda._'
+                );
+                return;
+              }
+
+              if (recordErr) {
+                console.error(
+                  `[webhook:socratic] Failed to record completion candidate for topic ${activeTopic.id} (worker disabled):`,
+                  recordErr
+                );
+                return;
+              }
+
+              const replySokratis =
+                `${dialogueResult.hermesReply}\n\n` +
+                `━━━━━━━━━━━━━━━━━━━━\n` +
+                `⚠️ *Validasi Hermes Dinonaktifkan*\n` +
+                `_Validasi mendalam Hermes sedang dinonaktifkan di sistem. Tanggapan Anda dicatat, namun Modul 02 belum dapat dibuka._`;
+
+              if (conversation?.id) {
+                try {
+                  const { error: mirrorErr } = await adminClient
+                    .from('messages')
+                    .insert([
+                      {
+                        conversation_id: conversation.id,
+                        message_id: message.id || `wa-in-${Date.now()}`,
+                        sender_type: 'customer',
+                        content_type: 'text',
+                        content_text: socraticCandidateText,
+                        status: 'delivered',
+                      },
+                      {
+                        conversation_id: conversation.id,
+                        sender_type: 'bot',
+                        content_type: 'text',
+                        content_text: replySokratis,
+                        status: 'delivered',
+                      },
+                    ]);
+                  if (mirrorErr) {
+                    console.warn(
+                      '[webhook:socratic] messages mirror note:',
+                      mirrorErr
+                    );
+                  }
+                } catch (e: unknown) {
+                  console.warn('[webhook:socratic] messages mirror note:', e);
+                }
+              }
+
+              await enqueueReply(replySokratis);
+              console.log(
+                `[webhook] Socratic turn recorded with worker disabled for ${senderPhone}`
               );
               return;
             }
 
-            if (Array.isArray(activeTopic.ai_modules)) {
-              const updatedModules = activeTopic.ai_modules.map(
-                (m: LearningPathModule) => {
-                  if (m.moduleNumber === '01') {
-                    return {
-                      ...m,
-                      status: 'completed',
-                      statusLabel: 'Lulus evaluasi nalar Sokratis',
-                    };
-                  }
-                  if (m.moduleNumber === '02') {
-                    return {
-                      ...m,
-                      status: 'active',
-                      statusLabel: 'Siap Praktik',
-                    };
-                  }
-                  return m;
-                }
+            // workerEnabled === true: Enqueue deep evaluation
+            const { error: recordErr } = await adminClient.rpc(
+              'socratic_record_turn_learner',
+              {
+                p_learner: learnerId,
+                p_topic_id: activeTopic.id,
+                p_expected_version: attempt.dialogue_version ?? 0,
+                p_message: messageText,
+                p_persona: personaToUse,
+                p_dialogue_history: cappedDialogueHistory,
+                p_quick_result: {
+                  ...dialogueResult,
+                  completionCandidate: true,
+                  covered_subtopics: mergedCoveredSubtopics,
+                },
+                p_enqueue_deep: true,
+                p_source: 'whatsapp_socratic_flow',
+              }
+            );
+
+            if (recordErr?.code === '40001') {
+              await enqueueReply(
+                '⚠️ _Sesi dialog Anda telah diperbarui dari perangkat lain. Silakan kirimkan kembali tanggapan Anda._'
               );
-              await adminClient
-                .from('topics')
-                .update({
-                  ai_modules: updatedModules,
-                  updated_at: new Date().toISOString(),
-                })
-                .eq('id', activeTopic.id);
+              return;
             }
 
+            if (recordErr) {
+              console.error(
+                `[webhook:socratic] Failed to record completion turn for topic ${activeTopic.id} via socratic_record_turn_learner:`,
+                recordErr
+              );
+              return;
+            }
+
+            const { getSubtopicsForTopic } = await import(
+              '@/lib/ai/socratic-evaluator'
+            );
+            const allSt =
+              socraticSubtopics.length > 0
+                ? socraticSubtopics
+                : getSubtopicsForTopic(activeTopic.title);
+            const totalCoveredCount = mergedCoveredSubtopics.length;
+
             const replySokratis =
-              `${dialogueResult.hermesReply}\n\n` +
+              `Pemahamanmu telah mencakup ${totalCoveredCount}/${allSt.length} area inti ${activeTopic.title}. Jawaban ini menjadi kandidat dan sedang menunggu validasi mendalam Hermes. Modul 02 akan terbuka hanya setelah evaluasi final dinyatakan lulus.\n\n` +
               `━━━━━━━━━━━━━━━━━━━━\n` +
-              `🎉 *UJI SOKRATIS TUNTAS (Skor: ${Math.round(dialogueResult.score * 100)}/100)*\n` +
-              `🔓 *Modul 02 (Aksi Nyata Proyek) Kini Terbuka!*\n` +
-              `Lanjutkan langkahmu di workspace dashboard:\n` +
-              `👉 http://localhost:3000/learning-paths\n\n` +
-              `_Karya nyata menanti eksekusi Anda! 🚀_`;
+              `⏳ *Validasi Mendalam Sedang Berjalan*\n` +
+              `Pamong Hermes sedang menjalankan evaluasi mendalam sebelum membuka Modul 02.\n\n` +
+              `_Notifikasi konfirmasi kelulusan akan dikirimkan segera ke WhatsApp ini setelah evaluasi tuntas._`;
 
             // Cerminkan pesan ke messages table agar terpicu Realtime ke Web Dialog
             if (conversation?.id) {
@@ -1742,9 +1798,6 @@ async function processMessage(
                       message_id: message.id || `wa-in-${Date.now()}`,
                       sender_type: 'customer',
                       content_type: 'text',
-                      // Teks asli yang dikirim pembelajar (mis. "#sokratis"), bukan
-                      // placeholder. `messages` adalah catatan pesan mentah — placeholder
-                      // "(memulai sesi...)" sebelumnya terpampang di web dialog.
                       content_text: socraticCandidateText,
                       status: 'delivered',
                     },
@@ -1769,48 +1822,84 @@ async function processMessage(
 
             await enqueueReply(replySokratis);
             console.log(
-              `[webhook] Socratic dialogue completed & passed via WhatsApp for ${senderPhone}`
+              `[webhook] Socratic candidate recorded & waiting for Hermes deep evaluation for ${senderPhone}`
             );
             return;
           } else {
             // Dialog berlanjut (Turn follow-up berikutnya)
-            const turnPersisted = await persistSocraticTurn(
-              adminClient,
-              attempt.id,
-              activeTopic.id,
-              {
-                answer: answerToProcess, // null untuk tag-only start (nullable)
-                status: 'awaiting_answer',
-                feedback: dialogueResult.feedback,
-                result: {
-                  ...existingResult,
-                  active_persona: personaToUse,
-                  score: dialogueResult.score,
-                  turn_count: turnCount,
-                  dialogue_history: cappedDialogueHistory,
-                  covered_subtopics: mergedCoveredSubtopics,
-                  critical_misconception: dialogueResult.critical_misconception,
-                  source: 'whatsapp_socratic_flow',
-                  provider: dialogueResult.provider,
-                  model: dialogueResult.model,
-                  sentiment: dialogueResult.sentiment,
+            if (isTagOnlyStart || !answerToProcess) {
+              // Skenario Blocker 2: User hanya mengirim '#sokratis' tanpa teks jawaban.
+              // Tetap gunakan persistSocraticTurn untuk inisialisasi sesi awal tanpa melanggar constraint RPC (23514).
+              const turnPersisted = await persistSocraticTurn(
+                adminClient,
+                attempt.id,
+                activeTopic.id,
+                {
+                  answer: answerToProcess, // null untuk tag-only start (nullable)
+                  status: 'awaiting_answer',
+                  feedback: dialogueResult.feedback,
+                  result: {
+                    ...existingResult,
+                    active_persona: personaToUse,
+                    score: dialogueResult.score,
+                    turn_count: turnCount,
+                    dialogue_history: cappedDialogueHistory,
+                    covered_subtopics: mergedCoveredSubtopics,
+                    critical_misconception: dialogueResult.critical_misconception,
+                    source: 'whatsapp_socratic_flow',
+                    provider: dialogueResult.provider,
+                    model: dialogueResult.model,
+                    sentiment: dialogueResult.sentiment,
+                  },
+                  updated_at: new Date().toISOString(),
                 },
-                updated_at: new Date().toISOString(),
-              },
-              cappedDialogueHistory.length,
-              cappedDialogueHistory.length < dialogueHistory.length
-                ? 'trimmed'
-                : null
-            );
-            if (!turnPersisted) {
-              // This is the stuck-dialogue signature: the reply still goes out, but
-              // covered_subtopics never advanced. Log it loudly so the failure is
-              // visible instead of reading as a healthy run in the sync log.
-              console.error(
-                `[webhook:socratic] turn NOT persisted for evaluation ${attempt.id} (topic ${activeTopic.id}); ` +
-                  `covered_subtopics will restart from the stored state next turn. ` +
-                  `Score for this turn was ${dialogueResult.score}.`
+                cappedDialogueHistory.length,
+                cappedDialogueHistory.length < dialogueHistory.length
+                  ? 'trimmed'
+                  : null
               );
+              if (!turnPersisted) {
+                console.error(
+                  `[webhook:socratic] turn NOT persisted for evaluation ${attempt.id} (topic ${activeTopic.id}); ` +
+                    `covered_subtopics will restart from the stored state next turn. ` +
+                    `Score for this turn was ${dialogueResult.score}.`
+                );
+              }
+            } else {
+              // Jawaban pembelajar riil: Rekam via socratic_record_turn_learner secara atomik
+              const messageText = answerToProcess.slice(0, 1500);
+              const { error: recordErr } = await adminClient.rpc(
+                'socratic_record_turn_learner',
+                {
+                  p_learner: learnerId,
+                  p_topic_id: activeTopic.id,
+                  p_expected_version: attempt.dialogue_version ?? 0,
+                  p_message: messageText,
+                  p_persona: personaToUse,
+                  p_dialogue_history: cappedDialogueHistory,
+                  p_quick_result: {
+                    ...dialogueResult,
+                    completionCandidate: false,
+                    covered_subtopics: mergedCoveredSubtopics,
+                  },
+                  p_enqueue_deep: false,
+                  p_source: 'whatsapp_socratic_flow',
+                }
+              );
+
+              if (recordErr?.code === '40001') {
+                await enqueueReply(
+                  '⚠️ _Sesi dialog Anda telah diperbarui dari perangkat lain. Silakan kirimkan kembali tanggapan Anda._'
+                );
+                return;
+              }
+
+              if (recordErr) {
+                console.error(
+                  `[webhook:socratic] turn NOT persisted via socratic_record_turn_learner for evaluation ${attempt.id} (topic ${activeTopic.id}):`,
+                  recordErr
+                );
+              }
             }
 
             // Tambahkan progress info ke pesan WA

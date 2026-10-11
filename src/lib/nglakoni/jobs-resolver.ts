@@ -1,6 +1,6 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   generateSocraticQuestion,
-  evaluateSocraticAnswer,
   getSubtopicsForTopic,
 } from '@/lib/ai/socratic-evaluator';
 import {
@@ -9,7 +9,13 @@ import {
 } from '@/lib/ai/vision-evaluator';
 import { PROOF_BUCKET } from '@/lib/nglakoni/domain';
 
-export async function resolvePendingNglakoniJobs(session: any) {
+export interface ResolverSession {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  db: SupabaseClient | any;
+  [key: string]: unknown;
+}
+
+export async function resolvePendingNglakoniJobs(session: ResolverSession) {
   try {
     const workerId = `nextjs-inline-worker-${Date.now()}`;
     const { data: claimedJobs, error: claimErr } = await session.db.rpc('nglakoni_claim', {
@@ -21,7 +27,7 @@ export async function resolvePendingNglakoniJobs(session: any) {
       id: string;
       task_type: string;
       attempts: number;
-      payload?: Record<string, any>;
+      payload?: Record<string, unknown>;
     }>) {
       if (job.task_type === 'module-question') {
         const attemptId = job.payload?.attemptId;
@@ -45,7 +51,7 @@ export async function resolvePendingNglakoniJobs(session: any) {
         const subtopics = getSubtopicsForTopic(topicTitle);
 
         // Formulate rigorous question via Hermes AI
-        const question = await generateSocraticQuestion({
+        const { question, provider, model } = await generateSocraticQuestion({
           topicTitle,
           subtopics,
           previousFeedback: attempt.feedback,
@@ -58,49 +64,33 @@ export async function resolvePendingNglakoniJobs(session: any) {
           p_result: {
             status: 'awaiting_answer',
             question,
-            provider: 'hermes_nous_research',
+            provider,
+            model,
           },
           p_retry: false,
         });
       } else if (job.task_type === 'module-answer') {
+        // Legacy drain (Fase 3): no new module-answer jobs are created — the web
+        // path now enqueues socratic-deep-evaluation via
+        // socratic_submit_module_answer (037). This handler only exists to
+        // unblock attempts stranded in status='evaluating' by a PATCH request
+        // that died between enqueue and the old inline resolution. It never
+        // evaluates and never unlocks; it resets the attempt so the learner can
+        // resubmit through the deep-evaluation flow.
         const attemptId = job.payload?.attemptId;
-        if (!attemptId) continue;
-
-        const { data: attempt } = await session.db
-          .from('module_evaluations')
-          .select('id, topic_id, question, answer, feedback, status')
-          .eq('id', attemptId)
-          .maybeSingle();
-
-        if (!attempt || !attempt.answer) continue;
-
-        const { data: topic } = await session.db
-          .from('topics')
-          .select('id, title, description, desired_outcome, ai_modules')
-          .eq('id', attempt.topic_id)
-          .maybeSingle();
-
-        const topicTitle = topic?.title || 'Topik Belajar';
-
-        // Rigorous evaluation via Hermes AI Socratic Evaluator
-        const evalResult = await evaluateSocraticAnswer({
-          topicTitle,
-          question: attempt.question || 'Jelaskan konsep dasar topik ini.',
-          answer: attempt.answer,
-        });
+        if (attemptId) {
+          await session.db
+            .from('module_evaluations')
+            .update({ status: 'awaiting_answer', updated_at: new Date().toISOString() })
+            .eq('id', attemptId)
+            .eq('status', 'evaluating');
+        }
 
         await session.db.rpc('nglakoni_finish', {
           p_job: job.id,
           p_worker: workerId,
           p_lease: job.attempts,
-          p_result: {
-            status: evalResult.passed ? 'passed' : 'rejected',
-            score: evalResult.score,
-            confidence: evalResult.confidence,
-            critical_misconception: evalResult.critical_misconception,
-            feedback: evalResult.feedback,
-            provider: 'hermes_nous_research',
-          },
+          p_result: { status: 'inconclusive', feedback: 'Migrated to deep evaluation; please resubmit.' },
           p_retry: false,
         });
       } else if (job.task_type === 'proof-vision' || job.task_type === 'proof-upload') {
@@ -260,6 +250,21 @@ export async function resolvePendingNglakoniJobs(session: any) {
           },
           p_retry: false,
         });
+      } else {
+        // Job yang bukan wewenang inline worker (mis. socratic-deep-evaluation milik
+        // bridge Python). Jangan ditahan di lock 180s — lepas segera dan kembalikan
+        // attempts agar retry budget job tidak terbakar oleh klaim tak sengaja.
+        await session.db
+          .from('jobs')
+          .update({
+            status: 'queued',
+            locked_by: null,
+            lock_until: null,
+            attempts: Math.max(0, job.attempts - 1),
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', job.id)
+          .eq('locked_by', workerId);
       }
     }
   } catch (err) {
