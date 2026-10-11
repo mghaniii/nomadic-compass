@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { evaluateSocraticAnswer, continueSocraticDialogue, getSubtopicsForTopic } from './socratic-evaluator';
+import {
+  evaluateSocraticAnswer,
+  continueSocraticDialogue,
+  getSubtopicsForTopic,
+  generateSocraticQuestion,
+} from './socratic-evaluator';
 import { aiGateway } from './gateway';
 
 describe('evaluateSocraticAnswer', () => {
@@ -548,6 +553,43 @@ describe('continueSocraticDialogue', () => {
       expect(userMsg?.content).toContain('<learner_response>');
       expect(userMsg?.content).toContain('Primary key adalah kolom unik');
       expect(result.newlyCoveredSubtopics).toEqual(['Definisi & prinsip fundamental topik']);
+    });
+  });
+
+  describe('generateSocraticQuestion', () => {
+    it('mengembalikan question, provider, dan model riil dari AI Gateway saat sukses', async () => {
+      vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: 'Jelaskan bagaimana event loop menangani microtask versus macrotask?',
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 120,
+      });
+
+      const res = await generateSocraticQuestion({
+        topicTitle: 'JavaScript Dasar',
+        subtopics: ['Event Loop', 'Microtasks'],
+      });
+
+      expect(res.question).toBe(
+        'Jelaskan bagaimana event loop menangani microtask versus macrotask?'
+      );
+      expect(res.provider).toBe('groq');
+      expect(res.model).toBe('llama-3.3-70b-versatile');
+    });
+
+    it('mengembalikan deterministic-fallback saat AI Gateway gagal atau graceful fallback', async () => {
+      vi.spyOn(aiGateway, 'chat').mockRejectedValueOnce(
+        new Error('AI Gateway unavailable')
+      );
+
+      const res = await generateSocraticQuestion({
+        topicTitle: 'JavaScript Dasar',
+        subtopics: ['Closure', 'Lexical Scope'],
+      });
+
+      expect(res.question).toContain('Closure dan Lexical Scope');
+      expect(res.provider).toBe('deterministic-fallback');
+      expect(res.model).toBe('deterministic');
     });
   });
 });
