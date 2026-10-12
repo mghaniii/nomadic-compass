@@ -1302,6 +1302,15 @@ learner passes and whether Module 02 opens. Old dialogue versions, changed
 module hashes, invalid JSON, provider failures, and timeouts cannot unlock a
 module.
 
+**Channel invariance (Web + WhatsApp).** Every channel that can graduate a
+Module 01 evaluation — the web Horizon path and the WhatsApp chat path — must
+route its completion through the `socratic-deep-evaluation` durable job and
+the fenced `socratic_finish_evaluation` RPC. No channel is permitted to write
+`ai_modules` or declare Module 02 open inline from a fast-path result. When
+`HERMES_WORKER_ENABLED=false`, deep evaluation is disabled and Module 02 does
+not unlock on any channel — this is the intended fail-closed behavior, not a
+degraded mode.
+
 ## 4.1 Function Calling Tools
 
 ### `trigger_active_recall_quiz(topic_id)`
