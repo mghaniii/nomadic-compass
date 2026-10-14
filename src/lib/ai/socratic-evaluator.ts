@@ -414,8 +414,11 @@ export async function continueSocraticDialogue(
   // Dilewati untuk tag-only start: `#sokratis` murni adalah permintaan mulai
   // sesi, bukan jawaban singkat. Menandainya "Stuck" akan memalsukan
   // `reflections` dan skor pembelajar.
+  // PENGECUALIAN: Mode lecture adalah mode tanya-jawab/penjelasan materi,
+  // bukan evaluasi pemahaman. Input ringkas ("jelaskan", "apa itu DB?") sah
+  // sebagai pemicu kuliah dan tidak boleh dihukum.
   const wordCount = trimmed.split(/\s+/).filter(w => w.length > 0).length;
-  if (!isTagOnlyStart && (trimmed.length < 10 || wordCount < 3)) {
+  if (persona !== 'lecture' && !isTagOnlyStart && (trimmed.length < 10 || wordCount < 3)) {
     const lastHermesQuestion = [...(history || [])]
       .reverse()
       .find(h => h.role === 'hermes')?.text || 'pertanyaan sebelumnya';
@@ -429,9 +432,6 @@ export async function continueSocraticDialogue(
       shortReprimand =
         `Waduh santai sih santai sob, tapi jawabannya kependekan nih hehe.\n\n` +
         `Yuk elaborasi dikit lagi, bayangin kamu lagi cerita ke kawan semeja. Coba lagi ya: *${lastHermesQuestion}*`;
-    } else if (persona === 'lecture') {
-      shortReprimand =
-        `Jawaban terlalu ringkas untuk dinilai secara akademis. Mohon elaborasi alur logika Anda kembali:\n\n*${lastHermesQuestion}*`;
     } else {
       shortReprimand =
         `Hmm, jawaban itu masih terlalu singkat untuk bisa kita catat sebagai pemahaman ya.\n\n` +
@@ -522,8 +522,8 @@ export async function continueSocraticDialogue(
 - Gaya Bicara: Akademis, lugas, terstruktur, to-the-point tanpa basa-basi.
 - Metode: Berikan penjelasan konseptual LANGSUNG dan TUNTAS dari hulu ke hilir menggunakan poin-poin terstruktur.
 - MODE KULIAH: Di mode ini, JAWAB SEMUA pertanyaan secara komprehensif tanpa memotong dengan pertanyaan balik evaluasi.
-  Pengguna sedang belajar menyerap materi — bukan sesi ujian. Setelah penjelasan, tutup dengan 1 kalimat pembuka diskusi lanjutan jika pengguna mau (opsional).
-- Evaluasi sub-topik TETAP dicatat jika pengguna menyebutkannya dalam pertanyaannya, namun jangan paksa kemajuan seperti sesi Sokratis.`;
+  Pengguna sedang belajar menyerap materi — bukan sesi ujian. Setelah penjelasan, WAJIB tutup dengan tepat satu kalimat undangan diskusi (contoh: "Apakah ada bagian yang ingin diperdalam?"), JANGAN mengubahnya menjadi pertanyaan evaluasi.
+- COVERAGE: Dalam mode lecture "newlyCoveredSubtopics" WAJIB [] selalu. Mode ini untuk menyerap materi, BUKAN menjalankan gerbang kelulusan — pencapaian sub-topik hanya sah dari penalaran pembelajar sendiri di sesi evaluasi (sokratis/santai/sarkas).`;
   } else {
     personaDirective = `=== INSTRUKSI KHUSUS PERSONA: PAMONG SOKRATIS (REFLEKTIF & DIALEKTIS) ===
 - Identitas Anda: Pamong bijaksana dari Nusantara, mengedepankan dialektika reflektif mendalam.
@@ -565,6 +565,7 @@ ${uncoveredSubtopics.length > 0 ? uncoveredSubtopics.map(st => `  [BELUM] ${st}`
 3. Arahkan ke Sub-Topik Berikutnya (WAJIB jika belum lulus):
    - Pilih 1 sub-topik dari daftar "BELUM dicakup" yang paling logis dibahas berikutnya.
    - Ajukan 1 pertanyaan mengalir yang menyambung dari jawaban sebelumnya ke sub-topik tersebut (sesuai gaya persona aktif).
+   - [PENGECUALIAN] Persona 'lecture': JANGAN ajukan pertanyaan evaluasi balik. Mode ini menjawab komprehensif lalu menutup dengan undangan diskusi (lihat directive persona). Aturan #3 tidak berlaku saat persona aktif = lecture.
 
 4. Kriteria Kandidat Kelulusan (isCompleted: true) — HANYA jika KEDUANYA terpenuhi:
    a. Jumlah sub-topik tercakup (coveredSubtopics + newlyCoveredSubtopics) >= ${minToPass} (${minToPass}/${allSubtopics.length})
@@ -701,15 +702,25 @@ Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
       parsed.isCompleted = false;
     }
 
-    const newlyCovered: string[] = Array.isArray(parsed.newlyCoveredSubtopics)
-      ? (parsed.newlyCoveredSubtopics as unknown[]).filter(
-          (s): s is string => typeof s === 'string' && allSubtopics.includes(s)
-        )
-      : [];
+    // Mode lecture adalah mode menyerap materi, BUKAN gerbang kelulusan.
+    // Sub-topik hanya boleh tercakup via penalaran pembelajar di sesi
+    // evaluasi (sokratis/santai/sarkas). LLM tidak boleh mengisi coverage
+    // dari monolog penjelasannya sendiri (PRD §9.4: LLM bukan otoritas final).
+    const newlyCovered: string[] = persona === 'lecture'
+      ? []
+      : (Array.isArray(parsed.newlyCoveredSubtopics)
+          ? (parsed.newlyCoveredSubtopics as unknown[]).filter(
+              (s): s is string => typeof s === 'string' && allSubtopics.includes(s)
+            )
+          : []);
 
     const totalCoveredCount = coveredSubtopics.length + newlyCovered.length;
-    // isCompleted hanya true jika ≥ minToPass sub-topik tercakup DAN AI setuju
-    const isCompleted = totalCoveredCount >= minToPass && Boolean(parsed.isCompleted);
+    // isCompleted hanya true jika ≥ minToPass sub-topik tercakup DAN AI setuju,
+    // serta DILARANG lulus dalam mode lecture (harus via sesi evaluasi).
+    const isCompleted =
+      persona !== 'lecture' &&
+      totalCoveredCount >= minToPass &&
+      Boolean(parsed.isCompleted);
 
     // SEC-VAULT-04: Skor dari LLM adalah USULAN, bukan otoritas.
     // Kategori A: sub-topik tercakup sedikit tapi LLM mengklaim lulus — sinyal

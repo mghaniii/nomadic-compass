@@ -556,6 +556,145 @@ describe('continueSocraticDialogue', () => {
     });
   });
 
+  // ============================================================
+  // Persona Lecture / Mode Kuliah Langsung (Fix Persona Lecture)
+  // ============================================================
+  describe('continueSocraticDialogue — persona lecture (kuliah langsung)', () => {
+    beforeEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it('masukan ringkas (misal "jelaskan") TIDAK memicu guard jawaban terlalu singkat', async () => {
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.5,
+          hermesReply: 'Variabel adalah penanda bernama yang merujuk lokasi memori...',
+          feedback: 'Penjelasan langsung diberikan dalam mode kuliah.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [],
+          sentiment: { state: 'Tenang', calm_score: 80, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'jelaskan', // 8 char, 1 kata → sebelum fix tertembak guard
+        turnCount: 1,
+        persona: 'lecture',
+      });
+
+      expect(chatSpy).toHaveBeenCalled();
+      expect(result.hermesReply).not.toContain('terlalu singkat');
+      expect(result.sentiment?.state).not.toBe('Stuck');
+      expect(result.score).toBe(0.5);
+    });
+
+    it('memaksa newlyCoveredSubtopics: [] dan isCompleted: false meskipun LLM mengklaim kelulusan', async () => {
+      vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: true,
+          score: 0.95,
+          hermesReply: 'Berikut penjelasan komprehensif mengenai closure...',
+          feedback: 'Penjelasan tuntas diberikan.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [
+            'Definisi & prinsip fundamental topik',
+            'Sintaks, struktur, atau mekanisme inti',
+            'Contoh kasus penggunaan nyata',
+            'Batasan, error umum, atau best practice',
+          ],
+          sentiment: { state: 'Tenang', calm_score: 90, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'Tolong jelaskan secara lengkap dari konsep dasar sampai best practice.',
+        turnCount: 1,
+        persona: 'lecture',
+      });
+
+      // Mode kuliah tidak mencatat progres kelulusan subtopik dari monolog dosen
+      expect(result.newlyCoveredSubtopics).toEqual([]);
+      expect(result.isCompleted).toBe(false);
+    });
+
+    it('menolak isCompleted: true meskipun subtopik historis sudah memenuhi syarat kelulusan', async () => {
+      vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: true,
+          score: 0.9,
+          hermesReply: 'Berikut ringkasan materi lanjutannya...',
+          feedback: 'Semua materi dijelaskan.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [],
+          sentiment: { state: 'Tenang', calm_score: 85, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      const result = await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'Saya ingin tanya materi tambahan ini.',
+        turnCount: 3,
+        coveredSubtopics: [
+          'Definisi & prinsip fundamental topik',
+          'Sintaks, struktur, atau mekanisme inti',
+          'Contoh kasus penggunaan nyata',
+        ], // 3 dari 4 = 75% (>= minToPass)
+        persona: 'lecture',
+      });
+
+      // Tetap dilarang lulus saat mode aktif adalah lecture (harus via sesi evaluasi aktif)
+      expect(result.isCompleted).toBe(false);
+    });
+
+    it('menyuntikkan klausul pengecualian aturan §3 dan penutup wajib pada system prompt', async () => {
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.5,
+          hermesReply: 'Penjelasan singkat...',
+          feedback: 'Selesai.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [],
+          sentiment: { state: 'Tenang', calm_score: 80, cognitive_friction_detected: false },
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'Jelaskan konsep hoisting.',
+        turnCount: 1,
+        persona: 'lecture',
+      });
+
+      expect(chatSpy).toHaveBeenCalled();
+      const calledMessages = chatSpy.mock.calls[0][0].messages;
+      const systemPrompt = calledMessages.find((m) => m.role === 'system')?.content || '';
+      expect(systemPrompt).toContain('INSTRUKSI KHUSUS PERSONA: KULIAH LANGSUNG');
+      expect(systemPrompt).toContain('[PENGECUALIAN] Persona \'lecture\': JANGAN ajukan pertanyaan evaluasi balik');
+      expect(systemPrompt).toContain('WAJIB tutup dengan tepat satu kalimat undangan diskusi');
+      expect(systemPrompt).toContain('Dalam mode lecture "newlyCoveredSubtopics" WAJIB [] selalu');
+    });
+  });
+
   describe('generateSocraticQuestion', () => {
     it('mengembalikan question, provider, dan model riil dari AI Gateway saat sukses', async () => {
       vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
