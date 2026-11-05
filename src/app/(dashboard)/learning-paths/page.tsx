@@ -22,7 +22,7 @@ export default function LearningPathsPage() {
   const { profile } = useAuth();
   const userName = profile?.full_name?.split(' ')[0] || 'Pembelajar';
 
-  const { data, loading, addLearningTarget, activateTarget, deleteTarget, restoreTarget, hardDeleteTarget, cancelActiveTarget, refetch } = useLearningPaths(userName);
+  const { data, loading, addLearningTarget, activateTarget, deleteTarget, restoreTarget, hardDeleteTarget, cancelActiveTarget, refetch, rateLimitUntil } = useLearningPaths(userName);
   const [isGenerating, setIsGenerating] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [voiceSubmitting, setVoiceSubmitting] = useState(false);
@@ -110,11 +110,25 @@ export default function LearningPathsPage() {
     }
   };
 
-  const handleGenerateTarget = async (prompt: string, mode: 'socratic' | 'lecture') => {
+  const handleGenerateTarget = async (
+    prompt: string,
+    mode: 'socratic' | 'lecture',
+    file?: File | null
+  ) => {
     setIsGenerating(true);
     try {
-      await addLearningTarget(prompt, mode);
-      toast.success('Target kurikulum berhasil dibuat dan diantrekan ke backlog!');
+      const result = await addLearningTarget(prompt, mode, file);
+      if (result?.warning) {
+        toast.warning(result.warning);
+      }
+      if (result?.syllabusTruncated) {
+        toast.warning(
+          'Silabus lebih panjang dari 25.000 karakter — hanya bagian awal dokumen yang dipakai untuk merancang modul. Bagi berkas jika ingin seluruh materi tercakup.'
+        );
+      }
+      toast.success('Target kurikulum aktif! Modul Tri-Nga siap dipelajari di sprint belajar Anda.');
+    } catch (err) {
+      toast.error((err as Error).message || 'Gagal membuat target kurikulum. Silakan coba lagi.');
     } finally {
       setIsGenerating(false);
     }
@@ -240,6 +254,7 @@ export default function LearningPathsPage() {
       <CurriculumBreakdownGenerator
         onGenerate={handleGenerateTarget}
         isGenerating={isGenerating}
+        rateLimitUntil={rateLimitUntil}
       />
 
       {/* SECTION 2: ACTIVE CURRICULUM SPRINT (Sprint #04) */}

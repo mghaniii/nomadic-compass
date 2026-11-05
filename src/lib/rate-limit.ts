@@ -143,6 +143,12 @@ export const RATE_LIMITS = {
    *  polling a handful of times while diagnosing, without turning the
    *  endpoint into a free inference faucet. */
   hermesHealth: { limit: 10, windowMs: 60_000 },
+  /** Pemotongan kurikulum AI ("Minta AI Potong Modul"). Setiap request
+   *  menjalankan satu inferensi JSON 3.000 token + parsing berkas, jadi
+   *  6/menit per pembelajaran jauh di atas kecepatan tulis manusia,
+   *  namun cukup untuk membatasi kebocoran kuota free provider akibat
+   *  klik-tombol berulang atau skrip. */
+  curriculumBreakdown: { limit: 6, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

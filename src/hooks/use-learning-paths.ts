@@ -14,6 +14,8 @@ export function useLearningPaths(userName = 'Pembelajar') {
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  /** Unix ms hingga rate-limit breakdown reset; komponen memakainya untuk countdown tombol. */
+  const [rateLimitUntil, setRateLimitUntil] = useState(0);
   const fetchData = useCallback(async () => {
     try { const result = await learningRequest<LearningPathsPageData>('/api/horizon/learning-paths'); setData(result); setError(null); }
     catch (err) { setError((err as Error).message); }
@@ -25,17 +27,48 @@ export function useLearningPaths(userName = 'Pembelajar') {
     const timer = setInterval(() => { if (!document.hidden) void fetchData(); }, 10000);
     return () => { clearInterval(timer); window.removeEventListener('focus', fetchData); };
   }, [fetchData]);
-  const addLearningTarget = useCallback(async (title: string, mode: 'socratic' | 'lecture' = 'socratic') => {
+  const addLearningTarget = useCallback(async (title: string, mode: 'socratic' | 'lecture' = 'socratic', file?: File | null) => {
     let aiModules: LearningPathModule[] | undefined;
-    const response = await fetch('/api/horizon/learning-paths/breakdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), mode }) });
-    if (!response.ok) throw new Error('Kurikulum belum dapat disiapkan. Silakan coba lagi.');
+    let fallbackWarning: string | undefined;
+
+    // Pemotongan modul AI: JSON untuk topik bebas, FormData saat ada berkas silabus
+    let response: Response;
+    if (file) {
+      const formData = new FormData();
+      formData.append('title', title.trim());
+      formData.append('mode', mode);
+      formData.append('file', file);
+      response = await fetch('/api/horizon/learning-paths/breakdown', { method: 'POST', body: formData });
+    } else {
+      response = await fetch('/api/horizon/learning-paths/breakdown', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ title: title.trim(), mode }) });
+    }
+    if (!response.ok) {
+      const errJson = await response.json().catch(() => null);
+      if (response.status === 429 && typeof errJson?.retry_after_seconds === 'number') {
+        setRateLimitUntil(Date.now() + errJson.retry_after_seconds * 1000);
+        throw new Error(
+          `Terlalu sering membuat kurikulum baru. Coba lagi dalam ${errJson.retry_after_seconds} detik.`
+        );
+      }
+      throw new Error(errJson?.error || 'Kurikulum belum dapat disiapkan. Silakan coba lagi.');
+    }
     const generated = await response.json();
     if (Array.isArray(generated.modules)) aiModules = generated.modules;
-    const created = await learningRequest<{ id: string }>('/api/horizon/learning-paths', 'POST', { title: title.trim(), aiModules,
+    if (generated.source === 'fallback' || generated.warning) fallbackWarning = generated.warning;
+    const syllabusTruncated = Boolean(generated.syllabusTruncated);
+
+    // Judul target: usulan AI dari analisis isi silabus bila ada & valid,
+    // jika tidak (mode topik bebas / fallback AI) pakai teks textarea pengguna.
+    let targetTitle = title.trim();
+    if (typeof generated.topicTitle === 'string' && generated.topicTitle.trim().length >= 3) {
+      targetTitle = generated.topicTitle.trim();
+    }
+
+    const created = await learningRequest<{ id: string }>('/api/horizon/learning-paths', 'POST', { title: targetTitle, aiModules,
       description: 'Kurikulum pembelajaran mandiri', desiredOutcome: 'Terapkan konsep dalam karya nyata yang dapat dijelaskan.' });
     await learningRequest('/api/horizon/learning-paths', 'PATCH', { targetId: created.id });
     await fetchData();
-    return true;
+    return { fallback: Boolean(fallbackWarning), warning: fallbackWarning, syllabusTruncated };
   }, [fetchData]);
   const activateTarget = useCallback(async (targetId: string) => {
     // 0ms Optimistic Transition: perbarui UI kartu sprint dan backlog seketika
@@ -168,5 +201,5 @@ export function useLearningPaths(userName = 'Pembelajar') {
     await fetchData();
     return true;
   }, [fetchData]);
-  return { data, loading, error, addLearningTarget, activateTarget, deleteTarget, restoreTarget, hardDeleteTarget, cancelActiveTarget, refetch: fetchData };
+  return { data, loading, error, addLearningTarget, activateTarget, deleteTarget, restoreTarget, hardDeleteTarget, cancelActiveTarget, refetch: fetchData, rateLimitUntil };
 }

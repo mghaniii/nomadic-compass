@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import {
   Zap,
   Paperclip,
@@ -13,12 +13,28 @@ import {
   Brain,
   Database,
   Cpu,
+  Timer,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 interface CurriculumBreakdownGeneratorProps {
-  onGenerate: (prompt: string, mode: 'socratic' | 'lecture') => Promise<boolean | void>;
+  onGenerate: (
+    prompt: string,
+    mode: 'socratic' | 'lecture',
+    file?: File | null
+  ) => Promise<boolean | void>;
   isGenerating?: boolean;
+  /** Unix ms kapan rate-limit reset; tombol menampilkan countdown selama ini. */
+  rateLimitUntil?: number;
+}
+
+const ALLOWED_FILE_EXTENSIONS = ['pdf', 'txt', 'md'];
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 const INSPIRATION_CHIPS = [
@@ -47,13 +63,31 @@ const INSPIRATION_CHIPS = [
 export function CurriculumBreakdownGenerator({
   onGenerate,
   isGenerating = false,
+  rateLimitUntil,
 }: CurriculumBreakdownGeneratorProps) {
   const [prompt, setPrompt] = useState('');
   const [mode, setMode] = useState<'socratic' | 'lecture'>('socratic');
-  const [uploadedFileName, setUploadedFileName] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState<string | null>(null);
   const [successNotif, setSuccessNotif] = useState(false);
   const [generatingStep, setGeneratingStep] = useState<0 | 1 | 2 | 3>(0);
+  const [now, setNow] = useState(() => Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Countdown rate-limit: setState hanya terjadi dalam callback interval
+  // (bukan sinkron di body effect), mengikuti pola langganan sumber eksternal.
+  useEffect(() => {
+    if (!rateLimitUntil) return;
+    const interval = setInterval(() => {
+      const t = Date.now();
+      setNow(t);
+      if (t >= rateLimitUntil) clearInterval(interval);
+    }, 500);
+    return () => clearInterval(interval);
+  }, [rateLimitUntil]);
+
+  const countdownSeconds = Math.max(0, Math.ceil(((rateLimitUntil ?? 0) - now) / 1000));
+  const isRateLimited = countdownSeconds > 0;
 
   const handleChipClick = (chipText: string) => {
     setPrompt(chipText);
@@ -61,23 +95,50 @@ export function CurriculumBreakdownGenerator({
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
-      setUploadedFileName(file.name);
-      if (!prompt.trim()) {
-        setPrompt(`Silabus materi dari file ${file.name}: pelajari modul bertahap dari pemahaman konsep ke verifikasi kode.`);
-      }
+    if (!file) return;
+
+    const ext = (file.name.split('.').pop() || '').toLowerCase();
+    if (!ALLOWED_FILE_EXTENSIONS.includes(ext)) {
+      setFileError(
+        `Format ".${ext || 'tanpa-ekstensi'}" tidak didukung. Gunakan ${ALLOWED_FILE_EXTENSIONS.map((x) => `.${x.toUpperCase()}`).join(' / ')}.`
+      );
+      e.target.value = '';
+      return;
     }
+    if (file.size > MAX_FILE_BYTES) {
+      setFileError('Ukuran berkas melebihi batas 10 MB.');
+      e.target.value = '';
+      return;
+    }
+
+    setFileError(null);
+    setSelectedFile(file);
+    // Judul target otomatis dari nama berkas (bukan kalimat templat) hanya jika
+    // pengguna belum menulis topik sendiri; tetap bisa diedit di textarea.
+    if (!prompt.trim()) {
+      const baseName = file.name
+        .replace(/\.[^.]+$/, '')
+        .replace(/[_-]+/g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim();
+      setPrompt(baseName || `Silabus ${file.name}`);
+    }
+  };
+
+  const handleRemoveFile = () => {
+    setSelectedFile(null);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!prompt.trim() || isGenerating) return;
+    if (!prompt.trim() || isGenerating || isRateLimited) return;
 
     try {
       setGeneratingStep(1); // Validating
       await new Promise((r) => setTimeout(r, 400));
       setGeneratingStep(2); // AI Generating
-      await onGenerate(prompt, mode);
+      await onGenerate(prompt, mode, selectedFile);
       setGeneratingStep(3); // Saving
       await new Promise((r) => setTimeout(r, 500));
       setSuccessNotif(true);
@@ -86,7 +147,8 @@ export function CurriculumBreakdownGenerator({
         setGeneratingStep(0);
       }, 3000);
       setPrompt('');
-      setUploadedFileName(null);
+      setSelectedFile(null);
+      if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err) {
       console.error(err);
       setGeneratingStep(0);
@@ -125,19 +187,30 @@ export function CurriculumBreakdownGenerator({
             className="w-full bg-transparent border-0 resize-none text-[15px] leading-relaxed text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] focus:outline-none"
           />
 
-          {uploadedFileName && (
+          {selectedFile && (
             <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#ffffff] dark:bg-[#101c1e] text-[12px] text-[#496457] dark:text-[#95d5b2] font-medium w-fit my-1 border border-[#cbead9] dark:border-white/10">
               <FileText className="h-3.5 w-3.5" />
-              <span>Berkas: {uploadedFileName}</span>
+              <span>
+                Berkas: {selectedFile.name} • {formatFileSize(selectedFile.size)}
+              </span>
               <button
                 type="button"
-                onClick={() => setUploadedFileName(null)}
+                onClick={handleRemoveFile}
                 className="text-muted-foreground hover:text-red-600 ml-1"
                 title="Hapus berkas"
               >
                 ×
               </button>
             </div>
+          )}
+
+          {fileError && (
+            <p
+              role="alert"
+              className="text-[12px] font-medium text-[#a44a36] dark:text-[#fca5a5] -mt-2"
+            >
+              {fileError}
+            </p>
           )}
 
           {/* Inner Action Dock */}
@@ -197,13 +270,18 @@ export function CurriculumBreakdownGenerator({
             {/* Primary CTA Button */}
             <button
               type="submit"
-              disabled={!prompt.trim() || isGenerating}
+              disabled={!prompt.trim() || isGenerating || isRateLimited}
               className={cn(
                 'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16282d] dark:bg-[#1f4048] text-white text-[13px] font-semibold shadow-xs hover:bg-[#2c3e43] dark:hover:bg-[#27525d] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
                 successNotif && 'bg-[#496457]'
               )}
             >
-              {isGenerating && generatingStep === 1 ? (
+              {isRateLimited ? (
+                <>
+                  <Timer className="h-4 w-4 animate-pulse text-[#cbead9]" />
+                  <span>Coba lagi dalam {countdownSeconds} detik</span>
+                </>
+              ) : isGenerating && generatingStep === 1 ? (
                 <>
                   <Cpu className="h-4 w-4 animate-pulse text-[#cbead9]" />
                   <span>Memvalidasi Topik...</span>

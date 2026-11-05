@@ -1,12 +1,18 @@
 import { NextResponse } from 'next/server';
 import { createHash } from 'crypto';
-import zlib from 'zlib';
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { getOrCreateLearnerId } from '@/lib/horizon/service';
 import { generateBatchEmbeddings, isAzureEmbeddingConfigured } from '@/lib/ai/azure-embedding';
 import { aiGateway } from '@/lib/ai/gateway';
 import { extractText as extractPdfTextUnpdf } from 'unpdf';
+import {
+  extractPdfTextFallback,
+  isHumanReadable,
+} from '@/lib/horizon/extract-document';
+
+// Re-export untuk konsumsi lama (mis. route.test.ts) setelah pemindahan ke shared lib
+export { extractPdfTextFallback, isHumanReadable };
 
 const FALLBACK_AUTH_ID = '00000000-0000-0000-0000-000000000001';
 
@@ -123,140 +129,6 @@ export function chunkDocumentText(
   }
 
   return chunks;
-}
-
-/**
- * Helper to check if string contains meaningful human text rather than binary noise
- */
-function isHumanReadable(text: string): boolean {
-  if (!text || text.length < 2) return false;
-  // Strip common punctuation and spaces
-  const clean = text.replace(/[^a-zA-Z0-9\s.,!?:;()\-/'"&]/g, '');
-  // At least 60% of characters should be alphanumeric or standard punctuation/spaces
-  return clean.length / text.length >= 0.6;
-}
-
-/**
- * Extract text from PDF buffer:
- * 1. Handles FlateDecode compressed binary streams using native zlib.
- * 2. Parses PostScript text operators: (text) Tj and [(text) ... (text)] TJ.
- * 3. Parses hex-encoded strings <...> Tj.
- * 4. Strictly filters out binary stream garbage so only clean human text is indexed.
- */
-export function extractPdfTextFallback(buffer: Buffer): string {
-  const textBlocks: string[] = [];
-
-  // 1. Check uncompressed text outside streams
-  const raw = buffer.toString('latin1');
-  const tjRegex = /\(([^)]+)\)\s*T[jJ]/g;
-  let match: RegExpExecArray | null;
-  while ((match = tjRegex.exec(raw)) !== null) {
-    const extracted = match[1].replace(/\\([()\\])/g, '$1').trim();
-    if (isHumanReadable(extracted) && extracted.length > 2) {
-      textBlocks.push(extracted);
-    }
-  }
-
-  // 2. Scan and decompress binary FlateDecode streams
-  let searchIdx = 0;
-  while (searchIdx < buffer.length) {
-    const streamStart = buffer.indexOf('stream', searchIdx);
-    if (streamStart === -1) break;
-
-    // Stream content starts after 'stream\r\n' or 'stream\n'
-    let contentStart = streamStart + 6;
-    if (buffer[contentStart] === 0x0d && buffer[contentStart + 1] === 0x0a) {
-      contentStart += 2;
-    } else if (buffer[contentStart] === 0x0a || buffer[contentStart] === 0x0d) {
-      contentStart += 1;
-    }
-
-    const streamEnd = buffer.indexOf('endstream', contentStart);
-    if (streamEnd === -1) break;
-
-    let contentEnd = streamEnd;
-    if (contentEnd > contentStart && buffer[contentEnd - 1] === 0x0a) contentEnd--;
-    if (contentEnd > contentStart && buffer[contentEnd - 1] === 0x0d) contentEnd--;
-
-    if (contentEnd > contentStart) {
-      const streamSlice = buffer.subarray(contentStart, contentEnd);
-      let decompressed: Buffer | null = null;
-      try {
-        decompressed = zlib.inflateSync(streamSlice);
-      } catch {
-        try {
-          decompressed = zlib.inflateRawSync(streamSlice);
-        } catch {
-          decompressed = null;
-        }
-      }
-
-      if (decompressed) {
-        const decStr = decompressed.toString('latin1');
-
-        // Extract from (text) Tj
-        const decTjRegex = /\(([^)]+)\)\s*T[jJ]/g;
-        let decMatch: RegExpExecArray | null;
-        while ((decMatch = decTjRegex.exec(decStr)) !== null) {
-          const extracted = decMatch[1].replace(/\\([()\\])/g, '$1').trim();
-          if (isHumanReadable(extracted) && extracted.length > 1) {
-            textBlocks.push(extracted);
-          }
-        }
-
-        // Extract from [(part1) kerning (part2)] TJ
-        const decTjArrayRegex = /\[([^\]]+)\]\s*TJ/g;
-        let arrayMatch: RegExpExecArray | null;
-        while ((arrayMatch = decTjArrayRegex.exec(decStr)) !== null) {
-          const inside = arrayMatch[1];
-          const tokenRegex = /\(([^)]*)\)|(-?\d+(?:\.\d+)?)/g;
-          let tokenMatch: RegExpExecArray | null;
-          let parsedLine = '';
-          while ((tokenMatch = tokenRegex.exec(inside)) !== null) {
-            if (tokenMatch[1] !== undefined) {
-              parsedLine += tokenMatch[1].replace(/\\([()\\])/g, '$1');
-            } else if (tokenMatch[2] !== undefined) {
-              const kerningVal = parseFloat(tokenMatch[2]);
-              if (kerningVal <= -150 && !parsedLine.endsWith(' ')) {
-                parsedLine += ' ';
-              }
-            }
-          }
-          const cleanedLine = parsedLine.replace(/\s+/g, ' ').trim();
-          if (isHumanReadable(cleanedLine) && cleanedLine.length > 2) {
-            textBlocks.push(cleanedLine);
-          }
-        }
-
-        // Extract from hex strings <00410042> Tj
-        const hexRegex = /<([0-9a-fA-F]{4,})>\s*T[jJ]/g;
-        let hexMatch: RegExpExecArray | null;
-        while ((hexMatch = hexRegex.exec(decStr)) !== null) {
-          const hex = hexMatch[1];
-          let decoded = '';
-          for (let i = 0; i < hex.length; i += 2) {
-            const code = parseInt(hex.slice(i, i + 2), 16);
-            if (code >= 32 && code <= 126) {
-              decoded += String.fromCharCode(code);
-            }
-          }
-          if (isHumanReadable(decoded) && decoded.length > 2) {
-            textBlocks.push(decoded);
-          }
-        }
-      }
-    }
-
-    searchIdx = streamEnd + 9;
-  }
-
-  // Deduplicate and join into clean readable text
-  return textBlocks
-    .map((t) => t.replace(/\s{2,}/g, ' ').trim())
-    .filter((t) => t.length > 1)
-    .join(' ')
-    .replace(/\s{2,}/g, ' ')
-    .trim();
 }
 
 /**
