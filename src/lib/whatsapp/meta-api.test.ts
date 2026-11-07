@@ -3,6 +3,9 @@ import {
   INTERACTIVE_LIMITS,
   sendInteractiveButtons,
   sendInteractiveList,
+  sendTextMessage,
+  resolveCredentials,
+  resolveAccessToken,
 } from "./meta-api";
 
 // All assertions in this file run BEFORE the network call. We stub fetch
@@ -267,3 +270,90 @@ describe("sendInteractiveList — validation", () => {
     });
   });
 });
+
+describe("Meta API credentials fallback (.env)", () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    process.env = { ...originalEnv };
+  });
+
+  afterEach(() => {
+    process.env = originalEnv;
+    vi.unstubAllGlobals();
+  });
+
+  it("prioritizes explicitly passed credentials over environment variables", () => {
+    process.env.META_WA_PHONE_NUMBER_ID = "env-phone-id";
+    process.env.META_WA_ACCESS_TOKEN = "env-token";
+
+    const creds = resolveCredentials({
+      phoneNumberId: "custom-phone-id",
+      accessToken: "custom-token",
+    });
+
+    expect(creds.phoneNumberId).toBe("custom-phone-id");
+    expect(creds.accessToken).toBe("custom-token");
+  });
+
+  it("falls back to process.env when credentials are not provided", () => {
+    process.env.META_WA_PHONE_NUMBER_ID = "env-phone-id";
+    process.env.META_WA_ACCESS_TOKEN = "env-token";
+
+    const creds = resolveCredentials();
+
+    expect(creds.phoneNumberId).toBe("env-phone-id");
+    expect(creds.accessToken).toBe("env-token");
+  });
+
+  it("throws clear error when phoneNumberId is missing from both args and env", () => {
+    delete process.env.META_WA_PHONE_NUMBER_ID;
+    process.env.META_WA_ACCESS_TOKEN = "env-token";
+
+    expect(() => resolveCredentials()).toThrow(/phoneNumberId is missing/);
+  });
+
+  it("throws clear error when accessToken is missing from both args and env", () => {
+    process.env.META_WA_PHONE_NUMBER_ID = "env-phone-id";
+    delete process.env.META_WA_ACCESS_TOKEN;
+
+    expect(() => resolveCredentials()).toThrow(/accessToken is missing/);
+  });
+
+  it("resolves access token fallback via resolveAccessToken", () => {
+    process.env.META_WA_ACCESS_TOKEN = "fallback-secret-token";
+
+    expect(resolveAccessToken()).toBe("fallback-secret-token");
+    expect(resolveAccessToken("direct-token")).toBe("direct-token");
+  });
+
+  it("sendTextMessage uses process.env when credentials are omitted", async () => {
+    process.env.META_WA_PHONE_NUMBER_ID = "env-phone-123";
+    process.env.META_WA_ACCESS_TOKEN = "env-token-xyz";
+
+    let capturedUrl = "";
+    let capturedHeaders: Record<string, string> = {};
+
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init: RequestInit) => {
+        capturedUrl = url;
+        capturedHeaders = (init.headers as Record<string, string>) || {};
+        return new Response(JSON.stringify({ messages: [{ id: "wamid.ENV_TEST" }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        });
+      }),
+    );
+
+    const result = await sendTextMessage({
+      to: "6281234567890",
+      text: "Hello via .env credentials!",
+    });
+
+    expect(result).toEqual({ messageId: "wamid.ENV_TEST" });
+    expect(capturedUrl).toContain("/env-phone-123/messages");
+    expect(capturedHeaders.Authorization).toBe("Bearer env-token-xyz");
+  });
+});
+

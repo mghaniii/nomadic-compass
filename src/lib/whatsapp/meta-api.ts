@@ -39,12 +39,66 @@ async function throwMetaError(response: Response, fallback: string): Promise<nev
 }
 
 // ============================================================
+// Credentials Resolution & Fallback Helpers
+// ============================================================
+
+export interface MetaCredentials {
+  phoneNumberId: string
+  accessToken: string
+}
+
+/**
+ * Resolves Meta credentials by prioritizing explicitly passed arguments,
+ * falling back to process.env.META_WA_PHONE_NUMBER_ID and process.env.META_WA_ACCESS_TOKEN.
+ */
+export function resolveCredentials(args?: {
+  phoneNumberId?: string
+  accessToken?: string
+}): MetaCredentials {
+  const phoneNumberId =
+    args?.phoneNumberId ||
+    process.env.META_WA_PHONE_NUMBER_ID ||
+    process.env.WHATSAPP_PHONE_NUMBER_ID
+  const accessToken =
+    args?.accessToken ||
+    process.env.META_WA_ACCESS_TOKEN ||
+    process.env.WHATSAPP_ACCESS_TOKEN
+
+  if (!phoneNumberId) {
+    throw new Error(
+      'Meta WhatsApp phoneNumberId is missing. Provide it in arguments or set META_WA_PHONE_NUMBER_ID / WHATSAPP_PHONE_NUMBER_ID in environment variables.'
+    )
+  }
+  if (!accessToken) {
+    throw new Error(
+      'Meta WhatsApp accessToken is missing. Provide it in arguments or set META_WA_ACCESS_TOKEN / WHATSAPP_ACCESS_TOKEN in environment variables.'
+    )
+  }
+
+  return { phoneNumberId, accessToken }
+}
+
+/**
+ * Resolves Meta access token by prioritizing explicitly passed argument,
+ * falling back to process.env.META_WA_ACCESS_TOKEN.
+ */
+export function resolveAccessToken(accessToken?: string): string {
+  const token = accessToken || process.env.META_WA_ACCESS_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN
+  if (!token) {
+    throw new Error(
+      'Meta WhatsApp accessToken is missing. Provide it in arguments or set META_WA_ACCESS_TOKEN / WHATSAPP_ACCESS_TOKEN in environment variables.'
+    )
+  }
+  return token
+}
+
+// ============================================================
 // Phone number / account
 // ============================================================
 
 export interface VerifyPhoneNumberArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
 }
 
 /**
@@ -54,7 +108,7 @@ export interface VerifyPhoneNumberArgs {
 export async function verifyPhoneNumber(
   args: VerifyPhoneNumberArgs
 ): Promise<MetaPhoneInfo> {
-  const { phoneNumberId, accessToken } = args
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
   const url = `${META_API_BASE}/${phoneNumberId}?fields=id,display_phone_number,verified_name,quality_rating`
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -91,8 +145,8 @@ export async function verifyPhoneNumber(
 // the helpers below treat that as success.
 
 export interface RegisterPhoneNumberArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
   /**
    * 6-digit PIN the user set in Meta WhatsApp Manager →
    * Two-step verification. If 2FA is not enabled on the number,
@@ -123,7 +177,8 @@ export interface RegisterPhoneNumberResult {
 export async function registerPhoneNumber(
   args: RegisterPhoneNumberArgs
 ): Promise<RegisterPhoneNumberResult> {
-  const { phoneNumberId, accessToken, pin } = args
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
+  const { pin } = args
   const url = `${META_API_BASE}/${phoneNumberId}/register`
   const response = await fetch(url, {
     method: 'POST',
@@ -156,8 +211,8 @@ export async function registerPhoneNumber(
 }
 
 export interface SubscribeWabaToAppArgs {
-  wabaId: string
-  accessToken: string
+  wabaId?: string
+  accessToken?: string
 }
 
 /**
@@ -167,7 +222,11 @@ export interface SubscribeWabaToAppArgs {
 export async function subscribeWabaToApp(
   args: SubscribeWabaToAppArgs
 ): Promise<void> {
-  const { wabaId, accessToken } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const wabaId = args.wabaId || process.env.META_WA_BUSINESS_ACCOUNT_ID
+  if (!wabaId) {
+    throw new Error('subscribeWabaToApp requires wabaId. Provide wabaId in arguments or set META_WA_BUSINESS_ACCOUNT_ID in environment variables.')
+  }
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
   const response = await fetch(url, {
     method: 'POST',
@@ -179,8 +238,8 @@ export async function subscribeWabaToApp(
 }
 
 export interface GetSubscribedAppsArgs {
-  wabaId: string
-  accessToken: string
+  wabaId?: string
+  accessToken?: string
 }
 
 export interface SubscribedApp {
@@ -199,7 +258,11 @@ export interface SubscribedApp {
 export async function getSubscribedApps(
   args: GetSubscribedAppsArgs
 ): Promise<SubscribedApp[]> {
-  const { wabaId, accessToken } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const wabaId = args.wabaId || process.env.META_WA_BUSINESS_ACCOUNT_ID
+  if (!wabaId) {
+    throw new Error('getSubscribedApps requires wabaId. Provide wabaId in arguments or set META_WA_BUSINESS_ACCOUNT_ID in environment variables.')
+  }
   const url = `${META_API_BASE}/${wabaId}/subscribed_apps`
   const response = await fetch(url, {
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -216,8 +279,8 @@ export async function getSubscribedApps(
 // ============================================================
 
 export interface SendTextMessageArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
   to: string
   text: string
   /** Meta's message_id of the message being replied to. Adds a `context` field
@@ -232,7 +295,8 @@ export interface SendTextMessageArgs {
 export async function sendTextMessage(
   args: SendTextMessageArgs
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, text, contextMessageId } = args
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
+  const { to, text, contextMessageId } = args
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const body: Record<string, unknown> = {
     messaging_product: 'whatsapp',
@@ -262,8 +326,8 @@ export async function sendTextMessage(
 export type MediaKind = 'image' | 'video' | 'document' | 'audio'
 
 export interface SendMediaMessageArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
   to: string
   kind: MediaKind
   /** Public URL Meta fetches at send time. */
@@ -290,7 +354,8 @@ export interface SendMediaMessageArgs {
 export async function sendMediaMessage(
   args: SendMediaMessageArgs,
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, kind, link, caption, filename, contextMessageId } = args
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
+  const { to, kind, link, caption, filename, contextMessageId } = args
   if (!link) throw new Error('sendMediaMessage requires a link.')
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
 
@@ -332,8 +397,8 @@ import {
 } from './template-send-builder'
 
 export interface SendTemplateMessageArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
   to: string
   templateName: string
   language?: string
@@ -376,9 +441,8 @@ export interface SendTemplateMessageArgs {
 export async function sendTemplateMessage(
   args: SendTemplateMessageArgs
 ): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
   const {
-    phoneNumberId,
-    accessToken,
     to,
     templateName,
     language = 'en_US',
@@ -462,8 +526,8 @@ export async function sendTemplateMessage(
 
 export interface UploadResumableMediaArgs {
   /** Meta App id (env META_APP_ID) — resumable upload is app-scoped. */
-  appId: string
-  accessToken: string
+  appId?: string
+  accessToken?: string
   fileName: string
   mimeType: string
   bytes: Uint8Array
@@ -477,7 +541,12 @@ export interface UploadResumableMediaArgs {
 export async function uploadResumableMedia(
   args: UploadResumableMediaArgs,
 ): Promise<{ handle: string }> {
-  const { appId, accessToken, fileName, mimeType, bytes } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const appId = args.appId || process.env.META_APP_ID
+  if (!appId) {
+    throw new Error('Resumable upload requires appId. Provide appId in arguments or set META_APP_ID in environment variables.')
+  }
+  const { fileName, mimeType, bytes } = args
 
   // Step 1 — open an upload session.
   const startParams = new URLSearchParams({
@@ -527,8 +596,8 @@ export async function uploadResumableMedia(
 import type { MetaTemplateSubmitPayload } from './template-components'
 
 export interface SubmitMessageTemplateArgs {
-  wabaId: string
-  accessToken: string
+  wabaId?: string
+  accessToken?: string
   payload: MetaTemplateSubmitPayload
 }
 
@@ -554,7 +623,12 @@ export interface SubmitMessageTemplateResult {
 export async function submitMessageTemplate(
   args: SubmitMessageTemplateArgs
 ): Promise<SubmitMessageTemplateResult> {
-  const { wabaId, accessToken, payload } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const wabaId = args.wabaId || process.env.META_WA_BUSINESS_ACCOUNT_ID
+  if (!wabaId) {
+    throw new Error('Template submission requires wabaId. Provide wabaId in arguments or set META_WA_BUSINESS_ACCOUNT_ID in environment variables.')
+  }
+  const { payload } = args
   const url = `${META_API_BASE}/${wabaId}/message_templates`
   const response = await fetch(url, {
     method: 'POST',
@@ -581,7 +655,7 @@ export async function submitMessageTemplate(
 export interface EditMessageTemplateArgs {
   /** Meta's template id (stored locally as `meta_template_id`). */
   metaTemplateId: string
-  accessToken: string
+  accessToken?: string
   /** Send the full components array — Meta replaces, not patches. */
   components: MetaTemplateSubmitPayload['components']
   /** Optional — only certain category transitions are allowed by Meta. */
@@ -605,7 +679,8 @@ export interface EditMessageTemplateResult {
 export async function editMessageTemplate(
   args: EditMessageTemplateArgs
 ): Promise<EditMessageTemplateResult> {
-  const { metaTemplateId, accessToken, components, category } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const { metaTemplateId, components, category } = args
   const body: Record<string, unknown> = { components }
   if (category) body.category = category
   const response = await fetch(`${META_API_BASE}/${metaTemplateId}`, {
@@ -624,8 +699,8 @@ export async function editMessageTemplate(
 }
 
 export interface DeleteMessageTemplateArgs {
-  wabaId: string
-  accessToken: string
+  wabaId?: string
+  accessToken?: string
   name: string
   /**
    * Without `hsm_id`, Meta deletes EVERY language variant of the
@@ -643,7 +718,12 @@ export interface DeleteMessageTemplateArgs {
 export async function deleteMessageTemplate(
   args: DeleteMessageTemplateArgs
 ): Promise<void> {
-  const { wabaId, accessToken, name, metaTemplateId } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const wabaId = args.wabaId || process.env.META_WA_BUSINESS_ACCOUNT_ID
+  if (!wabaId) {
+    throw new Error('Template deletion requires wabaId. Provide wabaId in arguments or set META_WA_BUSINESS_ACCOUNT_ID in environment variables.')
+  }
+  const { name, metaTemplateId } = args
   const params = new URLSearchParams({ name })
   if (metaTemplateId) params.set('hsm_id', metaTemplateId)
   const url = `${META_API_BASE}/${wabaId}/message_templates?${params.toString()}`
@@ -664,8 +744,8 @@ export async function deleteMessageTemplate(
 // ============================================================
 
 export interface SendReactionMessageArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
   to: string
   /** Meta's message_id of the message being reacted to. */
   targetMessageId: string
@@ -680,7 +760,8 @@ export interface SendReactionMessageArgs {
 export async function sendReactionMessage(
   args: SendReactionMessageArgs
 ): Promise<MetaSendResult> {
-  const { phoneNumberId, accessToken, to, targetMessageId, emoji } = args
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
+  const { to, targetMessageId, emoji } = args
   const url = `${META_API_BASE}/${phoneNumberId}/messages`
   const response = await fetch(url, {
     method: 'POST',
@@ -740,8 +821,8 @@ export interface InteractiveButton {
 }
 
 export interface SendInteractiveButtonsArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
   to: string
   /** The body text — what the customer reads above the buttons. */
   bodyText: string
@@ -766,8 +847,9 @@ export interface SendInteractiveButtonsArgs {
 export async function sendInteractiveButtons(
   args: SendInteractiveButtonsArgs
 ): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
   const {
-    phoneNumberId, accessToken, to,
+    to,
     bodyText, headerText, footerText, buttons, contextMessageId,
   } = args
   validateInteractiveBody(bodyText)
@@ -841,8 +923,8 @@ export interface InteractiveListSection {
 }
 
 export interface SendInteractiveListArgs {
-  phoneNumberId: string
-  accessToken: string
+  phoneNumberId?: string
+  accessToken?: string
   to: string
   bodyText: string
   /** Label of the tap-to-expand button on the message bubble. */
@@ -866,8 +948,9 @@ export interface SendInteractiveListArgs {
 export async function sendInteractiveList(
   args: SendInteractiveListArgs
 ): Promise<MetaSendResult> {
+  const { phoneNumberId, accessToken } = resolveCredentials(args)
   const {
-    phoneNumberId, accessToken, to,
+    to,
     bodyText, buttonLabel, headerText, footerText, sections, contextMessageId,
   } = args
   validateInteractiveBody(bodyText)
@@ -988,7 +1071,7 @@ function validateInteractiveHeaderFooter(
 
 export interface GetMediaUrlArgs {
   mediaId: string
-  accessToken: string
+  accessToken?: string
 }
 
 /**
@@ -998,7 +1081,8 @@ export interface GetMediaUrlArgs {
 export async function getMediaUrl(
   args: GetMediaUrlArgs
 ): Promise<{ url: string; mimeType: string }> {
-  const { mediaId, accessToken } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const { mediaId } = args
   const response = await fetch(`${META_API_BASE}/${mediaId}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })
@@ -1012,7 +1096,7 @@ export async function getMediaUrl(
 
 export interface DownloadMediaArgs {
   downloadUrl: string
-  accessToken: string
+  accessToken?: string
 }
 
 /**
@@ -1022,7 +1106,8 @@ export interface DownloadMediaArgs {
 export async function downloadMedia(
   args: DownloadMediaArgs
 ): Promise<{ buffer: Buffer; contentType: string }> {
-  const { downloadUrl, accessToken } = args
+  const accessToken = resolveAccessToken(args.accessToken)
+  const { downloadUrl } = args
   const response = await fetch(downloadUrl, {
     headers: { Authorization: `Bearer ${accessToken}` },
   })

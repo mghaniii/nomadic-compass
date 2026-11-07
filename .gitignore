@@ -42,3 +42,20 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# package managers & cache
+.pnpm-store/
+.pytest_cache/
+__pycache__/
+*.pyc
+.system_generated/
+
+# Hermes runtime data (mounted HERMES_HOME: gateway.sock, *.db, caches)
+# Must never be committed or scanned by the Next.js toolchain.
+hermes-engine/.hermes-data/
+
+
+# Qoder IDE plan/session artifacts
+.qoder/
+
+eslint_report.json

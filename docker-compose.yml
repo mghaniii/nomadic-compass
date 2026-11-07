@@ -1,0 +1,65 @@
+services:
+  # Official NousResearch Hermes Agent (pinned image per PRD §4)
+  # Runs the skill-enabled gateway at 127.0.0.1:8642
+  hermes-official-agent:
+    build:
+      context: ./hermes-engine
+      dockerfile: Dockerfile
+    # The s6 entrypoint lives only in the :checked image; the default
+    # :latest tag produced by `docker build` lacks it, so stage2-hook never
+    # runs, API_SERVER_* env is missing and the api_server never starts.
+    image: wacrm-hermes-official-agent:checked
+    container_name: nomadic-hermes-official
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8642:8642"
+    # Secrets & config live in the mounted HERMES_HOME (/opt/data):
+    # hermes-engine/.hermes-data/.env holds ATRIA_API_KEY, GROQ_API_KEY and
+    # API_SERVER_KEY. Reading the root .env.local here is not needed and it
+    # currently contains a malformed line ("//embedding") that breaks the
+    # compose parser.
+    #
+    # NOTE: /opt/data also receives runtime files (gateway.sock, *.db, caches).
+    # Mounting it inside the source tree made Turbopack crash on gateway.sock,
+    # so the host path is ./hermes-engine/.hermes-data — outside src/.
+    #
+    # Skills mount to /opt/nomadic/skills (NOT ~/.hermes/skills): the container
+    # syncs its own 58 bundled skills into ~/.hermes/skills, so a bind mount
+    # there writes those back into the repo. Registered via external_dirs in
+    # config.yaml so Hermes still indexes our four nomadic_* skills.
+    volumes:
+      - ./hermes-engine/.hermes-data:/opt/data
+      - ./hermes-engine/skills:/opt/nomadic/skills
+    command: ["hermes", "gateway"]
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8642/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 15s
+
+  # Durable queue bridge: consumes Socratic deep-evaluation jobs from
+  # Supabase and submits them to the gateway (PRD "Official Hermes Boundary").
+  # Owns runtime credentials; skills never see them (bridge/README.md).
+  hermes-queue-bridge:
+    build:
+      context: ./hermes-engine/bridge
+      dockerfile: Dockerfile
+    image: wacrm-hermes-queue-bridge:checked
+    container_name: nomadic-hermes-queue-bridge
+    restart: unless-stopped
+    env_file:
+      - path: ./hermes-engine/bridge/.env
+        required: true
+    # Uses compose service DNS, not `network_mode: container:`. Sharing the
+    # gateway's network namespace meant every gateway recreate orphaned the
+    # bridge ("No such container") and 127.0.0.1:8642 stopped resolving.
+    depends_on:
+      hermes-official-agent:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os,signal; os.kill(1,0)\" || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

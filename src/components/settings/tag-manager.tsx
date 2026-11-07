@@ -14,6 +14,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { glassCard } from './surfaces';
 import {
   Dialog,
   DialogContent,
@@ -32,7 +33,6 @@ const PRESET_COLORS = [
   { name: 'Emerald', value: '#10b981' },
   { name: 'Cyan', value: '#06b6d4' },
   { name: 'Blue', value: '#3b82f6' },
-  { name: 'Violet', value: '#8b5cf6' },
   { name: 'Pink', value: '#ec4899' },
 ];
 
@@ -149,7 +149,7 @@ export function TagManager() {
   }
 
   return (
-    <Card>
+    <Card className={glassCard}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-foreground">
           <TagIcon className="size-4 text-primary" />

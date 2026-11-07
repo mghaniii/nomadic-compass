@@ -49,7 +49,7 @@ export function SettingsRail({
       aria-label="Settings sections"
       className={cn(
         'flex gap-1 overflow-x-auto pb-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden',
-        'border-b border-border',
+        'border-b border-[#e5e2db] dark:border-white/10',
         'lg:sticky lg:top-0 lg:flex-col lg:overflow-visible lg:border-b-0 lg:pb-0',
       )}
     >
@@ -83,7 +83,7 @@ export function SettingsRail({
                     'lg:w-full',
                     isActive
                       ? 'bg-primary-soft text-primary'
-                      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+                      : 'text-muted-foreground hover:bg-[#ebe8e1] dark:hover:bg-white/8 hover:text-foreground',
                   )}
                 >
                   <Icon className="size-4 shrink-0" />

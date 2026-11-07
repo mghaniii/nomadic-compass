@@ -6,7 +6,6 @@ import {
   canEditSettings,
   canManageMembers,
   canSendMessages,
-  canTransferOwnership,
   canViewOnly,
 } from "@/lib/auth/roles";
 
@@ -21,8 +20,7 @@ export type CanAction =
   | "edit-settings"
   | "send-messages"
   | "view-only"
-  | "delete-account"
-  | "transfer-ownership";
+  | "delete-account";
 
 /**
  * Inline alternative to `<RequireRole>` for places that need a
@@ -52,8 +50,6 @@ export function useCan(action: CanAction): boolean {
       return canViewOnly(accountRole);
     case "delete-account":
       return canDeleteAccount(accountRole);
-    case "transfer-ownership":
-      return canTransferOwnership(accountRole);
     default: {
       // Exhaustiveness check — adding a new `CanAction` without a
       // case here fails the typecheck because TS narrows `action`

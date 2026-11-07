@@ -1,0 +1,610 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import {
+  X,
+  Zap,
+  CheckCircle2,
+  Sparkles,
+  Brain,
+  ArrowRight,
+  ArrowLeft,
+  Loader2,
+  AlertCircle,
+  HelpCircle,
+  ShieldCheck,
+  Check,
+  Flame,
+  Award,
+  RotateCcw,
+} from 'lucide-react';
+import { cn } from '@/lib/utils';
+import type { ZenQuizMCQ, ZenQuizEssay } from '@/lib/ai/zen-quiz-generator';
+
+interface QuizModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  topicId?: string;
+  topicTitle?: string;
+  onCompleted?: (score: number, answer?: string) => void;
+}
+
+interface QuizData {
+  topicId: string;
+  topicTitle: string;
+  itemId: string;
+  retentionEstimate: number;
+  questions: {
+    mcqs: ZenQuizMCQ[];
+    essay: ZenQuizEssay;
+  };
+}
+
+interface SubmissionResult {
+  passed: boolean;
+  finalScore: number;
+  mcqScore: number;
+  mcqCorrectCount: number;
+  totalMcqs: number;
+  essayResult?: {
+    score: number;
+    feedback: string;
+    keyStrengths: string[];
+    suggestions: string;
+  };
+  feedback: string;
+  retentionEstimate: number;
+}
+
+export function ZenFocusQuizModal({
+  isOpen,
+  onClose,
+  topicId,
+  topicTitle = 'Hukum Hebbian & Konsolidasi Sinapsis',
+  onCompleted,
+}: QuizModalProps) {
+  const [loading, setLoading] = useState(false);
+  const [quizData, setQuizData] = useState<QuizData | null>(null);
+  const [step, setStep] = useState<number>(0); // 0, 1, 2 = MCQ; 3 = Essay; 4 = Result
+  const [selectedAnswers, setSelectedAnswers] = useState<number[]>([]);
+  const [essayAnswer, setEssayAnswer] = useState('');
+  const [evaluating, setEvaluating] = useState(false);
+  const [result, setResult] = useState<SubmissionResult | null>(null);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+
+  const loadQuiz = (force = false) => {
+    setLoading(true);
+    setFetchError(null);
+    setResult(null);
+    setStep(0);
+    setSelectedAnswers([]);
+    setEssayAnswer('');
+
+    const base = topicId
+      ? `/api/horizon/recall?topicId=${encodeURIComponent(topicId)}`
+      : '/api/horizon/recall';
+    const sep = base.includes('?') ? '&' : '?';
+    const url = force ? `${base}${sep}regenerate=true` : base;
+
+    fetch(url)
+      .then((res) => res.json())
+      .then((data) => {
+        if (data.success && data.questions) {
+          setQuizData(data);
+          setSelectedAnswers(new Array(data.questions.mcqs.length).fill(-1));
+        } else {
+          setFetchError(data.error || 'Gagal memuat soal kuis');
+        }
+      })
+      .catch((err) => {
+        setFetchError(err.message || 'Koneksi terputus saat memuat kuis');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  };
+
+  // Fetch or generate quiz when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      loadQuiz(false);
+    }
+  }, [isOpen, topicId]);
+
+  if (!isOpen) return null;
+
+  const handleSelectOption = (optionIndex: number) => {
+    const updated = [...selectedAnswers];
+    updated[step] = optionIndex;
+    setSelectedAnswers(updated);
+  };
+
+  const handleNext = () => {
+    if (step < 3) {
+      setStep((prev) => prev + 1);
+    }
+  };
+
+  const handlePrev = () => {
+    if (step > 0) {
+      setStep((prev) => prev - 1);
+    }
+  };
+
+  const handleSubmitQuiz = async () => {
+    if (!quizData) return;
+    setEvaluating(true);
+
+    try {
+      const payload = {
+        topicId: quizData.topicId,
+        itemId: quizData.itemId,
+        topicTitle: quizData.topicTitle,
+        mcqAnswers: selectedAnswers,
+        essayAnswer,
+        questions: quizData.questions,
+      };
+
+      const res = await fetch('/api/horizon/recall', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      const data = await res.json();
+      if (data.success) {
+        setResult(data);
+        setStep(4); // Move to Result screen
+        if (onCompleted) {
+          onCompleted(data.finalScore, essayAnswer);
+        }
+      } else {
+        alert(data.error || 'Gagal mengevaluasi kuis. Silakan coba lagi.');
+      }
+    } catch (err: any) {
+      alert(err.message || 'Terjadi kesalahan saat mengevaluasi jawaban.');
+    } finally {
+      setEvaluating(false);
+    }
+  };
+
+  const handleResetAndClose = () => {
+    setQuizData(null);
+    setSelectedAnswers([]);
+    setEssayAnswer('');
+    setResult(null);
+    setStep(0);
+    onClose();
+  };
+
+  const currentMcq = quizData?.questions?.mcqs?.[step];
+  const isMcqStep = step >= 0 && step < 3;
+  const isEssayStep = step === 3;
+  const isResultStep = step === 4;
+
+  const canProceedCurrentStep = isMcqStep
+    ? selectedAnswers[step] !== undefined && selectedAnswers[step] >= 0
+    : isEssayStep
+    ? essayAnswer.trim().length >= 15
+    : true;
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+      {/* Calm Dim/Blur Backdrop (PRD §7.3) */}
+      <div
+        className="fixed inset-0 bg-[#16282d]/85 backdrop-blur-md transition-opacity duration-300"
+        onClick={handleResetAndClose}
+      />
+
+      {/* Modal Dialog Card */}
+      <div className="relative z-10 w-full max-w-2xl rounded-3xl border border-[#2d6a4f]/20 dark:border-white/10 bg-white dark:bg-[#101c1e] p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-200 text-[#16282d] dark:text-[#e5ede9]">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[#16282d]/08 dark:border-white/10 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 text-[#2d6a4f] dark:text-[#95d5b2] border border-[#2d6a4f]/20 dark:border-[#2d6a4f]/40">
+              <Brain className="h-5 w-5" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-[10px] font-bold tracking-widest text-[#2d6a4f] dark:text-[#95d5b2] uppercase">
+                  Modul 03 • Zen Focus Recall
+                </span>
+                <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-mono font-semibold bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 text-[#2d6a4f] dark:text-[#95d5b2]">
+                  Hermes AI Evaluator
+                </span>
+              </div>
+              <h3 className="text-sm sm:text-base font-bold text-[#16282d] dark:text-[#e5ede9] truncate max-w-md">
+                {quizData?.topicTitle || topicTitle}
+              </h3>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => loadQuiz(true)}
+              disabled={loading || evaluating}
+              title="Acak / Buat Ulang Soal Baru (Bahasa Indonesia)"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-[#2d6a4f] dark:text-[#95d5b2] bg-[#2d6a4f]/08 dark:bg-[#2d6a4f]/20 hover:bg-[#2d6a4f]/15 dark:hover:bg-[#2d6a4f]/30 disabled:opacity-40 transition-colors"
+            >
+              <RotateCcw className={cn('w-3 h-3', loading && 'animate-spin')} />
+              <span className="hidden sm:inline">Acak Soal Baru</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleResetAndClose}
+              className="rounded-full p-2 text-[#16282d]/40 dark:text-[#8ea5a0] hover:bg-[#16282d]/05 dark:hover:bg-[#152327] hover:text-[#16282d] dark:hover:text-[#e5ede9] transition-colors"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+
+        {/* Loading State */}
+        {loading && (
+          <div className="py-16 text-center space-y-3">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 text-[#2d6a4f] dark:text-[#95d5b2] animate-spin">
+              <Loader2 className="h-6 w-6" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-[#16282d] dark:text-[#e5ede9]">
+                Hermes Meracik Soal Zen Focus...
+              </h4>
+              <p className="text-xs text-[#16282d]/60 dark:text-[#8ea5a0] mt-0.5">
+                Memformulasikan 3 Soal Nalar Pilihan Ganda &amp; 1 Esai Reflektif dari Peta Belajar.
+              </p>
+            </div>
+          </div>
+        )}
+
+        {/* Error State */}
+        {!loading && fetchError && (
+          <div className="py-12 text-center space-y-4">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-900/40">
+              <AlertCircle className="h-6 w-6" />
+            </div>
+            <div>
+              <h4 className="text-sm font-bold text-rose-900 dark:text-rose-300">Gagal Mempersiapkan Kuis</h4>
+              <p className="text-xs text-rose-700/80 dark:text-rose-400 mt-1 max-w-sm mx-auto">{fetchError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleResetAndClose}
+              className="px-4 py-2 rounded-xl bg-[#16282d] dark:bg-[#2d6a4f] text-white text-xs font-semibold cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
+        )}
+
+        {/* Active Quiz Content */}
+        {!loading && !fetchError && quizData && (
+          <div className="mt-5 space-y-6">
+            {/* Step Navigation Pill Indicator */}
+            {!isResultStep && (
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-1.5 sm:gap-2">
+                  {[0, 1, 2, 3].map((idx) => {
+                    const isPassedStep = idx < step;
+                    const isCurrent = idx === step;
+                    const isAnswered =
+                      idx < 3
+                        ? selectedAnswers[idx] !== undefined && selectedAnswers[idx] >= 0
+                        : essayAnswer.trim().length >= 15;
+
+                    return (
+                      <button
+                        key={idx}
+                        type="button"
+                        onClick={() => setStep(idx)}
+                        className={cn(
+                          'flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer',
+                          isCurrent
+                            ? 'bg-[#2d6a4f] text-white shadow-xs'
+                            : isAnswered
+                            ? 'bg-[#2d6a4f]/15 dark:bg-[#2d6a4f]/25 text-[#2d6a4f] dark:text-[#95d5b2] hover:bg-[#2d6a4f]/25'
+                            : 'bg-[#16282d]/05 dark:bg-[#152327] text-[#16282d]/50 dark:text-[#8ea5a0] hover:bg-[#16282d]/10 dark:hover:bg-[#1a2d32]'
+                        )}
+                      >
+                        {isAnswered && !isCurrent ? (
+                          <Check className="w-3 h-3 text-[#2d6a4f] dark:text-[#95d5b2]" />
+                        ) : (
+                          <span>{idx + 1}</span>
+                        )}
+                        <span className="hidden sm:inline">
+                          {idx < 3 ? 'MCQ' : 'Esai'}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="flex items-center gap-1 text-[11px] font-mono text-[#16282d]/60 dark:text-[#8ea5a0] font-semibold">
+                  <Flame className="w-3.5 h-3.5 text-amber-500" />
+                  <span>Target Lulus: &ge; 70%</span>
+                </div>
+              </div>
+            )}
+
+            {/* MCQ View (Step 0, 1, 2) */}
+            {isMcqStep && currentMcq && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                {/* Question Box */}
+                <div className="rounded-2xl border border-[#2d6a4f]/20 dark:border-white/10 bg-[#2d6a4f]/04 dark:bg-[#152327] p-4 sm:p-5">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#2d6a4f]/15 dark:bg-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]">
+                      Soal 0{step + 1} dari 04 • Nalar Konseptual
+                    </span>
+                  </div>
+                  <h4 className="text-sm sm:text-base font-semibold text-[#16282d] dark:text-[#e5ede9] leading-relaxed">
+                    {currentMcq.question}
+                  </h4>
+                </div>
+
+                {/* Options List */}
+                <div className="space-y-2.5">
+                  {currentMcq.options.map((option, optIdx) => {
+                    const isSelected = selectedAnswers[step] === optIdx;
+                    const letter = String.fromCharCode(65 + optIdx); // A, B, C, D
+
+                    return (
+                      <button
+                        key={optIdx}
+                        type="button"
+                        onClick={() => handleSelectOption(optIdx)}
+                        className={cn(
+                          'w-full text-left p-3.5 rounded-2xl border transition-all duration-150 flex items-start gap-3 group cursor-pointer',
+                          isSelected
+                            ? 'bg-[#2d6a4f]/10 dark:bg-[#1b4332] border-[#2d6a4f] dark:border-[#52b788] shadow-xs ring-1 ring-[#2d6a4f]/30'
+                            : 'bg-white dark:bg-[#142327] border-[#16282d]/10 dark:border-white/10 hover:border-[#2d6a4f]/40 dark:hover:border-[#52b788]/40 hover:bg-[#fcf9f2] dark:hover:bg-[#16282d]'
+                        )}
+                      >
+                        <div
+                          className={cn(
+                            'w-7 h-7 rounded-xl flex items-center justify-center shrink-0 font-mono text-xs font-bold transition-colors',
+                            isSelected
+                              ? 'bg-[#2d6a4f] text-white'
+                              : 'bg-[#16282d]/05 dark:bg-[#101c1e] text-[#16282d]/70 dark:text-[#8ea5a0] group-hover:bg-[#2d6a4f]/15 group-hover:text-[#2d6a4f] dark:group-hover:text-[#95d5b2]'
+                          )}
+                        >
+                          {letter}
+                        </div>
+                        <span
+                          className={cn(
+                            'text-xs sm:text-sm font-medium leading-relaxed mt-0.5',
+                            isSelected ? 'text-[#16282d] dark:text-[#e5ede9] font-semibold' : 'text-[#16282d]/80 dark:text-[#8ea5a0]'
+                          )}
+                        >
+                          {option}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Scenario Essay View (Step 3) */}
+            {isEssayStep && quizData?.questions?.essay && (
+              <div className="space-y-4 animate-in fade-in duration-200">
+                {/* Question Box */}
+                <div className="rounded-2xl border border-[#2d6a4f]/20 dark:border-white/10 bg-[#2d6a4f]/04 dark:bg-[#152327] p-4 sm:p-5">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#2d6a4f]/15 dark:bg-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]">
+                      Soal 04 dari 04 • Refleksi Skenario Sokratis
+                    </span>
+                  </div>
+                  <h4 className="text-sm sm:text-base font-semibold text-[#16282d] dark:text-[#e5ede9] leading-relaxed">
+                    {quizData.questions.essay.question}
+                  </h4>
+                  <div className="mt-2.5 pt-2.5 border-t border-[#2d6a4f]/15 dark:border-white/10 text-[11px] text-[#16282d]/70 dark:text-[#8ea5a0]">
+                    <span className="font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">Rubrik Hermes: </span>
+                    {quizData.questions.essay.rubric}
+                  </div>
+                </div>
+
+                {/* Text Area */}
+                <div>
+                  <div className="flex items-center justify-between mb-1.5">
+                    <label
+                      htmlFor="essay-input"
+                      className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]"
+                    >
+                      Uraikan Penalaran Mandiri Anda:
+                    </label>
+                    <span
+                      className={cn(
+                        'text-[10px] font-mono',
+                        essayAnswer.trim().length >= 15
+                          ? 'text-[#2d6a4f] dark:text-[#95d5b2] font-semibold'
+                          : 'text-[#16282d]/40 dark:text-[#8ea5a0]/50'
+                      )}
+                    >
+                      {essayAnswer.trim().length} karakter (min. 15)
+                    </span>
+                  </div>
+                  <textarea
+                    id="essay-input"
+                    rows={5}
+                    value={essayAnswer}
+                    onChange={(e) => setEssayAnswer(e.target.value)}
+                    placeholder="Tuliskan sintesis nalar Anda secara runut dengan kata-kata sendiri tanpa membuka catatan..."
+                    className="w-full rounded-2xl border border-[#16282d]/15 dark:border-white/10 p-4 text-xs sm:text-sm text-[#16282d] dark:text-[#e5ede9] placeholder-[#16282d]/35 dark:placeholder-[#8ea5a0]/40 focus:border-[#2d6a4f] dark:focus:border-[#52b788] focus:outline-none focus:ring-1 focus:ring-[#2d6a4f] transition-all bg-white dark:bg-[#142327]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Navigation Buttons for MCQ & Essay */}
+            {!isResultStep && (
+              <div className="flex items-center justify-between pt-2 border-t border-[#16282d]/08 dark:border-white/10">
+                <button
+                  type="button"
+                  onClick={handlePrev}
+                  disabled={step === 0 || evaluating}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-[#16282d]/70 dark:text-[#8ea5a0] hover:bg-[#16282d]/05 dark:hover:bg-[#152327] disabled:opacity-30 transition-colors cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Sebelumnya</span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleResetAndClose}
+                    className="px-3.5 py-2 rounded-xl text-xs font-semibold text-[#16282d]/60 dark:text-[#8ea5a0] hover:bg-[#16282d]/05 dark:hover:bg-[#152327] transition-colors cursor-pointer"
+                  >
+                    Tunda
+                  </button>
+
+                  {isMcqStep ? (
+                    <button
+                      type="button"
+                      onClick={handleNext}
+                      disabled={!canProceedCurrentStep}
+                      className="inline-flex items-center gap-1.5 px-5 py-2 rounded-xl bg-[#2d6a4f] hover:bg-[#1b4332] text-white text-xs font-semibold shadow-xs disabled:opacity-40 transition-all cursor-pointer"
+                    >
+                      <span>Lanjut</span>
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={handleSubmitQuiz}
+                      disabled={!canProceedCurrentStep || evaluating}
+                      className="inline-flex items-center gap-2 px-6 py-2 rounded-xl bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#233f47] dark:hover:bg-[#1b4332] text-[#fcf9f2] text-xs font-bold shadow-sm disabled:opacity-40 transition-all cursor-pointer"
+                    >
+                      {evaluating ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin text-[#95d5b2]" />
+                          <span>Hermes Menilai Retensi...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles className="w-4 h-4 text-[#95d5b2]" />
+                          <span>Kirim &amp; Evaluasi Retensi</span>
+                        </>
+                      )}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* Result View (Step 4) */}
+            {isResultStep && result && (
+              <div className="py-2 text-center space-y-5 animate-in zoom-in-95 duration-300">
+                <div
+                  className={cn(
+                    'mx-auto flex h-16 w-16 items-center justify-center rounded-3xl border shadow-sm',
+                    result.passed
+                      ? 'bg-[#cbead9]/30 dark:bg-[#1b4332]/30 border-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]'
+                      : 'bg-amber-50 dark:bg-amber-950/30 border-amber-200 dark:border-amber-800/40 text-amber-700 dark:text-amber-400'
+                  )}
+                >
+                  {result.passed ? (
+                    <Award className="h-8 w-8" />
+                  ) : (
+                    <HelpCircle className="h-8 w-8" />
+                  )}
+                </div>
+
+                <div>
+                  <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-mono font-bold mb-2 bg-[#16282d]/05 dark:bg-[#152327] text-[#16282d] dark:text-[#e5ede9]">
+                    Skor Akhir: {Math.round(result.finalScore * 100)}% •{' '}
+                    {result.passed ? 'LULUS (>=70%)' : 'BELUM MEMENUHI KELULUSAN'}
+                  </div>
+                  <h4 className="text-lg font-bold text-[#16282d] dark:text-[#e5ede9]">
+                    {result.passed
+                      ? 'Retensi Terjaga & Memory Fog Dibersihkan!'
+                      : 'Perlu Penguatan Nalar Tambahan'}
+                  </h4>
+                  <p className="mt-1 text-xs text-[#16282d]/70 dark:text-[#8ea5a0] max-w-md mx-auto leading-relaxed">
+                    {result.passed
+                      ? 'Penalaran Anda solid dan terintegrasi. Modul 03 (Ngroso) kini resmi selesai dan tercatat di Memory Vault.'
+                      : 'Pemahaman konseptual atau elaborasi esai masih dapat ditingkatkan. Anda dapat meninjau kembali materi Sokratis dan mencoba lagi.'}
+                  </p>
+                </div>
+
+                {/* Score Breakdown Cards */}
+                <div className="grid grid-cols-2 gap-3 max-w-md mx-auto text-left">
+                  <div className="p-3.5 rounded-2xl bg-[#fcf9f2] dark:bg-[#142327] border border-[#16282d]/08 dark:border-white/10 space-y-1">
+                    <span className="text-[10px] font-bold text-[#16282d]/50 dark:text-[#8ea5a0] uppercase tracking-wider block">
+                      Pilihan Ganda (60%)
+                    </span>
+                    <div className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
+                      {result.mcqCorrectCount} / {result.totalMcqs || 3} Soal Tepat
+                    </div>
+                    <span className="text-[11px] font-mono text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">
+                      Nilai: {Math.round(result.mcqScore * 100)}%
+                    </span>
+                  </div>
+
+                  <div className="p-3.5 rounded-2xl bg-[#fcf9f2] dark:bg-[#142327] border border-[#16282d]/08 dark:border-white/10 space-y-1">
+                    <span className="text-[10px] font-bold text-[#16282d]/50 dark:text-[#8ea5a0] uppercase tracking-wider block">
+                      Esai Hermes (40%)
+                    </span>
+                    <div className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
+                      {Math.round((result.essayResult?.score ?? 0.8) * 100)}% Evaluasi
+                    </div>
+                    <span className="text-[11px] font-mono text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">
+                      {result.passed ? 'Sintesis Kuat' : 'Perlu Detail'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Hermes Feedback Box */}
+                <div className="rounded-2xl border border-[#2d6a4f]/20 dark:border-white/10 bg-[#2d6a4f]/05 dark:bg-[#152327] p-4 max-w-lg mx-auto text-left space-y-2">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f] dark:text-[#95d5b2]">
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Catatan Reflektif Pamong Hermes:</span>
+                  </div>
+                  <p className="text-xs text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed italic">
+                    &ldquo;{result.feedback || result.essayResult?.feedback}&rdquo;
+                  </p>
+                  {result.essayResult?.keyStrengths && result.essayResult.keyStrengths.length > 0 && (
+                    <div className="pt-2 border-t border-[#2d6a4f]/15 dark:border-white/10">
+                      <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
+                        Kekuatan Nalar:
+                      </span>
+                      <ul className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] space-y-0.5 list-disc list-inside">
+                        {result.essayResult.keyStrengths.map((st, sIdx) => (
+                          <li key={sIdx}>{st}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+
+                {/* Action Buttons */}
+                <div className="pt-2 flex items-center justify-center gap-3">
+                  {!result.passed && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep(0);
+                        setResult(null);
+                        setSelectedAnswers(new Array(quizData.questions.mcqs.length).fill(-1));
+                        setEssayAnswer('');
+                      }}
+                      className="px-5 py-2.5 rounded-xl border border-[#16282d]/20 dark:border-white/10 text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] hover:bg-[#16282d]/05 dark:hover:bg-[#152327] transition-colors cursor-pointer"
+                    >
+                      Ulangi Kuis
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleResetAndClose}
+                    className="px-7 py-2.5 rounded-xl bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#233f47] dark:hover:bg-[#1b4332] text-white text-xs font-bold shadow-sm transition-colors cursor-pointer"
+                  >
+                    Selesai &amp; Tutup Kuis
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

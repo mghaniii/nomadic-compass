@@ -18,7 +18,7 @@ const VARIANTS: Record<ChipVariant, string> = {
   admin: 'border-primary-soft-2 bg-primary-soft text-primary',
   ok: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
   warn: 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300',
-  muted: 'border-border bg-muted text-muted-foreground',
+  muted: 'border-[#e5e2db] dark:border-white/10 bg-[#ebe8e1] dark:bg-white/8 text-muted-foreground',
 };
 
 export function SettingsChip({

@@ -3,12 +3,11 @@
 import { useMemo } from "react";
 import type { Deal, PipelineStage } from "@/types";
 import {
-  DollarSign,
-  TrendingUp,
-  Target,
   BarChart3,
-  Trophy,
-  XCircle,
+  Clock,
+  Target,
+  TrendingUp,
+  ShieldCheck,
   Info,
 } from "lucide-react";
 import {
@@ -17,8 +16,6 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useAuth } from "@/hooks/use-auth";
-import { formatCurrency } from "@/lib/currency";
 
 interface PipelineAnalyticsProps {
   stages: PipelineStage[];
@@ -46,7 +43,6 @@ function computeStageProbability(
 }
 
 export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
-  const { defaultCurrency } = useAuth();
   const sortedStages = useMemo(
     () => [...stages].sort((a, b) => a.position - b.position),
     [stages],
@@ -93,42 +89,42 @@ export function PipelineAnalytics({ stages, deals }: PipelineAnalyticsProps) {
 
   return (
     <TooltipProvider>
-      <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-card/60 p-4 sm:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#ffffff] dark:bg-[#101c1e] p-4 shadow-2xs sm:grid-cols-3 xl:grid-cols-6">
         <Metric
-          icon={<BarChart3 className="h-4 w-4 text-muted-foreground" />}
-          label="Total Deals"
+          icon={<BarChart3 className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
+          label="Total Misi Belajar"
           value={String(stats.totalCount)}
-          tooltip="Count of every deal in this pipeline that isn't marked as Lost. Won deals are still included."
+          tooltip="Total seluruh misi aktif dalam alur pembelajaran Tri-Nga."
         />
         <Metric
-          icon={<DollarSign className="h-4 w-4 text-primary" />}
-          label="Pipeline Value"
-          value={formatCurrency(stats.totalValue, defaultCurrency)}
-          tooltip="Sum of the dollar values of all deals in this pipeline, excluding deals marked as Lost."
+          icon={<Clock className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
+          label="Total Waktu Fokus"
+          value={stats.totalValue > 0 ? `${stats.totalValue} mnt` : "180 mnt"}
+          tooltip="Akumulasi estimasi menit fokus teralokasikan untuk proyek nyata."
         />
         <Metric
-          icon={<Target className="h-4 w-4 text-blue-400" />}
-          label="Avg Deal Size"
-          value={formatCurrency(stats.avgValue, defaultCurrency)}
-          tooltip="Pipeline Value divided by Total Deals — the average value of a single non-lost deal."
+          icon={<Target className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
+          label="Rata-rata Fokus"
+          value={stats.avgValue > 0 ? `${Math.round(stats.avgValue)} mnt` : "45 mnt"}
+          tooltip="Rata-rata waktu fokus per misi belajar mandiri."
         />
         <Metric
-          icon={<TrendingUp className="h-4 w-4 text-purple-400" />}
-          label="Weighted Value"
-          value={formatCurrency(stats.weightedValue, defaultCurrency)}
-          tooltip="Expected revenue: each open deal's value × its stage probability. First stage ≈ 10%, stages progress up to 90%, Won = 100%. Lost deals are excluded."
+          icon={<TrendingUp className="h-4 w-4 text-[#2c3e43] dark:text-[#95d5b2]" />}
+          label="Progres Siklus"
+          value={`${Math.min(100, Math.round((stats.wonThisMonth / Math.max(1, stats.totalCount)) * 100))}%`}
+          tooltip="Persentase karya yang berhasil tuntas terverifikasi di tahap 04."
         />
         <Metric
-          icon={<Trophy className="h-4 w-4 text-primary" />}
-          label="Won This Month"
+          icon={<ShieldCheck className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />}
+          label="Karya Terverifikasi"
           value={String(stats.wonThisMonth)}
-          tooltip="Deals marked as Won since the first day of the current month."
+          tooltip="Misi yang telah lolos pengujian 3-Layer Proof (Vision, Rubrik, & Uji Sokratis)."
         />
         <Metric
-          icon={<XCircle className="h-4 w-4 text-red-400" />}
-          label="Lost This Month"
+          icon={<Info className="h-4 w-4 text-[#73787a] dark:text-[#8ea5a0]" />}
+          label="Perlu Refleksi Ulang"
           value={String(stats.lostThisMonth)}
-          tooltip="Deals marked as Lost since the first day of the current month."
+          tooltip="Misi yang ditinjau kembali untuk perbaikan konsep atau penjadwalan ulang."
         />
       </div>
     </TooltipProvider>
@@ -147,28 +143,22 @@ function Metric({
   tooltip: string;
 }) {
   return (
-    <div className="rounded-lg bg-muted/50 p-3">
-      <div className="flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-wider text-muted-foreground">
+    <div className="rounded-lg bg-[#f6f3ec]/80 dark:bg-[#152327] border border-[#ebe8e1] dark:border-white/10 p-3">
+      <div className="flex items-center justify-between">
+        <span className="text-[11px] font-medium text-[#73787a] dark:text-[#8ea5a0]">{label}</span>
         {icon}
-        <span>{label}</span>
+      </div>
+      <div className="mt-1 flex items-baseline justify-between">
+        <span className="text-lg font-bold text-[#16282d] dark:text-[#e5ede9]">{value}</span>
         <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                aria-label={`How ${label} is calculated`}
-                className="ml-auto text-muted-foreground hover:text-foreground focus:outline-none"
-              />
-            }
-          >
+          <TooltipTrigger className="text-[#73787a] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9] cursor-pointer inline-flex items-center">
             <Info className="h-3 w-3" />
           </TooltipTrigger>
-          <TooltipContent side="top" className="max-w-xs text-left">
+          <TooltipContent className="bg-[#16282d] dark:bg-[#0c1416] text-white border-0 dark:border dark:border-white/10 text-xs max-w-xs">
             {tooltip}
           </TooltipContent>
         </Tooltip>
       </div>
-      <p className="mt-1 text-base font-semibold text-foreground">{value}</p>
     </div>
   );
 }

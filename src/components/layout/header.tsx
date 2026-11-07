@@ -19,13 +19,10 @@ import {
 import { ModeToggle } from "@/components/layout/mode-toggle";
 
 const pageTitles: Record<string, string> = {
-  "/dashboard": "Dashboard",
-  "/inbox": "Inbox",
-  "/contacts": "Contacts",
-  "/pipelines": "Pipelines",
-  "/broadcasts": "Broadcasts",
-  "/automations": "Automations",
-  "/settings": "Settings",
+  "/dashboard": "The Horizon",
+  "/inbox": "Dialog Sokratis",
+  "/pipelines": "Alur Misi & Praktik",
+  "/settings": "Ritme & Preferensi",
 };
 
 function getPageTitle(pathname: string): string {
@@ -33,7 +30,7 @@ function getPageTitle(pathname: string): string {
   const match = Object.entries(pageTitles).find(([path]) =>
     pathname.startsWith(path),
   );
-  return match ? match[1] : "Dashboard";
+  return match ? match[1] : "The Horizon";
 }
 
 interface HeaderProps {
@@ -53,7 +50,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
     "U";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-background px-4 lg:px-6">
+    <header className="flex h-14 shrink-0 items-center justify-between gap-3 rounded-2xl mx-3 mt-3 border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec]/80 dark:bg-slate-900/60 backdrop-blur-xl shadow-sm text-[#16282d] dark:text-slate-200 px-4 lg:px-6 transition-colors duration-200">
       <div className="flex min-w-0 items-center gap-2">
         {/* Hamburger — mobile only. 44×44 hit target per Apple HIG. */}
         <button

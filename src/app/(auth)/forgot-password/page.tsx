@@ -6,13 +6,7 @@ import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { AuthShell } from "@/components/auth/auth-shell";
 import { MessageSquare, CheckCircle, ArrowLeft } from "lucide-react";
 
 export default function ForgotPasswordPage() {
@@ -43,89 +37,78 @@ export default function ForgotPasswordPage() {
 
   if (success) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background px-4">
-        <Card className="w-full max-w-md border-border bg-card">
-          <CardHeader className="items-center text-center">
-            <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-              <CheckCircle className="h-6 w-6 text-primary" />
+      <AuthShell
+        title="Cek Email Anda"
+        description={`Kami telah mengirimkan tautan atur ulang kata sandi ke ${email}. Silakan cek kotak masuk.`}
+        icon={<CheckCircle className="w-5 h-5" />}
+        backLink="/login"
+        backText="Kembali ke Masuk"
+      >
+        <div className="space-y-4">
+          <div className="w-full max-w-md bg-white border border-[#16282d]/08 rounded-2xl p-6 sm:p-8 shadow-sm">
+            <div className="text-center">
+              <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-[#2d6a4f]/10 mx-auto">
+                <CheckCircle className="h-6 w-6 text-[#2d6a4f]" />
+              </div>
+              <h3 className="text-xl font-bold text-[#16282d]">Cek Email Anda</h3>
+              <p className="text-xs text-[#16282d]/60 mt-1">
+                Kami telah mengirimkan tautan atur ulang kata sandi ke
+                <span className="text-[#16282d]">{email}</span>. Silakan cek
+                kotak masuk.
+              </p>
             </div>
-            <CardTitle className="text-xl text-foreground">
-              Check your email
-            </CardTitle>
-            <CardDescription className="text-muted-foreground">
-              We&apos;ve sent a password reset link to{" "}
-              <span className="text-foreground">{email}</span>. Please check your
-              inbox.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
             <Link href="/login">
               <Button
                 variant="outline"
-                className="w-full border-border text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="w-full border-[#16282d]/15 text-[#16282d]/70 hover:bg-[#f4efe4] hover:text-[#16282d]"
               >
-                Back to sign in
+                Kembali ke Masuk
               </Button>
             </Link>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </div>
+      </AuthShell>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background px-4">
-      <Card className="w-full max-w-md border-border bg-card">
-        <CardHeader className="items-center text-center">
-          <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10">
-            <MessageSquare className="h-6 w-6 text-primary" />
+    <AuthShell
+      title="Atur Ulang Kata Sandi"
+      description="Masukkan email Anda dan kami akan mengirimkan tautan atur ulang"
+      icon={<MessageSquare className="w-5 h-5" />}
+      backLink="/login"
+      backText="Kembali ke Masuk"
+    >
+      <form onSubmit={handleReset} className="space-y-4">
+        {error && (
+          <div className="p-3 rounded-lg bg-red-50 border border-red-200 text-xs text-red-600">
+            {error}
           </div>
-          <CardTitle className="text-xl text-foreground">Reset password</CardTitle>
-          <CardDescription className="text-muted-foreground">
-            Enter your email and we&apos;ll send you a reset link
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <form onSubmit={handleReset} className="flex flex-col gap-4">
-            {error && (
-              <div className="rounded-lg border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-400">
-                {error}
-              </div>
-            )}
+        )}
 
-            <div className="flex flex-col gap-2">
-              <Label htmlFor="email" className="text-muted-foreground">
-                Email
-              </Label>
-              <Input
-                id="email"
-                type="email"
-                placeholder="you@example.com"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-                className="border-border bg-muted text-foreground placeholder:text-muted-foreground focus-visible:border-primary focus-visible:ring-primary/20"
-              />
-            </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="email" className="text-xs font-medium text-[#16282d]/80">
+            Email
+          </Label>
+          <Input
+            id="email"
+            type="email"
+            placeholder="anda@contoh.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            required
+            className="border-[#16282d]/15 text-xs bg-[#fcf9f2]"
+          />
+        </div>
 
-            <Button
-              type="submit"
-              disabled={loading}
-              className="mt-2 h-10 w-full bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-            >
-              {loading ? "Sending..." : "Send reset link"}
-            </Button>
-          </form>
-
-          <Link
-            href="/login"
-            className="mt-6 flex items-center justify-center gap-2 text-sm text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Back to sign in
-          </Link>
-        </CardContent>
-      </Card>
-    </div>
+        <Button
+          type="submit"
+          disabled={loading}
+          className="w-full bg-[#16282d] hover:bg-[#233a41] text-white text-xs font-semibold py-2.5 rounded-xl transition-all"
+        >
+          {loading ? "Mengirim..." : "Kirim Tautan Atur Ulang"}
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

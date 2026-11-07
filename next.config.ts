@@ -61,6 +61,32 @@ const SECURITY_HEADERS = [
 ] as const;
 
 const nextConfig: NextConfig = {
+  // Browsing the dev server via 127.0.0.1 instead of localhost sends
+  // `Origin: http://127.0.0.1:3000` on the Turbopack HMR WebSocket.
+  // Next.js only allows `localhost` by default, so the socket is
+  // refused (ERR_INVALID_HTTP_RESPONSE) and hydration never attaches
+  // event handlers — the page renders fully but nothing is clickable.
+  allowedDevOrigins: ["127.0.0.1"],
+  experimental: {
+    cpus: 4,
+    optimizePackageImports: ["lucide-react", "date-fns"],
+  },
+  images: {
+    remotePatterns: [
+      {
+        protocol: "https",
+        hostname: "lh3.googleusercontent.com",
+      },
+      {
+        protocol: "https",
+        hostname: "images.unsplash.com",
+      },
+      {
+        protocol: "https",
+        hostname: "*.supabase.co",
+      },
+    ],
+  },
   /**
    * Cache-Control policy.
    *

@@ -9,8 +9,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import { CustomFieldsPanel } from '@/components/contacts/custom-fields-manager';
+import { CustomFieldsPanel } from '@/components/settings/custom-fields-manager';
 import { SettingsChip } from './settings-chip';
+import { glassCard } from './surfaces';
 
 /**
  * Settings → Custom Fields card. Manages the account-wide custom
@@ -20,7 +21,7 @@ import { SettingsChip } from './settings-chip';
  */
 export function CustomFieldsSettings() {
   return (
-    <Card>
+    <Card className={glassCard}>
       <CardHeader>
         <CardTitle className="flex items-center gap-2 text-foreground">
           <SlidersHorizontal className="size-4 text-primary" />
