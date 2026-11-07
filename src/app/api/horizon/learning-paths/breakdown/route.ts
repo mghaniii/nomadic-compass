@@ -1,3 +1,7 @@
+// Batas durasi fungsi di Vercel: inferensi AI + ekstraksi PDF bisa melebihi
+// default; lihat dashboard Vercel → Settings → Functions untuk batas plan Anda.
+export const maxDuration = 60;
+
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
@@ -66,7 +70,7 @@ async function readBreakdownRequest(request: Request): Promise<BreakdownRequest>
       );
     }
     if (file.size > SYLLABUS_MAX_BYTES) {
-      throw new BreakdownValidationError('Ukuran berkas melebihi batas 10 MB.');
+      throw new BreakdownValidationError('Ukuran berkas melebihi batas 4 MB.');
     }
 
     // Ekstraksi dibatasi waktu; PDF besar yang terlalu lama ditolang dengan 400.

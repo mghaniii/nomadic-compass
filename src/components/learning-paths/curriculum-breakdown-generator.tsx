@@ -29,7 +29,7 @@ interface CurriculumBreakdownGeneratorProps {
 }
 
 const ALLOWED_FILE_EXTENSIONS = ['pdf', 'txt', 'md'];
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_BYTES = 4 * 1024 * 1024; // 4 MB
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -106,7 +106,7 @@ export function CurriculumBreakdownGenerator({
       return;
     }
     if (file.size > MAX_FILE_BYTES) {
-      setFileError('Ukuran berkas melebihi batas 10 MB.');
+      setFileError('Ukuran berkas melebihi batas 4 MB.');
       e.target.value = '';
       return;
     }

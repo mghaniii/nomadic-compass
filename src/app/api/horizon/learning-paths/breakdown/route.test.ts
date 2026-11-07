@@ -314,15 +314,15 @@ describe('POST /api/horizon/learning-paths/breakdown', () => {
       expect(mockChat).not.toHaveBeenCalled();
     });
 
-    it('menolak berkas melebihi 10 MB (400)', async () => {
-      const oversize = new Uint8Array(10 * 1024 * 1024 + 1);
+    it('menolak berkas melebihi 4 MB (400)', async () => {
+      const oversize = new Uint8Array(4 * 1024 * 1024 + 1);
       const file = new File([oversize], 'silabus-besar.pdf', { type: 'application/pdf' });
 
       const { status, body } = await run(multipartRequest({ title: 'Topik valid', mode: 'socratic', file }));
 
       expect(status).toBe(400);
       expect(body.success).toBe(false);
-      expect(body.error).toContain('10 MB');
+      expect(body.error).toContain('4 MB');
       expect(mockChat).not.toHaveBeenCalled();
     });
 

@@ -12,7 +12,7 @@
 import zlib from 'zlib';
 import { extractText as extractPdfTextUnpdf } from 'unpdf';
 
-export const SYLLABUS_MAX_BYTES = 10 * 1024 * 1024; // 10 MB
+export const SYLLABUS_MAX_BYTES = 4 * 1024 * 1024; // 4 MB
 export const SYLLABUS_ALLOWED_EXTENSIONS = ['pdf', 'txt', 'md'];
 
 /** Batas waktu ekstraksi teks dokumen (mencegah unpdf menggantung route). */
