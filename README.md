@@ -332,6 +332,6 @@ Spesifikasi produk dan arsitektur target ada di [`PRD.md`](./PRD.md). Repository
 Nomadic Compass merupakan pengembangan dari [wacrm](https://github.com/ArnasDon/wacrm) karya **Arnas Donauskas**.
 
 - Kode upstream tetap menggunakan lisensi MIT.
-- Nomadic Compass modifications and additions: **Copyright (c) 2026 mghaniii**.
+- Nomadic Compass modifications and additions: **Copyright (c) 2026 Muhammad Ghani (mghaniii)**.
 - Teks lisensi lengkap dan kedua copyright notice tersedia di [`LICENSE`](./LICENSE).
 - Dependensi pihak ketiga tetap mengikuti lisensi masing-masing.
