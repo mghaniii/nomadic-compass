@@ -58,4 +58,6 @@ hermes-engine/.hermes-data/
 # Qoder IDE plan/session artifacts
 .qoder/
 
+/design/
+
 eslint_report.json

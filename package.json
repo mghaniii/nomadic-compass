@@ -1,8 +1,8 @@
 {
-  "name": "wacrm",
+  "name": "nomadic-compass",
   "version": "0.2.2",
   "private": true,
-  "description": "Self-hostable CRM template for WhatsApp built on Next.js and Supabase — shared inbox, contacts, sales pipelines, broadcasts, and no-code automations.",
+  "description": "Personal Learning Command Center & Agentic Heutagogy System built with Next.js and Supabase.",
   "license": "MIT",
   "author": "Arnas Donauskas",
   "homepage": "https://github.com/ArnasDon/wacrm",
