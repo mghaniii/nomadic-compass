@@ -1,15 +1,11 @@
-"use client";
+import { Suspense } from 'react';
+import '@/app/landing-auth.css';
+import { AuthSlidingShell } from '@/components/auth/auth-sliding-shell';
 
-import { Suspense } from "react";
-import { WaLoginView } from "@/components/auth/wa-login-view";
-
-// `useSearchParams` in WaLoginView opts the component out of static prerendering
-// unless it sits under a Suspense boundary.
 export default function LoginPage() {
   return (
     <Suspense fallback={null}>
-      <WaLoginView />
+      <AuthSlidingShell initialMode="login" />
     </Suspense>
   );
 }
-
