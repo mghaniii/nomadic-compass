@@ -9,7 +9,7 @@ import { useCircadianTimer } from "@/hooks/use-circadian-timer";
 import { HorizonHeader } from "@/components/horizon/horizon-header";
 import { TopManifestationStepper } from "@/components/horizon/top-manifestation-stepper";
 import { InnerHorizonQuoteCard } from "@/components/horizon/inner-horizon-quote-card";
-import { DistractionAntidoteCard } from "@/components/horizon/distraction-antidote-card";
+import { CircadianPlannerCard } from "@/components/horizon/circadian-planner-card";
 import { LearningPracticePipelineCard } from "@/components/horizon/learning-practice-pipeline-card";
 import { CircadianRhythmCard } from "@/components/horizon/circadian-rhythm-card";
 import { MemoryVaultCard } from "@/components/horizon/memory-vault-card";
@@ -194,13 +194,8 @@ export default function DashboardPage() {
             isLoading={isInitialLoading}
             onWriteCompass={() => setIsReflectModalOpen(true)}
           />
-          <DistractionAntidoteCard
-            title="De-masking Perbandingan Sosial"
-            quote="“Perjalananmu adalah garis linear yang unik, bukan algoritma validasi orang lain.”"
-            principleTitle="Prinsip Detoks Ego"
-            principleContent="Ukur pertumbuhan dari kedalaman pemahaman kemarin, bukan kecepatan orang lain."
-            reflectionsCount={data.compass.totalReflectionsCount}
-            onReflect={() => setIsReflectModalOpen(true)}
+          <CircadianPlannerCard
+            onPrimaryAction={() => setIsReflectModalOpen(true)}
             onPrefetch={handlePrefetchReflect}
           />
         </div>
