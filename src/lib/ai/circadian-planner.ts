@@ -51,21 +51,43 @@ const WAKE_OFFSET_MINUTES = 8 * 60;
 // Wind-down dimulai 2 jam sebelum target tidur
 const WINDDOWN_OFFSET_MINUTES = 120;
 
+interface BusyBlock {
+  start: number;
+  end: number;
+}
+
+// Satu-satunya sumber perhitungan batas biologis. Pembungkus 24 jam wajib
+// diterapkan di sini — tanpanya target tidur 22:00 menghasilkan jam bangun
+// "30:00" (1800 menit) yang dirender toHHMM sebagai 06:00 dan menabrak
+// kegiatan pagi pengguna.
+function resolveSleepBoundaries(sleepTarget: string): {
+  wakeMins: number;
+  windDownMins: number;
+} {
+  const sleepMins = toMinutes(sleepTarget);
+  return {
+    wakeMins: (sleepMins + WAKE_OFFSET_MINUTES) % 1440,
+    windDownMins: ((sleepMins - WINDDOWN_OFFSET_MINUTES) % 1440 + 1440) % 1440,
+  };
+}
+
+function toBusyBlocks(activities: RoutineActivityInput[]): BusyBlock[] {
+  return activities
+    .map((a) => ({ start: toMinutes(a.start), end: toMinutes(a.end) }))
+    .filter((b) => b.end > b.start);
+}
+
 function deterministicPlan(
   input: CircadianPlanInput
 ): Omit<CircadianPlan, 'providerUsed'> {
   const dur = input.microDurationMinutes;
-  const sleepMins = toMinutes(input.sleepTarget);
-  const wakeMins = sleepMins + WAKE_OFFSET_MINUTES;
-  const windDownMins = sleepMins - WINDDOWN_OFFSET_MINUTES;
+  const { wakeMins, windDownMins } = resolveSleepBoundaries(input.sleepTarget);
 
-  const busy = input.activities
-    .map((a) => ({ start: toMinutes(a.start), end: toMinutes(a.end) }))
-    .filter((b) => b.end > b.start)
-    .sort((a, b) => a.start - b.start);
+  const busy = toBusyBlocks(input.activities).sort((a, b) => a.start - b.start);
 
   // Kumpulkan jendela bebas: pagi (bangun → kegiatan pertama), sela antar
-  // kegiatan, dan sore (kegiatan terakhir → wind-down)
+  // kegiatan, dan sore (kegiatan terakhir → wind-down), lalu potong dengan
+  // jendela terjaga agar slot tidak pernah menempati waktu tidur.
   type Window = { start: number; end: number };
   const windows: Window[] = [];
 
@@ -79,7 +101,11 @@ function deterministicPlan(
     windows.push({ start: busy[busy.length - 1].end, end: windDownMins });
   }
 
-  const free = windows.filter((w) => w.end - w.start >= dur);
+  const awake = windows.map((w) => ({
+    start: Math.max(w.start, wakeMins),
+    end: Math.min(w.end, windDownMins),
+  }));
+  const free = awake.filter((w) => w.end - w.start >= dur);
   const pickIn = (from: number, to: number) =>
     free.find((w) => w.start >= from && w.start < to);
 
@@ -93,11 +119,10 @@ function deterministicPlan(
     label: string
   ): RecommendedSlot | null => {
     if (!window) return null;
-    const start = Math.max(window.start, wakeMins);
     return {
       label,
-      start: toHHMM(start),
-      end: toHHMM(start + dur),
+      start: toHHMM(window.start),
+      end: toHHMM(window.start + dur),
     };
   };
 
@@ -124,7 +149,37 @@ function deterministicPlan(
   };
 }
 
-function normalizePlan(parsed: unknown): Omit<CircadianPlan, 'providerUsed'> | null {
+interface PlanValidationContext {
+  busy: BusyBlock[];
+  dur: number;
+  wakeMins: number;
+  windDownMins: number;
+}
+
+// Format JSON yang benar belum menjamin slot masuk akal. Slot AI wajib
+// bersih dari kegiatan, berada di jendela terjaga, dan berdurasi persis
+// seperti permintaan; satu pelanggaran → seluruh rencana AI ditolak dan
+// sistem jatuh ke rencana deterministik.
+function slotIsValid(
+  slot: RecommendedSlot,
+  context: PlanValidationContext
+): boolean {
+  const start = toMinutes(slot.start);
+  const end = toMinutes(slot.end);
+  if (end - start !== context.dur) return false;
+  if (context.busy.some((b) => start < b.end && end > b.start)) return false;
+  if (
+    context.wakeMins < context.windDownMins &&
+    (start < context.wakeMins || end > context.windDownMins)
+  )
+    return false;
+  return true;
+}
+
+function normalizePlan(
+  parsed: unknown,
+  context: PlanValidationContext
+): Omit<CircadianPlan, 'providerUsed'> | null {
   if (!parsed || typeof parsed !== 'object') return null;
   const raw = parsed as Record<string, unknown>;
 
@@ -136,7 +191,13 @@ function normalizePlan(parsed: unknown): Omit<CircadianPlan, 'providerUsed'> | n
     if (typeof slot.label !== 'string' || !slot.label.trim()) return null;
     if (!isValidTime(slot.start) || !isValidTime(slot.end)) return null;
     if (toMinutes(slot.end) <= toMinutes(slot.start)) return null;
-    slots.push({ label: slot.label.trim(), start: slot.start, end: slot.end });
+    const candidate: RecommendedSlot = {
+      label: slot.label.trim(),
+      start: slot.start,
+      end: slot.end,
+    };
+    if (!slotIsValid(candidate, context)) return null;
+    slots.push(candidate);
     if (slots.length === 2) break;
   }
   if (slots.length === 0) return null;
@@ -164,6 +225,9 @@ function normalizePlan(parsed: unknown): Omit<CircadianPlan, 'providerUsed'> | n
 export async function recommendCircadianPlan(
   input: CircadianPlanInput
 ): Promise<CircadianPlan> {
+  const { wakeMins, windDownMins } = resolveSleepBoundaries(input.sleepTarget);
+  const busy = toBusyBlocks(input.activities);
+
   const activitiesLine = input.activities
     .map((a) => `${a.name} ${a.start}-${a.end}`)
     .join('; ');
@@ -172,10 +236,13 @@ export async function recommendCircadianPlan(
 - Template Rutinitas: ${input.template}
 - Kegiatan Hari Ini (WIB): ${activitiesLine}
 - Target Jam Tidur Malam: ${input.sleepTarget} WIB
+- Asumsi Bangun Tidur: ${toHHMM(wakeMins)} WIB (8 jam setelah target tidur)
 - Durasi Belajar Mikro yang Diinginkan: ${input.microDurationMinutes} Menit
 
 Tugas Anda sebagai Pamong Sirkadian Hermes:
 Cari 2 slot waktu luang TERBAIK untuk belajar mikro sesuai durasi yang diminta. Prioritaskan pagi hari dan jeda antar kegiatan, hindari mengganggu kebutuhan biologis (makan, istirahat, transisi) dan jangan pernah menyentuh 2 jam sebelum target tidur.
+
+Batasan keras: setiap slot wajib berdurasi persis ${input.microDurationMinutes} menit, tidak boleh bertabrakan dengan kegiatan terdaftar di atas, harus dimulai setelah ${toHHMM(wakeMins)} (jam bangun), dan selesai sebelum ${toHHMM(windDownMins)} (mulai wind-down).
 
 Kembalikan HANYA JSON valid:
 {
@@ -207,7 +274,12 @@ Kembalikan HANYA JSON valid:
     if (aiResponse.content) {
       const cleaned = aiResponse.content.replace(/```json\n?|```/g, '').trim();
       const parsed = JSON.parse(cleaned);
-      const normalized = normalizePlan(parsed);
+      const normalized = normalizePlan(parsed, {
+        busy,
+        dur: input.microDurationMinutes,
+        wakeMins,
+        windDownMins,
+      });
       if (normalized) {
         return { ...normalized, providerUsed: aiResponse.provider || 'nous-hermes-gateway' };
       }

@@ -169,7 +169,7 @@ export const CircadianRoutineResultSheet = memo(function CircadianRoutineResultS
         <button
           type="button"
           onClick={onSave}
-          disabled={loading || saving || !recommendation}
+          disabled={loading || saving || !recommendation || recommendation.slots.length === 0}
           className="mt-5 inline-flex h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-full bg-[#16282d] text-[13px] font-bold tracking-[0.005em] text-white transition-all hover:opacity-90 active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
         >
           {saving ? "Menyimpan Jadwal..." : "Simpan & Aktifkan Jadwal"}
