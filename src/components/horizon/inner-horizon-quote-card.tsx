@@ -1,8 +1,6 @@
 "use client";
 
 import { memo } from "react";
-import Link from "next/link";
-import { ArrowRight } from "lucide-react";
 
 interface QuoteCardProps {
   quote?: string;
@@ -65,13 +63,6 @@ export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
 
       {/* Footer Row */}
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-        <Link
-          href="/inbox"
-          className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-[#102629] transition-colors hover:bg-[#e8f0ee]"
-        >
-          <span>Tulis refleksi pertama</span>
-          <ArrowRight className="h-3.5 w-3.5" />
-        </Link>
         <span className="text-xs font-medium text-[#a6c2bf]">
           {cognitivePhase}
         </span>
