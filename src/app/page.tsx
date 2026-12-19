@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Image from 'next/image';
 import Link from 'next/link';
 import './landing-auth.css';
+import { LandingNavbar } from '@/components/landing/landing-navbar';
 import { LandingScrollEffects } from '@/components/landing/landing-scroll-effects';
 
 export const metadata: Metadata = {
@@ -15,33 +16,7 @@ export default function LandingPage() {
     <div className="landing-page min-h-screen">
       <LandingScrollEffects />
 
-      <header className="landing-header">
-        <nav className="landing-nav" aria-label="Navigasi utama">
-          <a
-            className="landing-brand"
-            href="#beranda"
-            aria-label="Nomadic Compass, beranda"
-          >
-            <Image
-              src="/images/logo.png"
-              alt="Nomadic Compass"
-              width={40}
-              height={40}
-              priority
-            />
-            <span>Nomadic Compass</span>
-          </a>
-          <div className="landing-nav__links">
-            <a href="#filosofi">Filosofi</a>
-            <a href="#pendekatan">Pendekatan</a>
-            <a href="#cara-kerja">Cara Kerja</a>
-          </div>
-          <Link className="landing-nav__cta" href="/signup">
-            Mulai Sekarang
-            <span aria-hidden="true">→</span>
-          </Link>
-        </nav>
-      </header>
+      <LandingNavbar />
 
       <main>
         <section className="landing-hero" id="beranda" aria-labelledby="hero-title">

@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import type { Pipeline, PipelineStage, Deal } from '@/types';
 import { NglakoniWorkspace } from '@/components/pipelines/nglakoni-workspace';
@@ -23,7 +24,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
+  ArrowRight,
+  BookOpen,
+  CheckCircle2,
+  Compass,
+  FileText,
   Layers,
+  SquareKanban,
+  SquareTerminal,
   GitBranch,
   Plus,
   ChevronDown,
@@ -95,6 +103,74 @@ const NglakoniProofModal = dynamic(
 
 interface PipelinesClientViewProps {
   initialTopicId?: string;
+}
+
+const boardViews = [
+  { id: 'execution', label: 'Eksekusi & bukti fisik', icon: Layers },
+  { id: 'matrix', label: 'Matriks alur belajar (Kanban)', icon: SquareKanban },
+] as const;
+
+const proofSteps = [
+  { icon: FileText, title: 'Bukti fisik', detail: 'Catat hasil praktikmu.' },
+  { icon: SquareTerminal, title: 'Validasi terminal', detail: 'Periksa hasil praktik teknis.' },
+  { icon: CheckCircle2, title: 'Verifikasi karya', detail: 'Siapkan karya untuk portofolio.' },
+];
+
+function EmptyActionBoard() {
+  return (
+    <div className="@container">
+      <section className="flex flex-col gap-6 rounded-xl border border-[#dce4df] bg-white p-5 @2xl:flex-row @2xl:items-center @2xl:justify-between @2xl:px-6 @2xl:py-7 dark:border-[#233235] dark:bg-[#101c1e]">
+        <div className="max-w-md">
+          <div className="mb-3 grid size-10 place-items-center rounded-xl bg-[#e2f4ed] text-[#28624e] dark:bg-[#183431] dark:text-[#9ee5c4]">
+            <Compass className="size-4" aria-hidden="true" />
+          </div>
+          <h2 className="text-xl font-bold tracking-tight @2xl:text-2xl">
+            Belum ada target belajar aktif
+          </h2>
+          <p className="mt-1 text-sm leading-5 text-[#526260] dark:text-[#a1b6b2]">
+            Pilih topik di Peta Langkah Belajar untuk mengaktifkan target. Tugas praktik dan bukti karya akan muncul di sini.
+          </p>
+          <Link
+            href="/learning-paths"
+            className="mt-3 inline-flex min-h-10 items-center gap-2 rounded-lg bg-[#23594b] px-3 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#194639] @2xl:min-h-9 dark:bg-[#9ee5c4] dark:text-[#102720] dark:hover:bg-[#b5efd5]"
+          >
+            <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
+            Pilih topik di Peta Langkah Belajar
+            <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
+          </Link>
+        </div>
+        <aside className="shrink-0 rounded-lg border border-[#dce4df] bg-[#f4f8f5] p-4 @2xl:w-[202px] dark:border-[#233235] dark:bg-[#182628]">
+          <h3 className="flex items-center gap-2 text-xs font-semibold">
+            <BookOpen className="size-3.5 text-[#28624e] dark:text-[#9ee5c4]" aria-hidden="true" />
+            Target belajar
+          </h3>
+          <p className="my-1.5 text-base font-bold text-[#28624e] dark:text-[#9ee5c4]">0 target aktif</p>
+          <p className="text-xs leading-4 text-[#526260] dark:text-[#a1b6b2]">
+            Papan ini mengikuti topik yang sedang kamu pelajari.
+          </p>
+        </aside>
+      </section>
+      <section className="mt-4">
+        <div className="mb-2 flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">Setelah target aktif</h2>
+          <span className="text-[11px] text-[#526260] dark:text-[#b0c6c1]">3-Layer Safeguard</span>
+        </div>
+        <ul className="grid gap-2.5 @2xl:grid-cols-3">
+          {proofSteps.map(({ icon: Icon, title, detail }) => (
+            <li key={title} className="flex items-center gap-2 rounded-lg border border-[#dce4df] bg-white p-2.5 dark:border-[#233235] dark:bg-[#101c1e]">
+              <span className="grid size-7 shrink-0 place-items-center rounded-lg bg-[#e2f4ed] text-[#28624e] dark:bg-[#183431] dark:text-[#9ee5c4]">
+                <Icon className="size-3.5" aria-hidden="true" />
+              </span>
+              <div>
+                <h3 className="text-xs font-semibold">{title}</h3>
+                <p className="text-[11px] leading-4 text-[#526260] dark:text-[#a1b6b2]">{detail}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </div>
+  );
 }
 
 export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps) {
@@ -325,39 +401,25 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
 
   return (
     <>
-      {/* Tab Switcher: Eksekusi & Bukti Fisik vs Matriks Alur (Kanban) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#ebe8e1] dark:border-white/10 pb-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setActiveTab('execution')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'execution'
-                ? 'bg-[#16282d] dark:bg-[#2d6a4f] text-white shadow-2xs'
-                : 'bg-white dark:bg-[#101c1e] border border-[#ebe8e1] dark:border-white/10 text-[#73787a] dark:text-[#8ea5a0] hover:bg-[#f6f3ec] dark:hover:bg-[#152327]'
-            }`}
-          >
-            <Layers className="h-3.5 w-3.5 text-[#cbead9] dark:text-[#95d5b2]" />
-            <span>Eksekusi & Bukti Fisik (3-Layer Safeguard)</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('matrix')}
-            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
-              activeTab === 'matrix'
-                ? 'bg-[#16282d] dark:bg-[#2d6a4f] text-white shadow-2xs'
-                : 'bg-white dark:bg-[#101c1e] border border-[#ebe8e1] dark:border-white/10 text-[#73787a] dark:text-[#8ea5a0] hover:bg-[#f6f3ec] dark:hover:bg-[#152327]'
-            }`}
-          >
-            <GitBranch className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
-            <span>Matriks Alur Belajar (Kanban Board)</span>
-          </button>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dce4df] dark:border-[#233235]">
+        <div role="group" aria-label="Tampilan papan" className="grid w-full grid-cols-2 gap-1 sm:flex sm:w-auto">
+          {boardViews.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={activeTab === id}
+              onClick={() => setActiveTab(id)}
+              className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-t-md border-b-2 border-transparent px-2 py-2 text-xs font-semibold text-[#526260] transition-colors hover:bg-[#edf5f0] aria-pressed:border-[#28624e] aria-pressed:bg-[#e2f4ed] aria-pressed:text-[#16282d] sm:min-h-9 sm:px-3 sm:text-[13px] dark:text-[#a1b6b2] dark:hover:bg-[#182628] dark:aria-pressed:border-[#9ee5c4] dark:aria-pressed:bg-[#183431] dark:aria-pressed:text-[#edf5f3]"
+            >
+              <Icon className="size-3.5 shrink-0" aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
 
         {/* Pipeline Controls for Kanban View */}
         {activeTab === 'matrix' && (
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 pb-1">
             <DropdownMenu>
               <DropdownMenuTrigger className="inline-flex items-center gap-2 rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] px-3 py-1.5 text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#152327] shadow-2xs cursor-pointer">
                 <GitBranch className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
@@ -420,7 +482,11 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
 
       {/* TAB 1: 2-Column Split View (60% Execution Flow & Upload vs 40% Verified Gallery) */}
       {activeTab === 'execution' && (
-        <NglakoniWorkspace key={initialTopicId ?? 'active'} topicId={initialTopicId} />
+        <NglakoniWorkspace
+          key={initialTopicId ?? 'active'}
+          topicId={initialTopicId}
+          emptyState={<EmptyActionBoard />}
+        />
       )}
 
       {/* TAB 2: Multi-Stage Kanban Matrix View */}

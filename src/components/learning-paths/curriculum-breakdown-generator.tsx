@@ -2,7 +2,6 @@
 
 import { useState, useRef, useEffect } from 'react';
 import {
-  Zap,
   Paperclip,
   Landmark,
   GraduationCap,
@@ -156,39 +155,45 @@ export function CurriculumBreakdownGenerator({
   };
 
   return (
-    <section className="rounded-xl bg-[#ffffff] dark:bg-[#101c1e] text-[#1c1c17] dark:text-[#e5ede9] p-5 sm:p-6 lg:p-8 shadow-xs relative overflow-hidden border border-[#ebe8e1] dark:border-white/10 transition-colors">
-      {/* Ambient background glow */}
-      <div className="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-[#cbead9]/30 dark:bg-[#2d6a4f]/20 blur-3xl pointer-events-none" />
-      <div className="absolute right-40 -bottom-20 w-48 h-48 rounded-full bg-[#ffdbd0]/30 dark:bg-[#422218]/20 blur-2xl pointer-events-none" />
-
-      <form onSubmit={handleSubmit} className="relative flex flex-col gap-4">
-        {/* Section Tag & Explanatory Context */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-          <div className="inline-flex items-center gap-1.5 bg-[#ffdbd0] dark:bg-[#5c2419] px-3 py-1 rounded-full text-[#793019] dark:text-[#fca5a5] text-[11px] font-semibold tracking-wide w-fit">
-            <Zap className="h-3.5 w-3.5 text-[#793019] dark:text-[#fca5a5]" />
-            <span>Minta AI Potong Modul Belajar Baru</span>
+    <section className="rounded-2xl bg-white dark:bg-[#101c1e] text-[#1c1c17] dark:text-[#e5ede9] p-5 sm:p-6 lg:p-7 relative overflow-hidden border border-[#e5e2db] dark:border-white/10 transition-colors">
+      <form onSubmit={handleSubmit} className="relative flex flex-col gap-5">
+        {/* Card Header with Icon Badge */}
+        <div className="flex items-start gap-3.5">
+          <div className="w-10 h-10 rounded-xl bg-[#cbead9] dark:bg-[#183830] border border-[#2d6a4f]/20 dark:border-[#52b788]/30 flex items-center justify-center text-[#2d6a4f] dark:text-[#95d5b2] shrink-0">
+            <Sparkles className="h-5 w-5" />
           </div>
-          <span className="text-[11px] font-semibold tracking-wide text-[#73787a] dark:text-[#8ea5a0]">
-            Metode Nglakoni • Reduksi Beban Kognitif
-          </span>
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-lg font-bold text-[#16282d] dark:text-[#f2f7f5] tracking-tight leading-snug">
+              Buat target belajar
+            </h2>
+            <p className="text-xs sm:text-[13px] text-[#73787a] dark:text-[#8ea5a0]">
+              Mulai dengan topik atau silabus. AI akan membaginya menjadi 3 modul Tri-Nga.
+            </p>
+          </div>
         </div>
 
-        {/* Main Input Wrapper */}
-        <div className="flex flex-col rounded-xl bg-[#f6f3ec] dark:bg-[#152327] p-4 transition-all shadow-inner border border-[#e5e2db] dark:border-white/10 focus-within:ring-2 focus-within:ring-[#496457]/30 focus-within:border-[#496457]">
-          <label className="sr-only" htmlFor="prompt-input">
-            Topik atau kurikulum yang ingin dipelajari
+        {/* Topic Input */}
+        <div className="flex flex-col gap-2">
+          <label
+            htmlFor="prompt-input"
+            className="text-xs font-semibold text-[#16282d] dark:text-[#d8e3e0]"
+          >
+            Topik atau tujuan belajar
           </label>
           <textarea
             id="prompt-input"
             rows={3}
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
-            placeholder="Contoh: Belajar Next.js App Router dari Nol sampai produksi, atau tempel silabus silang dari PDF materi..."
-            className="w-full bg-transparent border-0 resize-none text-[15px] leading-relaxed text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#8ea5a0] focus:outline-none"
+            placeholder="Contoh: Belajar Next.js App Router dari dasar hingga siap produksi."
+            className="w-full rounded-xl bg-[#f6f3ec] dark:bg-[#142326] border border-[#e5e2db] dark:border-white/15 px-4 py-3 resize-none text-sm leading-relaxed text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] dark:placeholder:text-[#7e9692] focus:outline-none focus:ring-2 focus:ring-[#2d6a4f]/30 focus:border-[#2d6a4f] dark:focus:border-[#52b788] transition-colors"
           />
+          <p className="text-xs text-[#73787a] dark:text-[#8ea5a0]">
+            Tulis topik di atas atau unggah PDF silabus di bawah.
+          </p>
 
           {selectedFile && (
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#ffffff] dark:bg-[#101c1e] text-[12px] text-[#496457] dark:text-[#95d5b2] font-medium w-fit my-1 border border-[#cbead9] dark:border-white/10">
+            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f6f3ec] dark:bg-[#152327] text-[12px] text-[#2d6a4f] dark:text-[#95d5b2] font-medium w-fit border border-[#cbead9] dark:border-[#52b788]/30">
               <FileText className="h-3.5 w-3.5" />
               <span>
                 Berkas: {selectedFile.name} • {formatFileSize(selectedFile.size)}
@@ -196,7 +201,7 @@ export function CurriculumBreakdownGenerator({
               <button
                 type="button"
                 onClick={handleRemoveFile}
-                className="text-muted-foreground hover:text-red-600 ml-1"
+                className="text-muted-foreground hover:text-red-500 ml-1 cursor-pointer"
                 title="Hapus berkas"
               >
                 ×
@@ -207,156 +212,171 @@ export function CurriculumBreakdownGenerator({
           {fileError && (
             <p
               role="alert"
-              className="text-[12px] font-medium text-[#a44a36] dark:text-[#fca5a5] -mt-2"
+              className="text-[12px] font-medium text-[#a44a36] dark:text-[#fca5a5]"
             >
               {fileError}
             </p>
           )}
+        </div>
 
-          {/* Inner Action Dock */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-3 mt-1 border-t border-[#f0eee6] dark:border-white/10">
-            {/* Left Utilities */}
-            <div className="flex items-center gap-2 flex-wrap">
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleFileChange}
-                accept=".pdf,.txt,.md"
-                className="hidden"
-              />
+        {/* Learning Format + Upload Row */}
+        <div className="flex flex-col gap-2">
+          <span className="text-xs font-semibold text-[#16282d] dark:text-[#d8e3e0]">
+            Format belajar
+          </span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            {/* Segmented Mode Toggle */}
+            <div
+              className="inline-flex p-1 rounded-xl bg-[#f0eee6] dark:bg-[#0d191b] border border-[#e5e2db] dark:border-white/10 w-fit"
+              id="mode-selector"
+            >
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#ffffff] dark:bg-[#101c1e] text-[#424849] dark:text-[#e5ede9] hover:text-[#16282d] hover:bg-[#ebe8e1] dark:hover:bg-[#1f373d] text-[12px] font-medium shadow-2xs border border-[#e5e2db] dark:border-white/10 transition-colors cursor-pointer"
+                onClick={() => setMode('socratic')}
+                className={cn(
+                  'px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all text-xs font-semibold cursor-pointer border',
+                  mode === 'socratic'
+                    ? 'bg-[#cbead9] dark:bg-[#1d3f35] border-[#2d6a4f]/25 dark:border-[#52b788]/40 text-[#1d543c] dark:text-[#b7e4c7]'
+                    : 'border-transparent text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-white'
+                )}
               >
-                <Paperclip className="h-3.5 w-3.5 text-[#73787a] dark:text-[#8ea5a0]" />
-                <span>Unggah PDF/Silabus</span>
+                {mode === 'socratic' ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <Landmark className="h-3.5 w-3.5 opacity-70" />
+                )}
+                <span>Teks / Sokratis</span>
               </button>
-
-              {/* Mode Selector Segmented Pill */}
-              <div
-                className="inline-flex p-0.5 rounded-lg bg-[#ebe8e1] dark:bg-[#101c1e] text-[#424849] dark:text-[#8ea5a0] text-[11px] font-semibold border border-[#e5e2db] dark:border-white/10"
-                id="mode-selector"
+              <button
+                type="button"
+                onClick={() => setMode('lecture')}
+                className={cn(
+                  'px-3.5 py-1.5 rounded-lg flex items-center gap-1.5 transition-all text-xs font-semibold cursor-pointer border',
+                  mode === 'lecture'
+                    ? 'bg-[#cbead9] dark:bg-[#1d3f35] border-[#2d6a4f]/25 dark:border-[#52b788]/40 text-[#1d543c] dark:text-[#b7e4c7]'
+                    : 'border-transparent text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-white'
+                )}
               >
-                <button
-                  type="button"
-                  onClick={() => setMode('socratic')}
-                  className={cn(
-                    'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs cursor-pointer',
-                    mode === 'socratic'
-                      ? 'bg-[#ffffff] dark:bg-[#1a2e34] text-[#16282d] dark:text-[#e5ede9] shadow-2xs font-semibold'
-                      : 'text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9]'
-                  )}
-                >
-                  <Landmark className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
-                  <span>Teks / Sokratis</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMode('lecture')}
-                  className={cn(
-                    'px-2.5 py-1 rounded-md flex items-center gap-1.5 transition-all text-xs cursor-pointer',
-                    mode === 'lecture'
-                      ? 'bg-[#ffffff] dark:bg-[#1a2e34] text-[#16282d] dark:text-[#e5ede9] shadow-2xs font-semibold'
-                      : 'text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9]'
-                  )}
-                >
-                  <GraduationCap className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
-                  <span>Direct Lecture</span>
-                </button>
-              </div>
+                {mode === 'lecture' ? (
+                  <Check className="h-3.5 w-3.5" />
+                ) : (
+                  <GraduationCap className="h-3.5 w-3.5 opacity-70" />
+                )}
+                <span>Kuliah langsung</span>
+              </button>
             </div>
 
-            {/* Primary CTA Button */}
+            <input
+              type="file"
+              ref={fileInputRef}
+              onChange={handleFileChange}
+              accept=".pdf,.txt,.md"
+              className="hidden"
+            />
             <button
-              type="submit"
-              disabled={!prompt.trim() || isGenerating || isRateLimited}
-              className={cn(
-                'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16282d] dark:bg-[#1f4048] text-white text-[13px] font-semibold shadow-xs hover:bg-[#2c3e43] dark:hover:bg-[#27525d] transition-all disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer',
-                successNotif && 'bg-[#496457]'
-              )}
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-[#142326] text-[#16282d] dark:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#1c2f34] text-xs font-semibold border border-[#e5e2db] dark:border-white/15 transition-colors cursor-pointer w-fit"
             >
-              {isRateLimited ? (
-                <>
-                  <Timer className="h-4 w-4 animate-pulse text-[#cbead9]" />
-                  <span>Coba lagi dalam {countdownSeconds} detik</span>
-                </>
-              ) : isGenerating && generatingStep === 1 ? (
-                <>
-                  <Cpu className="h-4 w-4 animate-pulse text-[#cbead9]" />
-                  <span>Memvalidasi Topik...</span>
-                </>
-              ) : isGenerating && generatingStep === 2 ? (
-                <>
-                  <Brain className="h-4 w-4 animate-bounce text-[#cbead9]" />
-                  <span>AI Merancang Modul Tri-Nga...</span>
-                </>
-              ) : isGenerating && generatingStep === 3 ? (
-                <>
-                  <Database className="h-4 w-4 animate-pulse text-[#cbead9]" />
-                  <span>Menyimpan Kurikulum...</span>
-                </>
-              ) : isGenerating ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin text-[#cbead9]" />
-                  <span>Menghubungkan ke Hermes...</span>
-                </>
-              ) : successNotif ? (
-                <>
-                  <Check className="h-4 w-4 text-[#cbead9]" />
-                  <span>Kurikulum Terbit!</span>
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4 text-[#cbead9]" />
-                  <span>Potong Jadi 3 Modul Tri-Nga</span>
-                </>
-              )}
+              <Paperclip className="h-3.5 w-3.5 text-[#73787a] dark:text-[#95d5b2]" />
+              <span>Unggah PDF / silabus</span>
             </button>
           </div>
         </div>
 
-        {/* Suggestion Chips */}
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-1">
-          <span className="text-[11px] font-semibold text-[#73787a] dark:text-[#8ea5a0] whitespace-nowrap shrink-0">
-            Inspirasi Topik:
-          </span>
-          {INSPIRATION_CHIPS.map((chip) => {
-            const shortLabel = 
-              chip.includes('Rust') ? 'Dasar Pemrograman Rust' :
-              chip.includes('Indexing') ? 'Optimasi SQL Indexing' :
-              chip.includes('TypeScript') ? 'TypeScript Generics' :
-              chip.includes('Revolusi Industri') ? 'Revolusi Industri 4.0' :
-              chip.includes('Filsafat') ? 'Eksistensialisme' :
-              chip.includes('Psikologi') ? 'Psikologi Kognitif' :
-              chip.includes('Sosiologi') ? 'Sosiologi Urban' :
-              chip.includes('Media & Literasi') ? 'Literasi Digital' :
-              chip.includes('Etika Bisnis') ? 'Etika Bisnis & CSR' :
-              chip.includes('Sejarah Pemikiran Ekonomi') ? 'Sejarah Ekonomi' :
-              chip.includes('Antropologi') ? 'Antropologi Budaya' :
-              chip.includes('Linguistik') ? 'Linguistik & Bahasa' :
-              chip.includes('Hak Asasi') ? 'Hak Asasi Manusia' :
-              chip.includes('Politik Global') ? 'Politik & Diplomasi' :
-              chip.includes('Ekologi') ? 'Ekologi & Konservasi' :
-              chip.includes('Kesehatan Mental') ? 'Kesehatan Mental' :
-              chip.includes('Seni Rupa') ? 'Seni Rupa Kontemporer' :
-              chip.includes('Musikologi') ? 'Sejarah Musik Klasik' :
-              chip.includes('Pendidikan') ? 'Metodologi Pengajaran' :
-              chip.includes('Kewirausahaan') ? 'Kewirausahaan Sosial' :
-              'Topik Kurikulum';
+        {/* Suggestion Chips (Wrapped Grid) */}
+        <div className="flex flex-col gap-2.5">
+          <div className="flex items-baseline gap-2 flex-wrap">
+            <span className="text-xs font-semibold text-[#16282d] dark:text-[#d8e3e0]">
+              Inspirasi topik
+            </span>
+            <span className="text-xs text-[#73787a] dark:text-[#8ea5a0]">
+              Pilih untuk mengisi kolom topik.
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {INSPIRATION_CHIPS.slice(0, 10).map((chip) => {
+              const shortLabel =
+                chip.includes('Rust') ? 'Dasar Pemrograman Rust' :
+                chip.includes('Indexing') ? 'Optimasi SQL Indexing' :
+                chip.includes('TypeScript') ? 'TypeScript Generics' :
+                chip.includes('Revolusi Industri') ? 'Revolusi Industri 4.0' :
+                chip.includes('Filsafat') ? 'Eksistensialisme' :
+                chip.includes('Psikologi') ? 'Psikologi Kognitif' :
+                chip.includes('Sosiologi') ? 'Sosiologi Urban' :
+                chip.includes('Media & Literasi') ? 'Literasi Digital' :
+                chip.includes('Etika Bisnis') ? 'Etika Bisnis & CSR' :
+                chip.includes('Sejarah Pemikiran Ekonomi') ? 'Sejarah Ekonomi' :
+                chip;
 
-            return (
-              <button
-                key={chip}
-                type="button"
-                onClick={() => handleChipClick(chip)}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#f0eee6] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] text-[11px] font-medium hover:bg-[#ebe8e1] dark:hover:bg-[#1f373d] hover:text-[#16282d] transition-colors border border-[#e5e2db] dark:border-white/10"
-              >
-                <span className="text-[#496457] dark:text-[#95d5b2] font-bold">+</span>
-                <span>{shortLabel}</span>
-              </button>
-            );
-          })}
+              return (
+                <button
+                  key={chip}
+                  type="button"
+                  onClick={() => handleChipClick(chip)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#f6f3ec] dark:bg-[#132124] text-[#424849] dark:text-[#d8e3e0] text-xs font-medium hover:bg-[#ebe8e1] dark:hover:bg-[#1d3236] hover:text-[#16282d] dark:hover:text-white transition-colors border border-[#e5e2db] dark:border-white/10 cursor-pointer"
+                >
+                  <span className="text-[#496457] dark:text-[#95d5b2] font-bold">+</span>
+                  <span>{shortLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Footer Submit Row */}
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-4 border-t border-[#f0eee6] dark:border-white/[0.08]">
+          <span className="text-xs text-[#73787a] dark:text-[#8ea5a0]">
+            {prompt.trim()
+              ? 'Topik siap dipecah menjadi 3 modul Tri-Nga.'
+              : 'Isi topik atau unggah silabus untuk melanjutkan.'}
+          </span>
+
+          <button
+            type="submit"
+            disabled={!prompt.trim() || isGenerating || isRateLimited}
+            className={cn(
+              'inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#16282d] dark:bg-[#18292c] border border-[#16282d] dark:border-white/15 text-white text-xs sm:text-[13px] font-semibold hover:bg-[#233a41] dark:hover:bg-[#1f3b35] dark:hover:border-[#52b788]/40 transition-all disabled:opacity-55 disabled:cursor-not-allowed cursor-pointer',
+              successNotif && 'bg-[#2d6a4f] border-[#2d6a4f]'
+            )}
+          >
+            {isRateLimited ? (
+              <>
+                <Timer className="h-4 w-4 animate-pulse text-[#cbead9]" />
+                <span>Coba lagi dalam {countdownSeconds} detik</span>
+              </>
+            ) : isGenerating && generatingStep === 1 ? (
+              <>
+                <Cpu className="h-4 w-4 animate-pulse text-[#cbead9]" />
+                <span>Memvalidasi Topik...</span>
+              </>
+            ) : isGenerating && generatingStep === 2 ? (
+              <>
+                <Brain className="h-4 w-4 animate-bounce text-[#cbead9]" />
+                <span>AI Merancang Modul Tri-Nga...</span>
+              </>
+            ) : isGenerating && generatingStep === 3 ? (
+              <>
+                <Database className="h-4 w-4 animate-pulse text-[#cbead9]" />
+                <span>Menyimpan Kurikulum...</span>
+              </>
+            ) : isGenerating ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-[#cbead9]" />
+                <span>Menghubungkan ke Hermes...</span>
+              </>
+            ) : successNotif ? (
+              <>
+                <Check className="h-4 w-4 text-[#cbead9]" />
+                <span>Kurikulum Terbit!</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="h-4 w-4 text-[#95d5b2]" />
+                <span>Buat 3 modul Tri-Nga</span>
+              </>
+            )}
+          </button>
         </div>
       </form>
     </section>

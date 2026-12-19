@@ -508,6 +508,47 @@ export function ActiveSprintCard({ sprint, onAudioAnswer, onStartSocraticTest, o
     setDrawerOpen(true);
   };
 
+  if (!hasRealTopic && modules.length === 0) {
+    return (
+      <section
+        id="active-sprint-card"
+        className="w-full rounded-2xl bg-white dark:bg-[#101c1e] border border-[#e5e2db] dark:border-white/10 p-5 sm:p-6 flex flex-col justify-between gap-5"
+      >
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#cbead9] dark:bg-[#17352c] border border-[#2d6a4f]/20 dark:border-[#52b788]/30 flex items-center justify-center text-[#2d6a4f] dark:text-[#95d5b2] shrink-0">
+              <BookOpen className="h-4 w-4" />
+            </div>
+            <span className="text-sm font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
+              Belajar aktif
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <h2 className="text-xl font-bold text-[#16282d] dark:text-[#f2f7f5] tracking-tight">
+              Belum ada target aktif
+            </h2>
+            <p className="text-xs sm:text-[13px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
+              Modul dan progres akan tampil di sini setelah kamu membuat target pertama.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-2 pt-1">
+          <div className="flex items-center justify-between text-xs font-medium">
+            <span className="text-[#424849] dark:text-[#a3b5b2]">
+              0/4 langkah Tri-Nga selesai
+            </span>
+            <span className="font-bold text-[#2d6a4f] dark:text-[#95d5b2]">0%</span>
+          </div>
+          <div className="w-full h-1.5 rounded-full bg-[#ebe8e1] dark:bg-[#1a2b2e] overflow-hidden">
+            <div className="h-full w-0 bg-[#2d6a4f] dark:bg-[#52b788] rounded-full" />
+          </div>
+        </div>
+      </section>
+    );
+  }
+
   return (
     <section id="active-sprint-card" className="flex flex-col gap-4">
       {hasRealTopic && (

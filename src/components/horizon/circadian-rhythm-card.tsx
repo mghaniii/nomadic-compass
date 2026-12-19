@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { Eye, Timer } from "lucide-react";
+import { Clock } from "lucide-react";
 import type { CircadianFocusLevel } from "@/hooks/use-circadian-timer";
 import { SCREEN_TIME_LIMIT_MINUTES, formatSecondsToScreenTime } from "@/hooks/use-circadian-timer";
 
@@ -17,106 +17,93 @@ interface CircadianProps {
 export const CircadianRhythmCard = memo(function CircadianRhythmCard({
   screenTimeFormatted = "0j 00m",
   focusLevel = "normal",
-  focusBadgeLabel = "Fokus Sehat",
+  focusBadgeLabel = "Fokus sehat",
   lastBreakFormatted = null,
   sessionSeconds = 0,
   onTakeBreak,
 }: CircadianProps) {
   const badgeStyle =
     focusLevel === "limit"
-      ? "bg-[#ffdbd0] text-[#793019] border border-[#ffb59f]"
+      ? "bg-[#ffdbd0] text-[#793019] dark:bg-[#422218]/60 dark:text-[#fca5a5]"
       : focusLevel === "warning"
-      ? "bg-[#fef3c7] text-[#92400e] border border-[#fde68a]"
-      : "bg-[#ECFDF5] text-[#047857]";
+      ? "bg-[#fef3c7] text-[#92400e] dark:bg-[#3d2c12] dark:text-[#fbbf24]"
+      : "bg-[#dcebe0] text-[#1d543c] dark:bg-[#1d3f35] dark:text-[#95d5b2]";
 
   const FOCUS_BLOCK_MINUTES = 50;
   const remainingMinutes = Math.max(0, FOCUS_BLOCK_MINUTES - Math.ceil(sessionSeconds / 60));
-  const breakCountdownLabel = remainingMinutes === 0 ? "Waktunya Jeda" : `${remainingMinutes} menit lagi`;
+  const breakCountdownLabel = remainingMinutes === 0 ? "Waktunya jeda" : `${remainingMinutes} menit lagi`;
   const screenTimeLimitLabel = formatSecondsToScreenTime(SCREEN_TIME_LIMIT_MINUTES * 60);
 
   return (
     <div
-      className={`rounded-xl bg-white dark:bg-[#101c1e] text-[#1c1c17] dark:text-[#e5ede9] p-8 gap-5 flex flex-col shadow-xs border transition-colors ${
+      className={`flex flex-col justify-between gap-4 rounded-2xl border bg-white p-6 text-[#16282d] transition-colors dark:bg-[#101c1e] dark:text-[#e5ede9] ${
         focusLevel === "warning" || focusLevel === "limit"
           ? "border-[#fde68a] dark:border-amber-600/40"
-          : "border-[#D9E0E7] dark:border-white/10"
+          : "border-[#e5e2db] dark:border-white/10"
       }`}
     >
-      <div className="flex flex-1 flex-col gap-4">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] uppercase tracking-wider text-[#526277] dark:text-[#8ea5a0] font-semibold rounded bg-[#F1F5F9] dark:bg-[#152327] px-2.5 py-1">
-            Ritme Sirkadian
-          </span>
-          <Eye className="h-4 w-4 text-[#64748B] dark:text-[#8ea5a0]" />
-        </div>
+      <div className="flex flex-col gap-3">
+        <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#73787a] dark:text-[#8ea5a0]">
+          Ritme Sirkadian
+        </span>
 
-        {/* Screen Time Metric (sesuai FigCraft: label 12px, angka 24/700, badge pill) */}
-        <div className="flex items-end justify-between gap-2">
-          <div className="flex flex-col gap-1">
-            <span className="text-[12px] font-semibold text-[#64748B] dark:text-[#8ea5a0]">
-              Paparan Layar Sadar Hari Ini
+        {/* Metric Row */}
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-[#64748b] dark:text-[#8ea5a0]">
+              Paparan layar hari ini
             </span>
-            <div className="flex items-center gap-2">
-              <span className="text-[24px] font-bold leading-none tracking-[-0.9px] tabular-nums text-[#1C1C17] dark:text-[#e5ede9]">
-                {screenTimeFormatted}
-              </span>
-              <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[12px] font-bold ${badgeStyle}`}>
-                {focusBadgeLabel}
-              </span>
-            </div>
+            <span className="text-[26px] font-bold leading-tight tracking-[-0.02em] tabular-nums text-[#16282d] dark:text-[#f2f7f5]">
+              {screenTimeFormatted}
+            </span>
           </div>
-          <span className="shrink-0 pb-1 text-[12px] font-normal text-[#526277] dark:text-[#8ea5a0]">
-            Batas: {screenTimeLimitLabel}
-          </span>
+          <div className="flex flex-col items-end gap-1 pt-0.5">
+            <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${badgeStyle}`}>
+              {focusBadgeLabel}
+            </span>
+            <span className="text-[11px] text-[#73787a] dark:text-[#8ea5a0]">
+              Batas: {screenTimeLimitLabel}
+            </span>
+          </div>
         </div>
 
-        {/* Inset Break Box */}
+        {/* Soft Amber Break Notice */}
         <div
-          className={`flex flex-col gap-1 rounded-2xl border border-[#FDE68A]/70 bg-[#FFFBEB]/70 px-4 pt-5 pb-4 transition-colors ${
+          className={`flex flex-col gap-1 rounded-xl px-3.5 py-3 transition-colors ${
             focusLevel === "warning" || focusLevel === "limit"
-              ? "dark:bg-[#3d2c12] dark:border-amber-600/40"
-              : "dark:bg-[#152327] dark:border-white/10"
+              ? "bg-[#fef3c7] dark:bg-[#3d2c12]"
+              : "bg-[#f9efd8] dark:bg-[#2a2417]"
           }`}
         >
-          <div className="flex items-center justify-between">
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-[#78350F] dark:text-[#fbbf24]">
-              {focusLevel === "limit"
-                ? "Batas Harian Tercapai"
-                : focusLevel === "warning"
-                  ? "Jeda Restorasi Siang"
-                  : "Istirahat Berkala • 20-20-20"}
-            </span>
-            <span className="h-2 w-2 shrink-0 rounded-full bg-[#F59E0B]" />
-          </div>
-          <p className="py-0.5 text-[16px] font-extrabold leading-[24px] text-[#451A03] dark:text-[#fbbf24]">
-            {breakCountdownLabel}
-          </p>
-          <p className="text-[12px] font-normal leading-snug text-[#78350F]/80 dark:text-[#fbbf24]/80">
+          <span className="text-xs font-bold text-[#78350f] dark:text-[#fbbf24]">
+            {focusLevel === "limit"
+              ? "Batas harian tercapai"
+              : `Istirahat 20-20-20 · ${breakCountdownLabel}`}
+          </span>
+          <p className="text-[11.5px] leading-snug text-[#78350f]/85 dark:text-[#fde68a]/80">
             {focusLevel === "limit"
               ? "Otot siliaris mata butuh istirahat penuh."
-              : "Terapkan aturan 20-20-20: alihkan pandangan ke objek hijau berjarak 6 meter selama 20 detik untuk mengendurkan lensa mata."}
+              : "Setiap 20 menit, lihat objek sejauh 6 meter selama 20 detik."}
           </p>
         </div>
+      </div>
 
-        {/* Footer: metode fokus + aksi ambil jeda (sesuai desain FigCraft) */}
-        <div className="mt-auto flex items-center justify-between gap-2 border-t border-[#F1F5F9] dark:border-white/10 pt-3">
-          <span className="truncate text-[12px] font-medium text-[#64748B] dark:text-[#8ea5a0]">
-            {lastBreakFormatted
-              ? `Jeda terakhir: ${lastBreakFormatted}`
-              : "Metode Pomodoro Kognitif (50/10)"}
-          </span>
-          <button
-            type="button"
-            onClick={onTakeBreak}
-            className="inline-flex min-h-[44px] shrink-0 cursor-pointer items-center gap-1 rounded-lg px-3 text-[12px] font-bold text-[#16282D] transition-colors hover:bg-[#F1F5F9] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#16282D]/40 dark:text-[#95d5b2] dark:hover:bg-white/5 dark:focus-visible:ring-white/40"
-          >
-            <Timer className="h-3 w-3" />
-            <span>Ambil Jeda Sekarang</span>
-          </button>
-        </div>
+      {/* Footer */}
+      <div className="flex items-center justify-between gap-2 pt-1">
+        <span className="truncate text-xs text-[#64748b] dark:text-[#8ea5a0]">
+          {lastBreakFormatted
+            ? `Jeda terakhir: ${lastBreakFormatted}`
+            : "Pomodoro Kognitif (50/10)"}
+        </span>
+        <button
+          type="button"
+          onClick={onTakeBreak}
+          className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 text-xs font-semibold text-[#16282d] transition-colors hover:text-[#2d6a4f] dark:text-[#d8e3e0] dark:hover:text-[#95d5b2]"
+        >
+          <Clock className="h-3.5 w-3.5" />
+          <span>Ambil jeda sekarang</span>
+        </button>
       </div>
     </div>
   );
 });
-

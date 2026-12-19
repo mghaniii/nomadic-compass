@@ -7,8 +7,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
-const WaLoginView = dynamic(
-  () => import('./wa-login-view').then((mod) => mod.WaLoginView),
+const QrAuthView = dynamic(
+  () => import('./qr-auth-view').then((mod) => mod.QrAuthView),
   { ssr: false }
 );
 
@@ -96,20 +96,7 @@ export function AuthSlidingShell({ initialMode }: AuthSlidingShellProps) {
   };
 
   if (useWaLogin) {
-    return (
-      <div>
-        <div className="fixed top-4 right-4 z-50">
-          <button
-            type="button"
-            onClick={() => setUseWaLogin(false)}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 shadow-sm hover:bg-slate-50"
-          >
-            Kembali ke Login Email
-          </button>
-        </div>
-        <WaLoginView />
-      </div>
-    );
+    return <QrAuthView onBackToEmail={() => setUseWaLogin(false)} />;
   }
 
   const handleLogin = async (e: React.FormEvent) => {

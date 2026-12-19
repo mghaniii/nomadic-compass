@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import {
@@ -55,9 +55,11 @@ export async function learningRequest<T>(
 export function NglakoniWorkspace({
   topicId,
   compact = false,
+  emptyState,
 }: {
   topicId?: string;
   compact?: boolean;
+  emptyState?: ReactNode;
 }) {
   const [context, setContext] = useState<BoardContext | null>(null);
   const [error, setError] = useState('');
@@ -173,6 +175,7 @@ export function NglakoniWorkspace({
 
   // Empty State: No Active Learning Topic
   if (!context?.topic) {
+    if (emptyState) return emptyState;
     return (
       <section className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-8 sm:p-12 text-center shadow-xs">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[#cbead9]/40 dark:bg-[#1a382b]/60 text-[#496457] dark:text-[#95d5b2]">

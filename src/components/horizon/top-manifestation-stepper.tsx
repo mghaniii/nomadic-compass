@@ -3,7 +3,7 @@
 import { memo } from "react";
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { CheckCircle2, Clock, Gem, ChevronRight } from "lucide-react";
+import { ArrowRight, ChevronRight, Disc, Route } from "lucide-react";
 import type { ManifestationCycle, ManifestationStage } from "@/lib/horizon/types";
 
 interface StepperProps {
@@ -12,38 +12,38 @@ interface StepperProps {
 }
 
 type StageSlot = {
-  stepNumber: string;
-  statusLabel: string;
-  subtext: string;
+  pillLabel: string;
+  title: string;
   description: string;
+  statusLabel: string;
   isCompleted?: boolean;
   isActive?: boolean;
 };
 
 const DEFAULT_STAGES: StageSlot[] = [
   {
-    stepNumber: "01 • PAHAM (NGERTI)",
-    statusLabel: "3 Entri Tersimpan",
-    subtext: "Eksplorasi Teori",
-    description: "Sintesis literatur & konsolidasi teori hierarki arsitektur navigasi.",
+    pillLabel: "01 PAHAM",
+    title: "Pahami Prinsip Dasar",
+    description: "Sintesis literatur dan teori hierarki arsitektur navigasi.",
+    statusLabel: "Mulai belajar",
   },
   {
-    stepNumber: "02 • REFLEKSI (NGROSO)",
+    pillLabel: "02 REFLEKSI",
+    title: "Kuis & Jurnal Belajar",
+    description: "Jurnal Sokratis mandiri dan identifikasi friksi kognitif interaksi layar.",
     statusLabel: "Menunggu",
-    subtext: "Penajaman Rasa Batin",
-    description: "Jurnal Socratic mandiri & identifikasi friksi kognitif interaksi layar.",
   },
   {
-    stepNumber: "03 • AKSI FISIK (NGLAKONI)",
-    statusLabel: "Menunggu",
-    subtext: "Eksperimen Fisik",
+    pillLabel: "03 AKSI FISIK",
+    title: "Bukti Karya Lapangan",
     description: "Uji coba interaksi di sandbox dan prototipe kode terapan.",
+    statusLabel: "Menunggu",
   },
   {
-    stepNumber: "04 • KARYA NYATA",
-    statusLabel: "0/1",
-    subtext: "Artefak Portofolio",
-    description: "Penerbitan dokumen desain sistem siap pakai untuk publik.",
+    pillLabel: "04 KARYA",
+    title: "Arsip Karya Otentik",
+    description: "Terbitkan dokumen desain sistem siap pakai untuk publik.",
+    statusLabel: "0/1 karya",
   },
 ];
 
@@ -53,9 +53,8 @@ function resolveStage(stages: ManifestationStage[] | undefined, index: number): 
   if (!stage) return fallback;
   return {
     ...fallback,
-    stepNumber: stage.stepNumber ?? fallback.stepNumber,
-    statusLabel: stage.statusLabel ?? fallback.statusLabel,
-    subtext: stage.subtext ?? fallback.subtext,
+    title: stage.subtext || fallback.title,
+    statusLabel: stage.statusLabel || fallback.statusLabel,
     isCompleted: stage.isCompleted,
     isActive: stage.isActive,
   };
@@ -66,151 +65,135 @@ export const TopManifestationStepper = memo(function TopManifestationStepper({
   manifestation,
 }: StepperProps) {
   const activeCycle = manifestation?.cycleNumber ?? cycleNumber;
-  const title = manifestation?.title ?? "Alur Manifestasi Belajar Tri-Nga";
-  const subtitle =
-    manifestation?.subtitle ??
-    "Dari pemahaman murni menuju artefak nyata yang bermanfaat bagi sesama.";
+  const formattedCycle = String(activeCycle).padStart(2, "0");
 
   const stage1 = resolveStage(manifestation?.stages, 0);
   const stage2 = resolveStage(manifestation?.stages, 1);
   const stage3 = resolveStage(manifestation?.stages, 2);
   const stage4 = resolveStage(manifestation?.stages, 3);
 
-  const chipClass = (stage: StageSlot) =>
-    stage.isActive
-      ? "bg-[#16282d] text-white"
-      : stage.isCompleted
-        ? "bg-[#EAF0EC] text-[#496457]"
-        : "bg-[#E7E5E4] text-[#44403C]";
-
-  const titleColor = (stage: StageSlot) =>
-    stage.isActive || stage.isCompleted ? "text-[#16282D]" : "text-[#44403C]";
-
-  const metaColor = (stage: StageSlot) =>
-    stage.isActive || stage.isCompleted ? "text-[#16282D]" : "text-[#6B625D]";
-
   const renderCard = (
     stage: StageSlot,
-    icon: ReactNode,
+    index: number,
     href?: string,
-    onClick?: () => void,
-    linkTitle = stage.subtext
+    icon?: ReactNode,
+    linkTitle?: string
   ) => {
-    const cardBg = stage.isActive || stage.isCompleted ? "bg-white" : "bg-[#F6F3EC]";
-    // Kartu aktif: border 2px #16282D + drop shadow (0,1) blur 2 black 5%;
-    // lainnya: border 1px #E4DFD5 (sesuai FigCraft)
-    const cardBorder = stage.isActive
-      ? "border-2 border-[#16282D] shadow-[0_1px_2px_rgba(0,0,0,0.05)]"
-      : "border border-[#E4DFD5]";
+    const isHighlighted = stage.isActive || (index === 0 && !stage2.isActive && !stage3.isActive && !stage4.isActive);
 
-    const interactive = !!(href || onClick);
+    const cardClass = isHighlighted
+      ? "group flex min-h-[188px] flex-col justify-between rounded-2xl border border-[#2d6a4f] bg-[#f4faf6] p-5 text-left transition-all hover:shadow-sm dark:border-[#52b788]/50 dark:bg-[#142925]"
+      : "group flex min-h-[188px] flex-col justify-between rounded-2xl border border-[#e5e2db] bg-white p-5 text-left transition-all hover:border-[#c8c4bb] dark:border-white/10 dark:bg-[#101c1e] dark:hover:border-white/20";
+
+    const pillClass = isHighlighted
+      ? "bg-[#dcebe0] text-[#1d543c] dark:bg-[#1e3d35] dark:text-[#95d5b2]"
+      : "bg-[#f0eee6] text-[#57534e] dark:bg-[#1a292d] dark:text-[#9bb0ac]";
 
     const inner = (
       <>
-        {stage.isActive && (
-          <span className="absolute -top-2.5 left-24 inline-flex items-center gap-1.5 rounded-full bg-[#16282d] px-3 py-0.5 text-[10px] font-semibold tracking-wide text-white shadow-sm">
-            <span className="h-1.5 w-1.5 rounded-full bg-[#34D399]" />
-            <span>FOKUS HARI INI</span>
-          </span>
-        )}
-        <div className="flex flex-1 flex-col gap-1">
-          {/* Chip row: pill langkah + ikon tahap */}
+        <div className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between gap-2">
             <span
-              className={`inline-flex max-w-full items-center rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-wide ${chipClass(stage)}`}
+              className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-bold tracking-[0.04em] uppercase ${pillClass}`}
             >
-              <span className="truncate">{stage.stepNumber}</span>
+              {stage.pillLabel}
             </span>
-            <span className="shrink-0 text-[#496457] dark:text-[#95d5b2]">{icon}</span>
+            {icon && <span className="text-[#2d6a4f] dark:text-[#95d5b2]">{icon}</span>}
           </div>
 
-          <h3 className={`mt-1 text-[16px] font-bold leading-tight ${titleColor(stage)}`}>
-            {stage.subtext}
+          <h3 className="text-[15px] font-bold leading-snug text-[#16282d] dark:text-[#f2f7f5]">
+            {stage.title}
           </h3>
-          <p className={`text-[12px] font-normal leading-snug ${metaColor(stage)}`}>
+          <p className="text-xs leading-relaxed text-[#64748b] dark:text-[#8ea5a0]">
             {stage.description}
           </p>
         </div>
 
-        {/* Baris bawah: meta + aksi "Buka" */}
-        <div
-          className={`flex items-center justify-between gap-2 border-t border-[#f0eee6] pt-3 text-[11px] font-semibold ${metaColor(stage)}`}
-        >
-          <span className="truncate">{stage.statusLabel}</span>
-          {interactive && (
-            <span className="flex shrink-0 items-center gap-1.5 text-[#16282D]">
-              <span className="text-[12px] font-semibold">Buka</span>
-              <ChevronRight className="h-2.5 w-2.5" />
+        <div className="mt-4 flex items-center justify-between gap-2 pt-1">
+          {isHighlighted ? (
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1d543c] px-3.5 py-1.5 text-xs font-semibold text-white transition-colors group-hover:bg-[#163f2d] dark:bg-[#2d6a4f] dark:hover:bg-[#3a8060]">
+              <span>Mulai belajar</span>
+              <ArrowRight className="h-3.5 w-3.5" />
             </span>
+          ) : (
+            <>
+              <span className="truncate text-xs font-medium text-[#64748b] dark:text-[#8ea5a0]">
+                {stage.statusLabel}
+              </span>
+              {href && (
+                <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[#16282d] dark:text-[#d8e3e0]">
+                  <span>Buka</span>
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </span>
+              )}
+            </>
           )}
         </div>
       </>
     );
 
-    const cardClass = `group relative flex w-full min-h-[218px] flex-col justify-between rounded-xl p-6 text-left transition-all hover:shadow-md ${cardBg} ${cardBorder}`;
-
     if (href) {
       return (
-        <Link href={href} title={linkTitle} className={cardClass}>
+        <Link href={href} title={linkTitle || stage.title} className={cardClass}>
           {inner}
         </Link>
       );
     }
-    if (onClick) {
-      return (
-        <button type="button" onClick={onClick} title={linkTitle} className={cardClass}>
-          {inner}
-        </button>
-      );
-    }
+
     return <div className={cardClass}>{inner}</div>;
   };
 
   return (
-    <section className="flex flex-col gap-4 py-2">
+    <section className="flex flex-col gap-4">
       {/* Section Header */}
-      <div className="flex items-start justify-between gap-4 px-1">
+      <div className="flex items-end justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-0.5">
-          <span className="text-[12px] font-semibold text-[#065F46]">TAHAPAN BERJENJANG</span>
-          <h2 className="truncate text-[20px] font-semibold text-[#1C1C17] dark:text-[#e5ede9]">
-            {title}
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#73787a] dark:text-[#8ea5a0]">
+            Fokus Hari Ini
+          </span>
+          <h2 className="text-[20px] sm:text-[22px] font-bold tracking-[-0.015em] text-[#16282d] dark:text-[#f2f7f5]">
+            Alur Manifestasi Belajar
           </h2>
-          <p className="truncate text-[14px] font-normal text-[#64748B]">{subtitle}</p>
+          <p className="text-xs sm:text-[13px] text-[#64748b] dark:text-[#8ea5a0]">
+            Dari sintesis pemahaman ke artefak nyata.
+          </p>
         </div>
-        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#cbead9] font-mono text-[13px] font-bold text-[#4f6a5d] shadow-xs">
-          {activeCycle}
-        </div>
+
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-[#e5e2db] bg-white px-3 py-1 text-[11px] font-semibold text-[#424849] dark:border-white/10 dark:bg-[#101c1e] dark:text-[#b5c7c4]">
+          <Route className="h-3 w-3 text-[#2d6a4f] dark:text-[#95d5b2]" />
+          <span>Siklus aktif #{formattedCycle}</span>
+        </span>
       </div>
 
       {/* 4-Step Cards Grid */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
         {renderCard(
           stage1,
-          <CheckCircle2 className="h-4 w-4" />,
+          0,
           "/inbox",
-          undefined,
+          <Disc className="h-4 w-4" />,
           "Buka Ruang Dialog Sokratis (/inbox)"
         )}
         {renderCard(
           stage2,
-          <span className="inline-block h-2.5 w-2.5 rounded-full bg-[#ee8b6d]" />,
+          1,
           undefined,
           undefined,
-          "Tahap refleksi batin sedang dinonaktifkan"
+          "Tahap refleksi batin"
         )}
         {renderCard(
           stage3,
-          <Clock className="h-4 w-4" />,
+          2,
           "/pipelines",
           undefined,
-          "Buka Papan Aksi Nyata (Nglakoni Board)"
+          "Buka Papan Aksi Nyata (/pipelines)"
         )}
         {renderCard(
           stage4,
-          <Gem className="h-4 w-4" />,
+          3,
           "/learning-paths",
           undefined,
-          "Buka Peta Langkah Belajar & Portofolio (/learning-paths)"
+          "Buka Peta Langkah Belajar (/learning-paths)"
         )}
       </div>
     </section>

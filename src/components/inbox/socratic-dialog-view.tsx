@@ -11,8 +11,6 @@ import {
   ShieldCheck,
   BookMarked,
   Layers,
-  PanelRightClose,
-  PanelRightOpen,
   ChevronLeft,
   Compass,
   HelpCircle,
@@ -26,7 +24,6 @@ import {
   Menu,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { ModeToggle } from '@/components/layout/mode-toggle';
 import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
@@ -1401,35 +1398,6 @@ export function SocraticDialogView({
               <span className="hidden text-[11px] sm:inline">Topik Baru</span>
             </button>
 
-            {/* Notebook-Style Collapse/Expand Button */}
-            <button
-              type="button"
-              onClick={toggleCollapse}
-              title={
-                isCollapsed
-                  ? 'Buka Panel Konteks Belajar'
-                  : 'Ciutkan ke Bilah Ikon (Layar Luas)'
-              }
-              className={cn(
-                'flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-all',
-                isCollapsed
-                  ? 'border-[#2d6a4f] bg-[#2d6a4f] text-white shadow-xs hover:bg-[#24543f]'
-                  : 'hover:bg-[#16282d]/05 dark:hover:bg-white/06 border-[#16282d]/10 bg-white text-[#16282d]/70 shadow-2xs hover:text-[#16282d] dark:border-white/10 dark:bg-[#142327] dark:text-[#94a8a4] dark:hover:text-[#e5ede9]'
-              )}
-            >
-              {isCollapsed ? (
-                <>
-                  <PanelRightOpen className="h-3.5 w-3.5 text-[#95d5b2]" />
-                  <span className="hidden sm:inline">Buka Konteks</span>
-                </>
-              ) : (
-                <>
-                  <PanelRightClose className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Layar Luas</span>
-                </>
-              )}
-            </button>
-
             {/* Zen Mode: Hide Navbar Button */}
             <button
               type="button"
@@ -1440,8 +1408,6 @@ export function SocraticDialogView({
               <ChevronUp className="h-3.5 w-3.5" />
               <span className="hidden text-[11px] lg:inline">Sembunyikan</span>
             </button>
-
-            <ModeToggle className="border-[#16282d]/08 h-8 w-8 rounded-lg border bg-[#f6f3ec] dark:border-white/10 dark:bg-[#16262a]" />
           </div>
         </div>
 

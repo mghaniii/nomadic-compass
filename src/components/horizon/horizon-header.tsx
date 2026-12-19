@@ -2,7 +2,7 @@
 
 import { useState, memo } from "react";
 import Link from "next/link";
-import { Flame, Search, Bell, Menu, User, Settings, LogOut } from "lucide-react";
+import { Flame, Search, Bell, Menu, MessageSquare, Disc, User, Settings, LogOut } from "lucide-react";
 import { WaIdentityDialog } from "@/components/horizon/wa-identity-dialog";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -221,150 +221,78 @@ export const HorizonHeader = memo(function HorizonHeader({
         </div>
 
         {/* DESKTOP / TABLET LAYOUT (>= sm / >= 640px) */}
-        <div className="hidden sm:flex sm:items-center sm:justify-between w-full gap-2">
-          {/* Left: Greeting & Status */}
-          <div className="flex items-center gap-2.5 min-w-0">
-            <button
-              type="button"
-              onClick={triggerOpenSidebar}
-              aria-label="Buka menu navigasi"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] lg:hidden shrink-0"
-            >
-              <Menu className="h-4 w-4" />
-            </button>
-            <div className="flex flex-col min-w-0">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] mb-1.5 shrink-0" />
-              <span className="text-[20px] xl:text-[30px] font-extrabold tracking-[-0.02em] text-[#16282D] dark:text-[#e5ede9] truncate leading-tight">
-                Selamat Datang, {userName}
-              </span>
-              <span className="text-[14px] text-[#64748B] dark:text-[#8ea5a0] truncate">
-                Sesi eksplorasi mandiri • Fokus berkesadaran tanpa distraksi algoritma
-              </span>
+        <div className="hidden sm:flex sm:flex-col gap-3 w-full">
+          {/* Row 1: Eyebrow + Greeting on left; Search pill + Bell on right */}
+          <div className="flex items-start justify-between gap-4 w-full">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <button
+                type="button"
+                onClick={triggerOpenSidebar}
+                aria-label="Buka menu navigasi"
+                className="mt-1 flex h-8 w-8 items-center justify-center rounded-lg border border-[#e5e2db] dark:border-white/10 bg-white dark:bg-[#101c1e] text-[#424849] dark:text-[#e5ede9] hover:bg-[#f6f3ec] dark:hover:bg-[#1e3238] lg:hidden shrink-0"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="flex flex-col min-w-0">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2d6a4f] dark:text-[#95d5b2]">
+                  The Horizon
+                </span>
+                <h1 className="text-[26px] xl:text-[30px] font-bold tracking-[-0.02em] text-[#16282d] dark:text-[#f2f7f5] truncate leading-tight">
+                  Selamat datang, {userName}
+                </h1>
+                <p className="text-xs sm:text-[13px] text-[#64748b] dark:text-[#8ea5a0] truncate mt-0.5">
+                  Sesi eksplorasi mandiri
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 pt-2">
+              <button
+                type="button"
+                onClick={onSearchClick}
+                className="flex h-9 items-center gap-2 rounded-xl border border-[#e5e2db] bg-white px-3.5 text-xs text-[#64748b] transition-colors hover:bg-[#f6f3ec] hover:text-[#16282d] dark:border-white/10 dark:bg-[#101c1e] dark:text-[#8ea5a0] dark:hover:bg-[#152327] dark:hover:text-[#e5ede9] cursor-pointer"
+              >
+                <Search className="h-3.5 w-3.5 shrink-0" />
+                <span className="pr-2">Cari berkas...</span>
+              </button>
+
+              <button
+                type="button"
+                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e5e2db] bg-white text-[#424849] transition-colors hover:bg-[#f6f3ec] hover:text-[#16282d] dark:border-white/10 dark:bg-[#101c1e] dark:text-[#e5ede9] dark:hover:bg-[#152327] cursor-pointer"
+                title="Notifikasi Sadar"
+              >
+                <Bell className="h-4 w-4" />
+                <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[#b45309]" />
+              </button>
             </div>
           </div>
 
-          {/* Right: State Badges, Search & Profile */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Pill 0: Mindful Condition (tampilan statis; layar refleksi sedang dinonaktifkan) */}
+          {/* Row 2: Compact Status Pills & WA Link */}
+          <div className="flex flex-wrap items-center gap-2.5">
             <div
-              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[13px] font-medium shrink-0 ${badgeBg}`}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-semibold shrink-0 ${badgeBg}`}
               title="Pemantau kondisi mental"
             >
-              <span className={`h-2 w-2 rounded-full animate-pulse ${dotBg}`} />
-              <span className="truncate max-w-[170px]">{conditionText}</span>
+              <Disc className="h-3 w-3 shrink-0" />
+              <span className="truncate max-w-[200px]">{conditionText}</span>
             </div>
 
-            {/* Pill 1: WA Connected / Tautkan WA */}
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ffb59f]/60 bg-[#ffdbd0]/80 px-3 py-1 text-[11px] font-semibold text-[#793019] shrink-0 dark:border-[#ee8b6d]/30 dark:bg-[#422218]/60 dark:text-[#fca5a5]">
+              <Flame className="h-3 w-3 shrink-0" />
+              <span>Aksi nyata: {streakDays} hari</span>
+            </div>
+
             <button
               type="button"
               onClick={() => setIsWaDialogOpen(true)}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10.5px] font-medium shrink-0 transition-all ${
-                isLinked
-                  ? "bg-[#cbead9]/40 border border-[#afcdbd] text-[#496457] dark:text-[#95d5b2] hover:bg-[#cbead9]/60"
-                  : "bg-[#fef3c7] border border-[#fde68a] text-[#92400e] hover:bg-[#fde68a]"
-              }`}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1d543c] transition-colors hover:text-[#2d6a4f] hover:underline underline-offset-4 dark:text-[#95d5b2] dark:hover:text-[#b7e4c7] cursor-pointer"
               title="Klik untuk mengelola nomor WhatsApp"
             >
-              <span className={`h-2 w-2 rounded-full ${isLinked ? "bg-[#496457]" : "bg-[#d97706]"}`} />
-              <span className="hidden md:inline">
-                {isLinked ? `WA Terhubung: ${displayWaNumber}` : "+ Tautkan Nomor WhatsApp"}
-              </span>
-              <span className="md:hidden">
-                {isLinked ? displayWaNumber : "+ Tautkan WA"}
+              <MessageSquare className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {isLinked ? `WA: ${displayWaNumber}` : "Tautkan nomor WhatsApp"}
               </span>
             </button>
-
-            {/* Pill 2: Aksi Nyata */}
-            <div className="inline-flex items-center gap-1 bg-[#ffdbd0] px-2.5 py-1 rounded-full text-[#793019] text-[10.5px] font-semibold border border-[#ffb59f]/60 shrink-0">
-              <Flame className="h-3.5 w-3.5 text-[#793019] shrink-0" />
-              <span>Aksi Nyata: {streakDays} Hari</span>
-            </div>
-
-            {/* Subtle Vertical Divider */}
-            <div className="h-5 w-px bg-[#e5e2db] dark:bg-white/10 mx-0.5 hidden md:block shrink-0" />
-
-            {/* Search Command Bar (⌘K) */}
-            <button
-              type="button"
-              onClick={onSearchClick}
-              className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#e5ede9] hover:bg-[#f0eee6] dark:hover:bg-[#1e3238] hover:text-[#1c1c17] dark:hover:text-white transition-colors border border-[#e5e2db] dark:border-white/10 text-[11px] shrink-0 shadow-2xs"
-            >
-              <Search className="h-3.5 w-3.5 text-[#73787a] dark:text-[#8ea5a0] shrink-0" />
-              <span className="pr-1 hidden lg:inline text-[#73787a] dark:text-[#8ea5a0] truncate max-w-[140px]">
-                Cari berkas...
-              </span>
-              <kbd className="hidden xl:inline-block text-[9.5px] font-mono text-[#73787a] dark:text-[#8ea5a0] bg-[#e5e2db] dark:bg-white/10 px-1 py-0.2 rounded font-semibold shrink-0">
-                ⌘K
-              </kbd>
-            </button>
-
-            {/* Mindful Notification Bell */}
-            <button
-              type="button"
-              className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] hover:text-[#1c1c17] dark:hover:text-white transition-colors relative border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] shrink-0"
-              title="Notifikasi Sadar"
-            >
-              <Bell className="h-4 w-4" />
-              <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#69250f]" />
-            </button>
-
-            {/* User Profile Avatar */}
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                className="h-8 w-8 rounded-full bg-[#16282d] dark:bg-[#1f373d] flex items-center justify-center shadow-xs text-white shrink-0 cursor-pointer hover:bg-[#203a42] dark:hover:bg-[#27454c] transition-colors"
-                title={`${displayName} (Profil & Pengaturan)`}
-              >
-                <Avatar className="size-8">
-                  {profile?.avatar_url && (
-                    <AvatarImage src={profile.avatar_url} alt={displayName} />
-                  )}
-                  <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
-                    {initial}
-                  </AvatarFallback>
-                </Avatar>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" sideOffset={6} className="min-w-56 bg-popover text-popover-foreground ring-border">
-                <div className="px-2 py-1.5">
-                  <p className="truncate text-sm font-medium text-foreground">
-                    {displayName}
-                  </p>
-                  <p className="truncate text-xs text-muted-foreground">
-                    {isAnonymousEmail ? "Sesi Mandiri" : (profile?.email ?? "")}
-                  </p>
-                </div>
-                <DropdownMenuSeparator className="bg-border" />
-                <DropdownMenuItem
-                  render={
-                    <Link
-                      href="/settings?tab=profile"
-                      className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                    />
-                  }
-                >
-                  <User className="size-4" />
-                  Profile
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  render={
-                    <Link
-                      href="/settings?tab=whatsapp"
-                      className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
-                    />
-                  }
-                >
-                  <Settings className="size-4" />
-                  Settings
-                </DropdownMenuItem>
-                <DropdownMenuSeparator className="bg-border" />
-                <DropdownMenuItem
-                  onClick={signOut}
-                  className="text-popover-foreground focus:bg-accent focus:text-accent-foreground text-rose-600 dark:text-rose-400"
-                >
-                  <LogOut className="size-4" />
-                  Sign out
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
         </div>
       </header>

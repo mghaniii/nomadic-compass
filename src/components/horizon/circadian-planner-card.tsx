@@ -18,52 +18,48 @@ export const CircadianPlannerCard = memo(function CircadianPlannerCard({
   const [activeWindow, setActiveWindow] = useState<string>(DEFAULT_WINDOW);
 
   return (
-    <article className="flex flex-1 flex-col gap-4 rounded-2xl border border-[#f0eee6] bg-[#FCFAF5] p-6 text-[#14211A] shadow-xs transition-colors dark:border-white/10 dark:bg-[#101c1e] dark:text-[#e5ede9]">
-      <span className="self-start rounded-md bg-[#ECF8F0] px-2.5 py-1 text-[10px] font-normal text-[#065F46] dark:bg-[#1d4735] dark:text-[#95d5b2]">
-        PERENCANA SIRKADIAN
+    <article className="flex flex-1 flex-col gap-3.5 rounded-2xl border border-[#e5e2db] bg-white p-6 text-[#16282d] transition-colors dark:border-white/10 dark:bg-[#101c1e] dark:text-[#e5ede9]">
+      <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2d6a4f] dark:text-[#95d5b2]">
+        Perencana Sirkadian
       </span>
 
-      <h2 className="text-[24px] leading-[1.2] font-bold tracking-[-0.01em] text-[#16282D] dark:text-[#e5ede9]">
-        Cermin Kesadaran Diri &amp;
-        <br />
-        Penjaga Sirkadian
+      <h2 className="text-[18px] leading-[1.3] font-bold tracking-[-0.01em] text-[#16282d] dark:text-[#f2f7f5]">
+        Cermin Kesadaran Diri &amp; Penjaga Sirkadian
       </h2>
 
-      <p className="text-[14px] leading-normal text-[#475569] dark:text-[#8ea5a0]">
-        Mari petakan rutinitas harianmu agar AI Hermes menemukan waktu belajar
-        paling efektif tanpa mengganggu jam istirahat biologismu.
+      <p className="text-xs leading-relaxed text-[#64748b] dark:text-[#8ea5a0]">
+        Petakan rutinitasmu agar AI Hermes bisa menyarankan waktu belajar tanpa
+        mengganggu jam istirahat.
       </p>
 
-      <div className="flex items-center justify-between">
-        <span className="text-[12px] font-semibold tracking-[0.04em] text-[#64748B] dark:text-[#8ea5a0]">
-          Jendela Fokus Hari Ini
+      <div className="flex flex-col gap-2 pt-1">
+        <span className="text-xs font-semibold text-[#16282d] dark:text-[#d8e3e0]">
+          Jendela fokus hari ini
         </span>
-        <span className="text-[12px] text-[#64748B] dark:text-[#8ea5a0]">24 jam</span>
-      </div>
-
-      <div
-        role="group"
-        aria-label="Pilih jendela fokus"
-        className="flex flex-wrap gap-2"
-      >
-        {FOCUS_WINDOWS.map((window) => {
-          const isActive = activeWindow === window;
-          return (
-            <button
-              key={window}
-              type="button"
-              aria-pressed={isActive}
-              onClick={() => setActiveWindow(window)}
-              className={`cursor-pointer rounded-[9px] px-3.5 py-2.5 text-[13px] transition-colors ${
-                isActive
-                  ? "bg-[#DCEBE0] font-semibold text-[#1F5133] dark:bg-[#2d6a4f]/50 dark:text-[#95d5b2]"
-                  : "bg-[#F1EFE7] font-medium text-[#4A4A45] hover:bg-[#e8e4d8] dark:bg-[#152327] dark:text-[#cbd5d1] dark:hover:bg-[#1a2d32]"
-              }`}
-            >
-              {window}
-            </button>
-          );
-        })}
+        <div
+          role="group"
+          aria-label="Pilih jendela fokus"
+          className="flex flex-wrap gap-1.5"
+        >
+          {FOCUS_WINDOWS.map((window) => {
+            const isActive = activeWindow === window;
+            return (
+              <button
+                key={window}
+                type="button"
+                aria-pressed={isActive}
+                onClick={() => setActiveWindow(window)}
+                className={`cursor-pointer rounded-full px-3 py-1 text-[11px] font-semibold transition-colors border ${
+                  isActive
+                    ? "border-[#2d6a4f]/25 bg-[#dcebe0] text-[#1d543c] dark:border-[#52b788]/40 dark:bg-[#1d3f35] dark:text-[#95d5b2]"
+                    : "border-[#e5e2db] bg-[#f6f3ec] text-[#424849] hover:bg-[#ebe8e1] dark:border-white/10 dark:bg-[#152327] dark:text-[#cbd5d1] dark:hover:bg-[#1d3236]"
+                }`}
+              >
+                {window}
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <button
@@ -71,10 +67,10 @@ export const CircadianPlannerCard = memo(function CircadianPlannerCard({
         onClick={onPrimaryAction}
         onMouseEnter={onPrefetch}
         onFocus={onPrefetch}
-        className="mt-auto flex h-[44px] w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#16282D] px-3 text-[14px] font-medium text-white transition-all hover:opacity-90 active:scale-[0.99] dark:bg-[#95d5b2] dark:text-[#0F2620]"
+        className="mt-auto inline-flex w-fit cursor-pointer items-center gap-2 rounded-xl border border-[#d6d3cb] bg-white px-4 py-2 text-xs font-semibold text-[#16282d] transition-colors hover:bg-[#f6f3ec] dark:border-white/15 dark:bg-[#142326] dark:text-[#e5ede9] dark:hover:bg-[#1c2f34]"
       >
-        <Calendar className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-        <span>Renungkan &amp; Atur Jadwal Belajar</span>
+        <Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+        <span>Atur jadwal belajar</span>
       </button>
     </article>
   );

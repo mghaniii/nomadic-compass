@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 import { useAuth } from '@/hooks/use-auth';
 import { useTotalUnread } from '@/hooks/use-total-unread';
 import {
+  ChevronRight,
   ChevronsLeft,
   ChevronsRight,
   Crown,
@@ -134,22 +135,21 @@ export function Sidebar({
         )}
       />
 
-      {/* Floating Glass Dock */}
+      {/* Full-height Docked Sidebar Rail */}
       <aside
         className={cn(
-          // Floating Glass Dock container
-          'fixed z-50 flex flex-col justify-between rounded-3xl',
-          // Light theme from design/ (surface-container-low: #f6f3ec, border: #e5e2db, text: #16282d)
-          'bg-[#f6f3ec]/90 text-[#16282d] shadow-[0_1px_8px_rgba(0,0,0,0.04)] backdrop-blur-xl',
-          // Dark theme (Obsidian slate glass)
-          'dark:bg-slate-900/60 dark:text-slate-200 dark:shadow-[0_2px_20px_-4px_rgba(0,0,0,0.5)]',
+          'fixed z-50 flex flex-col justify-between',
+          // Light theme
+          'bg-[#f6f3ec] text-[#16282d] border-r border-[#e5e2db]',
+          // Dark theme matching sleek deep teal rail
+          'dark:bg-[#0d191b] dark:text-[#c7d3d1] dark:border-white/[0.08]',
           'transition-all duration-300 ease-in-out will-change-transform',
-          // Desktop: permanent floating dock with dynamic width (w-60 vs w-20)
-          'lg:top-4 lg:bottom-4 lg:left-4 lg:translate-x-0',
-          collapsed ? 'lg:w-20 lg:p-3' : 'lg:w-60 lg:p-4',
-          // Mobile (< lg): off-screen slide-in floating drawer
-          'max-lg:top-3 max-lg:bottom-3 max-lg:left-3 max-lg:w-[calc(100vw-3rem)] max-lg:max-w-[270px] max-lg:rounded-3xl max-lg:bg-[#f6f3ec]/98 max-lg:p-4 dark:max-lg:bg-slate-900/95',
-          open ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-[120%]'
+          // Desktop: permanent full-height docked rail
+          'lg:top-0 lg:bottom-0 lg:left-0 lg:translate-x-0 lg:rounded-none',
+          collapsed ? 'lg:w-20 lg:px-2.5 lg:py-4' : 'lg:w-60 lg:px-3 lg:py-5',
+          // Mobile (< lg): off-screen slide-in drawer
+          'max-lg:top-0 max-lg:bottom-0 max-lg:left-0 max-lg:w-[calc(100vw-3rem)] max-lg:max-w-[270px] max-lg:px-3 max-lg:py-4 max-lg:shadow-2xl',
+          open ? 'max-lg:translate-x-0' : 'max-lg:-translate-x-full'
         )}
         aria-label="Primary"
       >
@@ -171,14 +171,14 @@ export function Sidebar({
             title="Nomadic Compass: The Horizon"
             onClick={onClose}
           >
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-[#16282D] shadow-xs transition-all group-hover:brightness-110">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#2d6a4f]/20 bg-[#1b4332] shadow-xs transition-all group-hover:brightness-110 dark:border-[#52b788]/30 dark:bg-[#16362c]">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 viewBox="0 0 24 24"
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"
-                className="h-5 w-5 stroke-[#FFFFFF] transition-colors"
+                className="h-4.5 w-4.5 stroke-[#95d5b2] transition-colors"
                 role="img"
                 aria-label="Nomadic Compass L1"
               >
@@ -259,16 +259,21 @@ export function Sidebar({
                     title={item.label}
                     onClick={onClose}
                     className={cn(
-                      'group relative flex items-center rounded-2xl text-xs font-medium transition-all duration-150',
+                      'group relative flex items-center rounded-xl border text-[13px] font-medium transition-all duration-150',
                       collapsed
                         ? 'gap-3 px-3 py-2.5 lg:mx-auto lg:h-11 lg:w-11 lg:justify-center lg:px-0'
                         : 'gap-3 px-3 py-2.5',
                       isActive
-                        ? 'bg-[#cbead9] font-semibold text-[#2d6a4f] shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300'
-                        : 'dark:hover:bg-white/08 text-[#424849] hover:bg-[#ebe8e1] hover:text-[#16282d] dark:text-slate-300 dark:hover:text-white'
+                        ? 'border-[#2d6a4f]/25 bg-[#cbead9] font-semibold text-[#1d543c] dark:border-[#52b788]/40 dark:bg-[#183430] dark:text-[#d8f3e5]'
+                        : 'border-transparent text-[#424849] hover:bg-[#ebe8e1] hover:text-[#16282d] dark:text-[#a3b5b2] dark:hover:bg-white/10 dark:hover:text-white'
                     )}
                   >
-                    <item.icon className="h-4 w-4 shrink-0" />
+                    <item.icon
+                      className={cn(
+                        'h-4 w-4 shrink-0',
+                        isActive && 'text-[#2d6a4f] dark:text-[#95d5b2]'
+                      )}
+                    />
                     <span
                       className={cn(
                         'flex-1 truncate',
@@ -277,6 +282,9 @@ export function Sidebar({
                     >
                       {item.label}
                     </span>
+                    {isActive && !collapsed && (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#2d6a4f] dark:text-[#95d5b2]" />
+                    )}
                     {item.beta && !collapsed && (
                       <span
                         aria-label="Beta feature"
@@ -301,8 +309,8 @@ export function Sidebar({
           </ul>
         </nav>
 
-        {/* Settings — pinned at bottom, separated from main nav by whitespace */}
-        <div className="shrink-0 pb-3">
+        {/* Settings — pinned at bottom, separated from main nav by thin border */}
+        <div className="shrink-0 border-t border-[#e5e2db] pt-3 pb-2 dark:border-white/[0.08]">
           <ul className="flex flex-col gap-1">
             {bottomNavItems.map((item) => {
               const isActive = pathname.startsWith(item.href);
@@ -313,16 +321,21 @@ export function Sidebar({
                     title={item.label}
                     onClick={onClose}
                     className={cn(
-                      'group relative flex items-center rounded-2xl text-xs font-medium transition-all duration-150',
+                      'group relative flex items-center rounded-xl border text-[13px] font-medium transition-all duration-150',
                       collapsed
                         ? 'gap-3 px-3 py-2.5 lg:mx-auto lg:h-11 lg:w-11 lg:justify-center lg:px-0'
                         : 'gap-3 px-3 py-2.5',
                       isActive
-                        ? 'bg-[#cbead9] font-semibold text-[#2d6a4f] shadow-sm dark:bg-emerald-500/20 dark:text-emerald-300'
-                        : 'dark:hover:bg-white/08 text-[#424849] hover:bg-[#ebe8e1] hover:text-[#16282d] dark:text-slate-300 dark:hover:text-white'
+                        ? 'border-[#2d6a4f]/25 bg-[#cbead9] font-semibold text-[#1d543c] dark:border-[#52b788]/40 dark:bg-[#183430] dark:text-[#d8f3e5]'
+                        : 'border-transparent text-[#424849] hover:bg-[#ebe8e1] hover:text-[#16282d] dark:text-[#a3b5b2] dark:hover:bg-white/10 dark:hover:text-white'
                     )}
                   >
-                    <item.icon className="h-4 w-4 shrink-0" />
+                    <item.icon
+                      className={cn(
+                        'h-4 w-4 shrink-0',
+                        isActive && 'text-[#2d6a4f] dark:text-[#95d5b2]'
+                      )}
+                    />
                     <span
                       className={cn(
                         'flex-1 truncate',
@@ -331,6 +344,9 @@ export function Sidebar({
                     >
                       {item.label}
                     </span>
+                    {isActive && !collapsed && (
+                      <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[#2d6a4f] dark:text-[#95d5b2]" />
+                    )}
                   </Link>
                 </li>
               );
@@ -389,7 +405,7 @@ export function Sidebar({
           <DropdownMenu>
             <DropdownMenuTrigger
               className={cn(
-                'dark:hover:bg-white/08 flex w-full items-center gap-3 rounded-2xl text-left transition-colors hover:bg-[#ebe8e1]/60 focus:outline-none',
+                'flex w-full items-center gap-3 rounded-2xl text-left transition-colors hover:bg-[#ebe8e1]/60 focus:outline-none dark:hover:bg-white/10',
                 collapsed ? 'px-2 py-2 lg:justify-center lg:p-0' : 'px-2 py-2'
               )}
             >

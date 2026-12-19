@@ -10,6 +10,7 @@ import {
   ArrowRight,
   Trash2,
   Loader2,
+  Layers,
 } from 'lucide-react';
 import type { LearningTargetBacklog, ArchivedTargetItem } from '@/lib/horizon/types';
 import { cn } from '@/lib/utils';
@@ -57,6 +58,58 @@ export function BacklogCurriculumGrid({
         return <FileEdit className="h-3.5 w-3.5 text-[#793019]" />;
     }
   };
+
+  if (!backlog || backlog.length === 0) {
+    return (
+      <section className="w-full rounded-2xl bg-white dark:bg-[#101c1e] border border-[#e5e2db] dark:border-white/10 p-5 sm:p-6 flex flex-col justify-between gap-5">
+        <div className="flex flex-col gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-9 h-9 rounded-xl bg-[#cbead9] dark:bg-[#17352c] border border-[#2d6a4f]/20 dark:border-[#52b788]/30 flex items-center justify-center text-[#2d6a4f] dark:text-[#95d5b2] shrink-0">
+              <Layers className="h-4 w-4" />
+            </div>
+            <span className="text-sm font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
+              Target berikutnya
+            </span>
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <h2 className="text-xl font-bold text-[#16282d] dark:text-[#f2f7f5] tracking-tight">
+              Antrean belajar kosong
+            </h2>
+            <p className="text-xs sm:text-[13px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
+              Target yang kamu antrekan atau susun bersama AI Sokratis akan tampil di sini.
+            </p>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsArchiveModalOpen(true)}
+          className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-white dark:bg-[#142326] border border-[#e5e2db] dark:border-white/15 text-[#16282d] dark:text-[#d8e3e0] text-xs font-semibold hover:bg-[#f6f3ec] dark:hover:bg-[#1c2f34] transition-colors self-start cursor-pointer"
+        >
+          <span>Lihat semua arsip</span>
+          {archived.length > 0 && (
+            <span className="px-1.5 py-0.5 rounded-full bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/30 text-[#1b4332] dark:text-[#95d5b2] text-[10px] font-bold">
+              {archived.length}
+            </span>
+          )}
+          <ArrowRight className="h-3.5 w-3.5" />
+        </button>
+
+        <ArchivedCurriculumModal
+          isOpen={isArchiveModalOpen}
+          onClose={() => setIsArchiveModalOpen(false)}
+          archivedItems={archived}
+          onRestore={async (id) => {
+            await onRestoreTarget?.(id);
+          }}
+          onHardDelete={async (id) => {
+            await onHardDeleteTarget?.(id);
+          }}
+        />
+      </section>
+    );
+  }
 
   return (
     <section className="flex flex-col gap-4 pt-2">

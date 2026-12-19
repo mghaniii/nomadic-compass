@@ -27,16 +27,9 @@ export function LandingScrollEffects() {
       '(prefers-reduced-motion: reduce)'
     ).matches;
 
-    function onScroll() {
-      const scrollY = window.scrollY || window.pageYOffset;
-      if (header) {
-        header.classList.toggle('is-scrolled', scrollY > 15);
-      }
-    }
-
     function getHeaderOffset() {
       if (!header) return 70;
-      return header.getBoundingClientRect().height + 12;
+      return header.getBoundingClientRect().bottom + 12;
     }
 
     let pulseTimer: ReturnType<typeof setTimeout> | undefined;
@@ -191,15 +184,12 @@ export function LandingScrollEffects() {
       });
     }
 
-    window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('scroll', updateLearningPathLine, { passive: true });
     window.addEventListener('resize', updateLearningPathLine, { passive: true });
-    onScroll();
     updateLearningPathLine();
 
     return () => {
       if (pulseTimer) clearTimeout(pulseTimer);
-      window.removeEventListener('scroll', onScroll);
       window.removeEventListener('scroll', updateLearningPathLine);
       window.removeEventListener('resize', updateLearningPathLine);
       window.removeEventListener('scroll', handleFallbackScrollspy);
