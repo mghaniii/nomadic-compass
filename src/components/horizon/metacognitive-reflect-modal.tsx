@@ -11,7 +11,6 @@ import {
   Eye,
   Activity,
   Brain,
-  MessageSquare,
   Check,
   Timer,
   CheckCircle2,
@@ -449,16 +448,6 @@ export const MetacognitiveReflectModal = memo(function MetacognitiveReflectModal
                 <Sparkles className="w-4 h-4 text-[#cbead9]" />
                 <span>{saving ? "Menyinkronkan ke Supabase..." : "Selesaikan Refleksi & Pulihkan Energi"}</span>
               </button>
-
-              <a
-                href="https://wa.me/?text=Halo%20Hermes,%20saya%20ingin%20refleksi%20singkat%20tentang%20kondisi%20belajar%20hari%20ini"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl border border-[#e5e2db] bg-white hover:bg-[#f6f3ec] text-[#1c1c17] font-medium text-xs sm:text-sm transition-all"
-              >
-                <MessageSquare className="w-4 h-4 text-[#496457]" />
-                <span>Curhat via WA Hermes</span>
-              </a>
             </div>
           </>
         )}

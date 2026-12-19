@@ -12,6 +12,9 @@ export interface CircadianTimerState {
   isTabActive: boolean;
 }
 
+// Batas paparan layar harian (menit) — sumber tunggal bagi badge & label kartu
+export const SCREEN_TIME_LIMIT_MINUTES = 240;
+
 const STORAGE_PREFIX = 'nomadic_screentime_';
 
 export function getTodayStorageKey(date: Date = new Date()): string {
@@ -37,7 +40,7 @@ export function evaluateFocusLevel(
   const dailyMinutes = Math.floor(dailySeconds / 60);
   const sessionMinutes = Math.floor(sessionSeconds / 60);
 
-  if (dailyMinutes >= 240) {
+  if (dailyMinutes >= SCREEN_TIME_LIMIT_MINUTES) {
     return {
       focusLevel: 'limit',
       focusBadgeLabel: 'Batas Tercapai',

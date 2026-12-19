@@ -137,7 +137,7 @@ export const CircadianRoutineInputSheet = memo(function CircadianRoutineInputShe
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-md"
+      className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-3 sm:p-4 overflow-y-auto bg-slate-950/60 backdrop-blur-md"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -146,7 +146,7 @@ export const CircadianRoutineInputSheet = memo(function CircadianRoutineInputShe
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-[390px] max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl border border-[#e5e2db]/90 bg-[#FCF9F2] p-5 text-[#16282D] shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200"
+        className="relative w-full max-w-[390px] my-auto rounded-3xl border border-[#e5e2db]/90 bg-[#FCF9F2] p-5 text-[#16282D] shadow-2xl animate-in fade-in slide-in-from-bottom-4 duration-200"
       >
         {/* Header: Step indicator + close */}
         <header className="flex items-center justify-between">
@@ -220,7 +220,7 @@ export const CircadianRoutineInputSheet = memo(function CircadianRoutineInputShe
 
           <div
             aria-hidden="true"
-            className="grid grid-cols-[1fr_68px_68px_28px] gap-2 px-0.5 text-[11px] font-medium text-[#73787a]"
+            className="grid grid-cols-[1fr_78px_78px_28px] gap-2 px-0.5 text-[11px] font-medium text-[#73787a]"
           >
             <span>Nama kegiatan</span>
             <span>Mulai</span>
@@ -231,7 +231,7 @@ export const CircadianRoutineInputSheet = memo(function CircadianRoutineInputShe
           {rows.map((row) => (
             <div
               key={row.id}
-              className="grid grid-cols-[1fr_68px_68px_28px] items-center gap-2"
+              className="grid grid-cols-[1fr_78px_78px_28px] items-center gap-2"
             >
               <input
                 type="text"

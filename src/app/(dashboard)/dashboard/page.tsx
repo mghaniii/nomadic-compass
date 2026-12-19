@@ -14,6 +14,8 @@ import { LearningPracticePipelineCard } from "@/components/horizon/learning-prac
 import { CircadianRhythmCard } from "@/components/horizon/circadian-rhythm-card";
 import { MemoryVaultCard } from "@/components/horizon/memory-vault-card";
 import { NeuroscienceExplorationCard } from "@/components/horizon/neuroscience-exploration-card";
+import type { CircadianRoutineDraft } from "@/components/horizon/circadian-routine-input-sheet";
+import type { CircadianRecommendation } from "@/components/horizon/circadian-routine-result-sheet";
 
 // Dynamic code-splitting for heavy modals (loaded strictly on-demand)
 const ZenFocusQuizModal = dynamic(
@@ -22,13 +24,6 @@ const ZenFocusQuizModal = dynamic(
 );
 const NglakoniProofModal = dynamic(
   () => import("@/components/horizon/nglakoni-proof-modal").then((m) => m.NglakoniProofModal),
-  { ssr: false }
-);
-const loadMetacognitiveReflectModal = () =>
-  import("@/components/horizon/metacognitive-reflect-modal");
-
-const MetacognitiveReflectModal = dynamic(
-  () => loadMetacognitiveReflectModal().then((m) => m.MetacognitiveReflectModal),
   { ssr: false }
 );
 const MindfulBreakModal = dynamic(
@@ -45,6 +40,14 @@ const VoiceSocraticModal = dynamic(
 );
 const BrainKnowledgeVaultDrawer = dynamic(
   () => import("@/components/horizon/brain-knowledge-vault-drawer").then((m) => m.BrainKnowledgeVaultDrawer),
+  { ssr: false }
+);
+const CircadianRoutineInputSheet = dynamic(
+  () => import("@/components/horizon/circadian-routine-input-sheet").then((m) => m.CircadianRoutineInputSheet),
+  { ssr: false }
+);
+const CircadianRoutineResultSheet = dynamic(
+  () => import("@/components/horizon/circadian-routine-result-sheet").then((m) => m.CircadianRoutineResultSheet),
   { ssr: false }
 );
 
@@ -82,31 +85,17 @@ export default function DashboardPage() {
     title: "Prisma Schema & Vector RAG",
   });
   const [isProofModalOpen, setIsProofModalOpen] = useState(false);
-  const [isReflectModalOpen, setIsReflectModalOpen] = useState(false);
   const [isMindfulBreakOpen, setIsMindfulBreakOpen] = useState(false);
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isVaultDrawerOpen, setIsVaultDrawerOpen] = useState(false);
-
-  const handlePrefetchReflect = useCallback(() => {
-    loadMetacognitiveReflectModal();
-  }, []);
-
-  useEffect(() => {
-    // Idle prefetch: load reflect modal chunk when browser is idle so opening is 0ms instant
-    if (typeof window !== "undefined") {
-      if ("requestIdleCallback" in window) {
-        window.requestIdleCallback(() => {
-          loadMetacognitiveReflectModal();
-        });
-      } else {
-        const timer = setTimeout(() => {
-          loadMetacognitiveReflectModal();
-        }, 1200);
-        return () => clearTimeout(timer);
-      }
-    }
-  }, []);
+  const [isRoutineInputOpen, setIsRoutineInputOpen] = useState(false);
+  const [isRoutineResultOpen, setIsRoutineResultOpen] = useState(false);
+  const [routineDraft, setRoutineDraft] = useState<CircadianRoutineDraft | null>(null);
+  const [circadianRecommendation, setCircadianRecommendation] = useState<CircadianRecommendation | null>(null);
+  const [planProviderUsed, setPlanProviderUsed] = useState<string | null>(null);
+  const [isAnalyzingRoutine, setIsAnalyzingRoutine] = useState(false);
+  const [isSavingPlan, setIsSavingPlan] = useState(false);
 
   useEffect(() => {
     const handleProofVerified = () => {
@@ -121,6 +110,65 @@ export default function DashboardPage() {
       }
     };
   }, [refetch]);
+
+  const handleAnalyzeRoutine = useCallback(async (draft: CircadianRoutineDraft) => {
+    setIsAnalyzingRoutine(true);
+    try {
+      const res = await fetch("/api/horizon/circadian", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template: draft.template,
+          activities: draft.activities,
+          microDurationMinutes: draft.microDurationMinutes,
+          sleepTarget: draft.sleepTarget,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Analisa rutinitas gagal");
+      }
+      setRoutineDraft(draft);
+      setCircadianRecommendation(json.data as CircadianRecommendation);
+      setPlanProviderUsed(json.data?.providerUsed ?? null);
+      setIsRoutineInputOpen(false);
+      setIsRoutineResultOpen(true);
+    } catch (err) {
+      console.error("[Circadian Analyze]", err);
+    } finally {
+      setIsAnalyzingRoutine(false);
+    }
+  }, []);
+
+  const handleSaveCircadianPlan = useCallback(async () => {
+    if (!routineDraft || !circadianRecommendation) return;
+    setIsSavingPlan(true);
+    try {
+      const res = await fetch("/api/horizon/circadian/plan", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          template: routineDraft.template,
+          activities: routineDraft.activities,
+          microDurationMinutes: routineDraft.microDurationMinutes,
+          sleepTarget: routineDraft.sleepTarget,
+          recommendedSlots: circadianRecommendation.slots,
+          healthGuards: circadianRecommendation.healthGuards,
+          providerUsed: planProviderUsed ?? undefined,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || "Gagal menyimpan perencanaan sirkadian");
+      }
+      setIsRoutineResultOpen(false);
+      refetch();
+    } catch (err) {
+      console.error("[Circadian Save]", err);
+    } finally {
+      setIsSavingPlan(false);
+    }
+  }, [routineDraft, circadianRecommendation, planProviderUsed, refetch]);
 
   const handleOpenRecallQuiz = useCallback((customItem?: { id: string; title: string }) => {
     if (customItem) {
@@ -155,16 +203,12 @@ export default function DashboardPage() {
     window.open(waUrl, "_blank");
   }, [data.pipeline]);
 
-  const handlePrintLearningCard = useCallback(() => {
-    window.print();
-  }, []);
-
   const handleAudioAnswer = useCallback(() => {
     setIsVoiceModalOpen(true);
   }, []);
 
   return (
-    <div className="max-w-[1600px] mx-auto min-h-full space-y-4 pb-12">
+    <div className="max-w-[1200px] mx-auto min-h-full space-y-8 pb-12">
       {/* 1. Top Header Bar: Status, Streak, Search, User Avatar */}
       <HorizonHeader
         userName={data.learner.displayName}
@@ -172,77 +216,55 @@ export default function DashboardPage() {
         streakDays={data.learner.streakDays}
         mentalStatus={data.mentalStatus}
         onSearchClick={() => handleOpenRecallQuiz()}
-        onOpenReflect={() => setIsReflectModalOpen(true)}
       />
 
-      {/* 2. Top Banner: Alur Manifestasi Belajar Stepper */}
-      <TopManifestationStepper
-        cycleNumber={data.manifestation.cycleNumber}
-        manifestation={data.manifestation}
-        onReflectClick={() => setIsReflectModalOpen(true)}
-      />
-
-      {/* 3. The Horizon Asymmetric 3-Column Bento Grid (Strictly matching screen.png & code.html) */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-stretch">
-        {/* Kolom 1 (Kiri - lg:col-span-4): Cakrawala Batin & Penawar Distraksi */}
-        <div className="lg:col-span-4 flex flex-col gap-4 justify-start">
+      {/* 2. Focus Banners: Cakrawala Batin (2-kolom) + Perencana Sirkadian (1-kolom) */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 items-stretch">
+        <div className="lg:col-span-2 flex">
           <InnerHorizonQuoteCard
             quote={data.compass.quote}
             attribution={data.compass.attribution}
             timeWib={data.compass.timeWib}
             cognitivePhase={data.compass.cognitivePhase}
             isLoading={isInitialLoading}
-            onWriteCompass={() => setIsReflectModalOpen(true)}
-          />
-          <CircadianPlannerCard
-            onPrimaryAction={() => setIsReflectModalOpen(true)}
-            onPrefetch={handlePrefetchReflect}
           />
         </div>
-
-        {/* Kolom 2 (Tengah - lg:col-span-4): Alur Belajar & Praktik Nyata (Siklus Aktif 4-Modul) */}
-        <div className="lg:col-span-4 flex flex-col gap-4 justify-start">
-          <LearningPracticePipelineCard
-            pipeline={data.pipeline}
-            isReadyForAction={data.mentalStatus?.isReadyForAction ?? true}
-            onAskSocraticWA={handleAskSocraticWA}
-            onUploadProof={() => setIsProofModalOpen(true)}
-            onOpenReflect={() => setIsReflectModalOpen(true)}
-            onPrefetchReflect={handlePrefetchReflect}
-            onPrint={handlePrintLearningCard}
-            onAudioAnswer={handleAudioAnswer}
-            onStartRecall={() => {
-              const recallMod = data.pipeline?.find(
-                (m) => m.moduleType === "course" || (m.progressPercent ?? 0) > 0
-              );
-              handleOpenRecallQuiz({
-                id: recallMod?.id || "rec-recall-active",
-                title: recallMod?.title || "Refleksi Konsep Esensial",
-              });
-            }}
-          />
-        </div>
-
-        {/* Kolom 3 (Kanan - lg:col-span-4): Ritme Sirkadian, Brankas Memori, & Eksplorasi Neurosains */}
-        <div className="lg:col-span-4 flex flex-col gap-4 justify-between">
-          <CircadianRhythmCard
-            screenTimeFormatted={circadianTimer.screenTimeFormatted}
-            focusLevel={circadianTimer.focusLevel}
-            focusBadgeLabel={circadianTimer.focusBadgeLabel}
-            lastBreakFormatted={circadianTimer.lastBreakFormatted}
-            hermesStatus={data.circadian.hermesStatus}
-            hermesStatusLabel={data.circadian.hermesStatusLabel}
-            onTakeBreak={() => setIsMindfulBreakOpen(true)}
-          />
-          <MemoryVaultCard
-            vault={data.memoryVault}
-            onStartActiveRecall={() => setIsVaultDrawerOpen(true)}
-          />
-          <NeuroscienceExplorationCard
-            onViewArchive={() => setIsArchiveOpen(true)}
-          />
-        </div>
+        <CircadianPlannerCard onPrimaryAction={() => setIsRoutineInputOpen(true)} />
       </div>
+
+      {/* 3. Learning Flow: 4-Step Tri-Nga Manifestation */}
+      <TopManifestationStepper
+        cycleNumber={data.manifestation.cycleNumber}
+        manifestation={data.manifestation}
+      />
+
+      {/* 4. Widgets Grid: 2 Kolom Seimbang */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2 items-stretch">
+        <LearningPracticePipelineCard
+          pipeline={data.pipeline}
+          isReadyForAction={data.mentalStatus?.isReadyForAction ?? true}
+          onAskSocraticWA={handleAskSocraticWA}
+          onUploadProof={() => setIsProofModalOpen(true)}
+          onAudioAnswer={handleAudioAnswer}
+        />
+        <CircadianRhythmCard
+          screenTimeFormatted={circadianTimer.screenTimeFormatted}
+          sessionSeconds={circadianTimer.sessionSeconds}
+          focusLevel={circadianTimer.focusLevel}
+          focusBadgeLabel={circadianTimer.focusBadgeLabel}
+          lastBreakFormatted={circadianTimer.lastBreakFormatted}
+          onTakeBreak={() => setIsMindfulBreakOpen(true)}
+        />
+        <MemoryVaultCard
+          vault={data.memoryVault}
+          onStartActiveRecall={() => setIsVaultDrawerOpen(true)}
+        />
+        <NeuroscienceExplorationCard
+          item={data.neuroscience}
+          onViewArchive={() => setIsArchiveOpen(true)}
+        />
+      </div>
+
 
       {/* Interactive Modals (Code-Split via next/dynamic & Mounted On-Demand) */}
       {isQuizOpen && (
@@ -276,18 +298,6 @@ export default function DashboardPage() {
             );
             refetch();
           }}
-        />
-      )}
-
-      {isReflectModalOpen && (
-        <MetacognitiveReflectModal
-          isOpen={isReflectModalOpen}
-          onClose={() => setIsReflectModalOpen(false)}
-          emotionalHistory={data.emotionalDynamics}
-          contemplationQuotes={data.contemplationQuotes}
-          activeEmotion={data.mentalStatus.frictionState}
-          onSubmitReflection={submitReflection}
-          onOpenMindfulBreak={() => setIsMindfulBreakOpen(true)}
         />
       )}
 
@@ -332,6 +342,29 @@ export default function DashboardPage() {
             setIsVaultDrawerOpen(false);
             handleOpenRecallQuiz(item);
           }}
+        />
+      )}
+
+      {isRoutineInputOpen && (
+        <CircadianRoutineInputSheet
+          isOpen={isRoutineInputOpen}
+          onClose={() => setIsRoutineInputOpen(false)}
+          onAnalyze={handleAnalyzeRoutine}
+          analyzing={isAnalyzingRoutine}
+        />
+      )}
+
+      {isRoutineResultOpen && (
+        <CircadianRoutineResultSheet
+          isOpen={isRoutineResultOpen}
+          onClose={() => setIsRoutineResultOpen(false)}
+          recommendation={circadianRecommendation}
+          onBack={() => {
+            setIsRoutineResultOpen(false);
+            setIsRoutineInputOpen(true);
+          }}
+          onSave={handleSaveCircadianPlan}
+          saving={isSavingPlan}
         />
       )}
     </div>

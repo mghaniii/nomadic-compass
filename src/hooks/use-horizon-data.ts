@@ -7,7 +7,7 @@ import type {
   SubmitRecallAnswerPayload,
   SubmitProofPayload,
 } from '@/lib/horizon/types';
-import { getDefaultHorizonDashboardData } from '@/lib/horizon/service';
+import { getDefaultHorizonDashboardData, isMetadataOnlyReflection, isZenQuizReflection } from '@/lib/horizon/service';
 import { createClient } from '@/lib/supabase/client';
 
 const HORIZON_CACHE_KEY = 'nomadic_horizon_dashboard_cache_v1';
@@ -182,11 +182,14 @@ export function useHorizonData(userName?: string) {
           : 'Kondisi: Tenang & Fokus';
 
       // 1. Immediate optimistic update
+      // Note dari tombol "Selesaikan Refleksi" hanya mencatat metadata kondisi —
+      // tidak boleh menimpa quote Cakrawala Batin.
+      const isSystemNote = isZenQuizReflection(notes) || isMetadataOnlyReflection(notes);
       setData((prev) => ({
         ...prev,
         compass: {
           ...prev.compass,
-          quote: `“${notes}”`,
+          ...(isSystemNote ? {} : { quote: `“${notes}”` }),
           totalReflectionsCount: prev.compass.totalReflectionsCount + 1,
           reflectionSavedNumber: prev.compass.reflectionSavedNumber + 1,
         },

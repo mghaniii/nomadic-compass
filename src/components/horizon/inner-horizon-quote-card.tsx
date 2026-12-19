@@ -1,7 +1,7 @@
 "use client";
 
 import { memo } from "react";
-import { ArrowUpRight, Sunrise } from "lucide-react";
+import { Quote, Sunrise } from "lucide-react";
 
 interface QuoteCardProps {
   quote?: string;
@@ -9,7 +9,6 @@ interface QuoteCardProps {
   timeWib?: string;
   cognitivePhase?: string;
   isLoading?: boolean;
-  onWriteCompass?: () => void;
 }
 
 export function cleanUserFacingQuote(rawQuote?: string): string {
@@ -34,11 +33,10 @@ export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
   timeWib = "05:42 WIB",
   cognitivePhase = "Fajar Kognitif: Siap menerima sintesis",
   isLoading = false,
-  onWriteCompass,
 }: QuoteCardProps) {
   const displayQuote = cleanUserFacingQuote(quote);
   return (
-    <div className="relative overflow-hidden rounded-xl bg-[#16282d] text-white p-4 flex flex-col justify-between shadow-md min-h-[240px]">
+    <div className="relative flex-1 w-full overflow-hidden rounded-3xl bg-[#16282d] text-white p-8 flex flex-col justify-between shadow-md min-h-[240px]">
       {/* Gradients and subtle glow */}
       <div className="absolute inset-0 bg-gradient-to-tr from-[#16282d] via-[#2c3e43]/80 to-[#4f6167]/20 pointer-events-none" />
       <div className="absolute -right-10 -bottom-16 w-64 h-64 rounded-full bg-[#496457]/15 blur-2xl pointer-events-none" />
@@ -103,9 +101,9 @@ export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
 
       {/* Philosophical Quote */}
       {isLoading ? (
-        <div className="relative z-10 my-2 space-y-2.5 animate-pulse">
-          <div className="h-5 bg-white/10 rounded-md w-11/12 backdrop-blur-xs" />
-          <div className="h-5 bg-white/10 rounded-md w-4/5 backdrop-blur-xs" />
+        <div className="relative z-10 my-2 space-y-3 animate-pulse">
+          <div className="h-8 bg-white/10 rounded-md w-11/12 backdrop-blur-xs" />
+          <div className="h-8 bg-white/10 rounded-md w-4/5 backdrop-blur-xs" />
           <div className="mt-2 flex items-center gap-1.5 pt-1">
             <span className="w-4 h-px bg-[#b6cad0]/40" />
             <span className="text-[11px] text-[#b6cad0]/70 font-medium tracking-wide">
@@ -115,7 +113,8 @@ export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
         </div>
       ) : (
         <div className="relative z-10 my-2 animate-in fade-in duration-300">
-          <p className="text-[19px] lg:text-[21px] text-[#fcf9f2] leading-snug font-bold tracking-tight">
+          <Quote className="mb-4 h-[18px] w-6 text-[#34D399]/80" aria-hidden="true" />
+          <p className="text-[24px] sm:text-[28px] lg:text-[36px] lg:leading-[40px] leading-[1.25] font-normal text-[#F1F5F9]">
             {displayQuote}
           </p>
           <div className="mt-1.5 flex items-center gap-1.5 text-[#b6cad0] text-[11px]">
@@ -126,23 +125,14 @@ export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
       )}
 
       {/* Footer Strip */}
-      <div className="relative z-10 pt-2 flex items-center justify-between border-t border-white/10">
+      <div className="relative z-10 pt-2 flex items-center border-t border-white/10">
         <div className="flex items-center gap-1 text-white">
           <Sunrise className="h-4 w-4 text-[#cbead9] shrink-0" />
           <span className="text-[11px] text-[#d2e6ec]">
             {cognitivePhase}
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onWriteCompass}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-[#fcf9f2] text-[11px] font-medium backdrop-blur-md transition-all border border-white/15 shadow-xs"
-        >
-          <span>Tulis Kompas</span>
-          <ArrowUpRight className="h-3.5 w-3.5 text-[#d2e6ec]" />
-        </button>
       </div>
     </div>
   );
 });
-

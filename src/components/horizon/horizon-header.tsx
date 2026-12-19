@@ -27,7 +27,6 @@ interface HorizonHeaderProps {
   mentalStatus?: MentalHealthStatus;
   onSearchClick?: () => void;
   onOpenSidebar?: () => void;
-  onOpenReflect?: () => void;
 }
 
 function formatWaNumber(phone?: string | null): string {
@@ -46,7 +45,6 @@ export const HorizonHeader = memo(function HorizonHeader({
   mentalStatus,
   onSearchClick,
   onOpenSidebar,
-  onOpenReflect,
 }: HorizonHeaderProps) {
   const { profile, signOut } = useAuth();
   const [isWaDialogOpen, setIsWaDialogOpen] = useState(false);
@@ -194,15 +192,13 @@ export const HorizonHeader = memo(function HorizonHeader({
 
           {/* Mobile Row 2: Mindful Status Chips Strip */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5 w-full">
-            <button
-              type="button"
-              onClick={onOpenReflect}
-              className={`inline-flex items-center gap-1.5 text-[10px] font-medium px-2.5 py-0.5 rounded-full border shrink-0 transition-colors ${badgeBg}`}
-              title="Klik untuk Refleksi Batin"
+            <div
+              className={`inline-flex items-center gap-1.5 text-[10px] font-medium px-2.5 py-0.5 rounded-full border shrink-0 ${badgeBg}`}
+              title="Pemantau kondisi mental (layar refleksi sedang dinonaktifkan)"
             >
               <span className={`h-1.5 w-1.5 rounded-full animate-pulse ${dotBg}`} />
               <span>{conditionText}</span>
-            </button>
+            </div>
 
             <button
               type="button"
@@ -237,28 +233,27 @@ export const HorizonHeader = memo(function HorizonHeader({
               <Menu className="h-4 w-4" />
             </button>
             <div className="flex flex-col min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-[15px] xl:text-[16px] font-semibold tracking-tight text-[#1c1c17] dark:text-[#e5ede9] truncate">
-                  Selamat Datang, {userName}
-                </span>
-                <button
-                  type="button"
-                  onClick={onOpenReflect}
-                  className={`inline-flex items-center gap-1.5 text-[10.5px] font-medium px-2 py-0.5 rounded-full border shrink-0 transition-colors ${badgeBg} hover:opacity-90`}
-                  title="Klik untuk Refleksi Batin"
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full animate-pulse ${dotBg}`} />
-                  <span>{conditionText}</span>
-                </button>
-              </div>
-              <span className="text-[11px] text-[#424849] dark:text-[#8ea5a0] mt-0.5 truncate">
-                Sesi eksplorasi mandiri • Ruang belajar berkesadaran
+              <span className="h-1.5 w-1.5 rounded-full bg-[#10B981] mb-1.5 shrink-0" />
+              <span className="text-[20px] xl:text-[30px] font-extrabold tracking-[-0.02em] text-[#16282D] dark:text-[#e5ede9] truncate leading-tight">
+                Selamat Datang, {userName}
+              </span>
+              <span className="text-[14px] text-[#64748B] dark:text-[#8ea5a0] truncate">
+                Sesi eksplorasi mandiri • Fokus berkesadaran tanpa distraksi algoritma
               </span>
             </div>
           </div>
 
           {/* Right: State Badges, Search & Profile */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Pill 0: Mindful Condition (tampilan statis; layar refleksi sedang dinonaktifkan) */}
+            <div
+              className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[13px] font-medium shrink-0 ${badgeBg}`}
+              title="Pemantau kondisi mental"
+            >
+              <span className={`h-2 w-2 rounded-full animate-pulse ${dotBg}`} />
+              <span className="truncate max-w-[170px]">{conditionText}</span>
+            </div>
+
             {/* Pill 1: WA Connected / Tautkan WA */}
             <button
               type="button"

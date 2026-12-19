@@ -73,8 +73,15 @@ export const DEFAULT_CONTEMPLATION_QUOTES: ContemplationQuote[] = [
  */
 export const ZEN_QUIZ_REFLECTION_PREFIX = '[Refleksi Kuis Zen Focus]';
 
+function hasReflectionSentinel(notes: string, sentinel: string): boolean {
+  // Toleransi tag bracket yang disisipkan di depan sentinel (mis. "[Kondisi: Tenang] "
+  // oleh reflect route) — startsWith biasa akan gagal mendeteksi baris seperti itu.
+  const escaped = sentinel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`^(?:\\[[^\\]]*\\]\\s*)*${escaped}`).test(notes.trim());
+}
+
 export function isZenQuizReflection(notes: unknown): boolean {
-  return typeof notes === 'string' && notes.trim().startsWith(ZEN_QUIZ_REFLECTION_PREFIX);
+  return typeof notes === 'string' && hasReflectionSentinel(notes, ZEN_QUIZ_REFLECTION_PREFIX);
 }
 
 /**
@@ -85,7 +92,7 @@ export function isZenQuizReflection(notes: unknown): boolean {
 export const METADATA_ONLY_REFLECTION_PREFIX = '[Refleksi Metadata]';
 
 export function isMetadataOnlyReflection(notes: unknown): boolean {
-  return typeof notes === 'string' && notes.trim().startsWith(METADATA_ONLY_REFLECTION_PREFIX);
+  return typeof notes === 'string' && hasReflectionSentinel(notes, METADATA_ONLY_REFLECTION_PREFIX);
 }
 
 /**
@@ -847,8 +854,8 @@ export async function getHorizonDashboardData(
               ? 'Unggah Bukti Lapangan'
               : 'Praktik Nyata Lapangan',
             isCompleted: stage3Verified,
-            isActive: !stage3Verified && stage2Done,
-            isPending: !stage2Done && !stage3Submitted,
+            isActive: !stage3Verified && stage1Passed && stage2Done,
+            isPending: !stage1Passed || (!stage2Done && !stage3Submitted),
           },
           {
             id: 'stage-4',
@@ -856,8 +863,8 @@ export async function getHorizonDashboardData(
             title: 'Publikasi Portofolio',
             statusLabel: stage3Verified ? '1/1 Selesai' : '0/1',
             subtext: stage3Verified ? 'Portofolio Otentik' : 'Publikasi Portofolio',
-            isCompleted: stage3Verified,
-            isActive: false,
+            isCompleted: stage3Verified && completedMissionsCount > 0,
+            isActive: stage3Verified && completedMissionsCount === 0,
             isPending: !stage3Verified,
           },
         ],
