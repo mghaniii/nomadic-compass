@@ -95,7 +95,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
       <div
         className={cn(
           "flex flex-1 flex-col overflow-hidden transition-all duration-300 ease-in-out",
-          isCollapsed ? "lg:pl-20" : "lg:pl-60"
+          isCollapsed ? "lg:pl-[6.5rem]" : "lg:pl-[17rem]"
         )}
       >
         {/* On /dashboard, /learning-paths, /inbox, and /pipelines, custom page layout handles header cleanly */}
