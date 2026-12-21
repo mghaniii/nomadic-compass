@@ -1,0 +1,174 @@
+@startuml Auth_Inbox_Flow
+' ============================================================
+' Flow scope: LOGIN, SIGN UP, dan INBOX (/inbox)
+' Code references:
+' - src/components/auth/auth-sliding-shell.tsx
+' - src/components/auth/wa-login-view.tsx
+' - src/app/(auth)/login/page.tsx
+' - src/app/(auth)/signup/page.tsx
+' - src/app/auth/callback/route.ts
+' - src/app/(dashboard)/inbox/page.tsx
+' - src/components/inbox/socratic-dialog-view.tsx
+' - src/components/inbox/learning-context-sidebar.tsx
+' - src/app/api/auth/wa-challenge/route.ts
+' - src/app/api/auth/wa-challenge/direct-link/route.ts
+' - src/lib/auth/wa-challenge.ts
+' - src/lib/whatsapp/inbound-message-processor.ts
+' - src/app/api/horizon/chat/route.ts
+' - src/app/api/horizon/hermes-status/route.ts
+' - src/lib/nglakoni/server.ts
+' - supabase/migrations/017_account_sharing.sql
+' - supabase/migrations/024_nomadic_compass_core.sql
+' - supabase/migrations/029_socratic_deep_evaluation.sql
+' - supabase/migrations/038_socratic_record_turn_learner.sql
+' ============================================================
+
+autonumber
+skinparam shadowing false
+skinparam sequenceMessageAlign center
+skinparam participant {
+  BackgroundColor #E8F1FF
+  BorderColor #2F5D8A
+  FontColor #17324D
+}
+skinparam database {
+  BackgroundColor #FFF8E7
+  BorderColor #8A5A00
+  FontColor #2B2118
+}
+
+actor "User" as user
+participant "Auth UI\nauth-sliding-shell.tsx" as auth_ui
+participant "WhatsApp Login UI\nwa-login-view.tsx" as wa_ui
+participant "Supabase Auth" as supabase_auth
+participant "Next.js API\ncallback / auth / horizon" as api
+database "Supabase Postgres" as db
+participant "Meta WhatsApp" as meta
+participant "Hermes Worker" as worker
+
+== SIGN UP: email + password ==
+user -> auth_ui : isi full name, email, password
+auth_ui -> supabase_auth : auth.signUp(email, password,\noptions.data.full_name,\nemailRedirectTo=/auth/callback)
+supabase_auth -> db : INSERT auth.users
+db -> db : trigger handle_new_user()\nINSERT accounts + profiles(role=owner)
+supabase_auth --> auth_ui : session atau email konfirmasi
+alt konfirmasi email diperlukan
+  supabase_auth -> user : kirim email konfirmasi
+  user -> supabase_auth : buka /auth/callback?next=/dashboard
+  supabase_auth -> api : tukar code menjadi session
+  api -> supabase_auth : exchangeCodeForSession(code)
+  supabase_auth --> user : session aktif, redirect /dashboard
+end
+
+== LOGIN: email + password ==
+user -> auth_ui : masukkan email + password
+auth_ui -> supabase_auth : auth.signInWithPassword()
+supabase_auth --> auth_ui : session aktif
+auth_ui --> user : router.push('/dashboard')
+
+== LOGIN: Google OAuth ==
+user -> auth_ui : pilih "Lanjut dengan Google"
+auth_ui -> supabase_auth : auth.signInWithOAuth(provider=google,\nredirectTo=/auth/callback?next=/dashboard)
+supabase_auth -> user : redirect ke halaman Google
+user -> supabase_auth : OAuth callback
+supabase_auth -> api : /auth/callback
+api -> supabase_auth : exchangeCodeForSession(code)
+supabase_auth --> user : session aktif, redirect /dashboard
+
+== LOGIN: WhatsApp challenge ==
+user -> auth_ui : klik "Atau masuk dengan WhatsApp"
+auth_ui -> wa_ui : dynamic import WaLoginView
+wa_ui -> supabase_auth : auth.getUser()
+wa_ui -> api : POST /api/auth/wa-challenge
+opt belum ada session
+  api -> supabase_auth : admin.createUser(anonymous email/password)
+  supabase_auth -> db : INSERT auth.users\ntrigger handle_new_user() -> accounts + profiles
+end
+api -> db : INSERT login_challenges\n(token_hash, auth_user_id, expires_at)
+api --> wa_ui : token challenge + QR/deep-link payload\n+ sessionCredentials
+wa_ui --> user : tampilkan QR / instruksi kirim token
+user -> meta : kirim token ke nomor WhatsApp bot
+meta -> api : POST /api/whatsapp/webhook
+api -> db : INSERT webhook_events(dedupe_key, payload, status)
+api -> db : verifikasi challenge secara atomik
+api -> db : UPSERT whatsapp_identities\nINSERT learner_auth_links
+api --> wa_ui : broadcast challenge_verified\natau polling status consumed
+wa_ui -> supabase_auth : signInWithPassword(sessionCredentials)
+wa_ui --> user : router.push('/dashboard')
+
+opt login langsung via nomor WhatsApp
+  wa_ui -> api : POST /api/auth/wa-challenge/direct-link\n{phoneNumber, displayName, challengeId}
+  opt belum ada session
+    api -> supabase_auth : admin.createUser(WhatsApp-linked user)
+    supabase_auth -> db : INSERT auth.users\ntrigger handle_new_user() -> accounts + profiles
+  end
+  api -> db : resolve/create learner + WhatsApp identity\n+ learner_auth_link
+  api --> wa_ui : sessionCredentials
+  wa_ui -> supabase_auth : signInWithPassword(sessionCredentials)
+  wa_ui --> user : router.push('/dashboard')
+end
+
+note over api, db
+  Direct-link memakai /api/auth/wa-challenge/direct-link.
+  Pada kedua jalur, identitas WhatsApp di-hash dan challenge
+  hanya dapat dikonsumsi sekali.
+end note
+
+== INBOX: memuat topik dan riwayat dialog ==
+user -> api : buka /inbox?topicId=...
+api -> db : auth.getUser() -> user.id
+api -> db : SELECT learner_auth_links\nWHERE auth_user_id=user.id AND revoked_at IS NULL
+opt belum ada learner link
+  api -> db : INSERT learners\nUPSERT learner_auth_links
+end
+api -> db : pastikan profiles + accounts tersedia\n(bootstrap fallback jika trigger signup terlewat)
+api -> db : SELECT topics + module_evaluations\nWHERE learner_id = session.learnerId
+api -> db : SELECT missions, proof_attempts,\nreflections, recall_items untuk pedagogicalFlow
+db --> api : topic, ai_modules, status,\nresult.dialogue_history, dialogue_version,\npedagogicalFlow (Ngerti/Nglakoni/Ngroso)
+api --> user : render inbox Socratic
+
+note over db
+  Inbox memakai learners/topics/module_evaluations untuk dialog,
+  plus missions/proof_attempts/reflections/recall_items untuk
+  pedagogicalFlow. CRM contacts/conversations/messages tidak
+  dipakai untuk dialog Socratic ini.
+end note
+
+== INBOX: kirim pesan Web ==
+user -> api : POST /api/horizon/chat\n{topicId, message, persona}
+api -> db : cek topic + expected dialogue_version
+api -> api : generate quick Socratic response
+api -> db : socratic_record_turn(auth.uid(), topicId,\nexpected_version, message, persona,\ndialogue_history, quick_result, enqueue_deep)
+db -> db : UPDATE module_evaluations\nresult, dialogue_version, deep_evaluation_status
+opt deep evaluation diminta
+  db -> db : INSERT jobs(task_type=socratic-deep-evaluation,\npayload.attemptId=module_evaluations.id)
+end
+api --> user : balasan cepat + status evaluasi
+
+== INBOX: polling status Hermes ==
+user -> api : GET /api/horizon/hermes-status?topicId=...
+api -> db : socratic_status(userId, topicId)
+db --> api : dialogueVersion, evaluationStatus,\npendingJobs, processingJobs, failedJobs,\nlastHeartbeatAt
+api --> user : status worker + evaluasi
+
+== INBOX: pesan WhatsApp memakai learner yang sama ==
+meta -> api : POST /api/whatsapp/webhook
+api -> db : INSERT webhook_events(dedupe_key, payload, status)
+api -> db : resolve wa_id_hash -> whatsapp_identities.learner_id
+api -> db : socratic_record_turn_learner(learner_id,\ntopicId, expected_version, message,\npersona, dialogue_history, quick_result,\nenqueue_deep, source=whatsapp_socratic_flow)
+db -> db : UPDATE module_evaluations + jobs
+opt notifikasi WhatsApp diperlukan
+  db -> db : INSERT outbox_events(aggregate_type, aggregate_id, payload)
+end
+api --> meta : 200 OK (fast ACK)
+
+== INBOX: deep evaluation asynchronous ==
+worker -> db : claim job socratic-deep-evaluation
+worker -> worker : jalankan Hermes deep evaluation
+worker -> db : UPDATE module_evaluations\ndeep_result, deep_evaluation_status
+worker -> db : UPDATE jobs status/completed_at
+opt hasil perlu dikirim ke WhatsApp
+  worker -> db : INSERT outbox_events
+end
+
+@enduml

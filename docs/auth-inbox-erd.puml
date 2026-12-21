@@ -1,0 +1,218 @@
+@startuml Auth_Inbox_ERD
+' ============================================================
+' ERD scope: LOGIN, SIGN UP, INBOX (/inbox)
+' Source of truth: supabase/migrations/*.sql
+' Core tables only; optional/async tables are noted on page 2.
+' ============================================================
+
+skinparam linetype ortho
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+skinparam dpi 300
+skinparam nodesep 20
+skinparam ranksep 30
+skinparam packageStyle rectangle
+skinparam package {
+  BackgroundColor #F8FAFC
+  BorderColor #94A3B8
+  FontColor #334155
+}
+skinparam entity {
+  BackgroundColor #FFFFFF
+  BorderColor #475569
+  ArrowColor #334155
+  FontColor #0F172A
+}
+skinparam legend {
+  BackgroundColor #FFFFFF
+  BorderColor #475569
+  FontColor #0F172A
+}
+
+title Page 1 - Auth & Identity
+
+package "Auth & Account" {
+  entity "auth.users" as users {
+    *id : UUID <<PK>>
+    --
+    email : TEXT
+  }
+
+  entity "accounts" as accounts {
+    *id : UUID <<PK>>
+    --
+    name : TEXT
+    owner_user_id : UUID <<FK, U>>
+  }
+
+  entity "profiles" as profiles {
+    *id : UUID <<PK>>
+    --
+    user_id : UUID <<FK, U>>
+    full_name : TEXT
+    account_id : UUID <<FK>>
+    account_role : enum
+  }
+}
+
+package "Identity Bridge" {
+  entity "learners" as learners {
+    *id : UUID <<PK>>
+    --
+    display_name : TEXT
+    persona_mode : TEXT
+  }
+
+  entity "learner_auth_links" as links {
+    *id : UUID <<PK>>
+    --
+    auth_user_id : UUID <<FK>>
+    learner_id : UUID <<FK>>
+    revoked_at : TIMESTAMPTZ
+  }
+
+  entity "whatsapp_identities" as wa_ids {
+    *id : UUID <<PK>>
+    --
+    learner_id : UUID <<FK>>
+    wa_id_hash : TEXT <<U>>
+    phone_number : TEXT
+  }
+
+  entity "login_challenges" as challenges {
+    *id : UUID <<PK>>
+    --
+    auth_user_id : UUID <<FK>>
+    token_hash : TEXT <<U>>
+    status : TEXT
+    expires_at : TIMESTAMPTZ
+  }
+}
+
+users ||--o| accounts
+users ||--o| profiles : "user_id"
+accounts ||--o{ profiles : "account_id"
+
+users ||--o{ links : "auth_user_id"
+learners ||--o{ links : "learner_id"
+learners ||--o{ wa_ids : "learner_id"
+users ||--o{ challenges : "auth_user_id"
+
+note bottom of users
+  Signup trigger handle_new_user() creates accounts + profiles.
+  learningSession() bootstraps them if the trigger was missed.
+end note
+
+legend bottom
+  PK = primary key   |   FK = foreign key   |   U = unique
+  || = exactly one   |   o| = zero or one   |   o{ = zero to many
+  Solid line = FK enforced by PostgreSQL
+endlegend
+
+newpage
+
+title Page 2 - Inbox Dialogue
+
+package "Inbox Core" {
+  entity "topics" as topics {
+    *id : UUID <<PK>>
+    --
+    learner_id : UUID <<FK>>
+    title : TEXT
+    status : TEXT
+    last_activated_at : TIMESTAMPTZ
+    ai_modules : JSONB
+  }
+
+  entity "module_evaluations" as evaluations {
+    *id : UUID <<PK>>
+    --
+    learner_id : UUID <<FK>>
+    topic_id : UUID <<FK>>
+    status : TEXT
+    dialogue_version : INT
+    deep_evaluation_status : TEXT
+    result : JSONB
+  }
+}
+
+package "Event Ingestion" {
+  entity "webhook_events" as webhooks {
+    *id : UUID <<PK>>
+    --
+    provider : TEXT
+    dedupe_key : TEXT <<U>>
+    provider_message_id : TEXT
+    event_type : TEXT
+    payload : JSONB
+    status : TEXT
+    attempts : INT
+    error_message : TEXT
+    processed_at : TIMESTAMPTZ
+  }
+}
+
+note bottom of webhooks
+  No enforced FK. API parses payload to verify
+  login_challenges or resolve whatsapp_identities.learner_id.
+end note
+
+package "Inbox Pedagogical Flow" {
+  entity "missions" as missions {
+    *id : UUID <<PK>>
+    --
+    learner_id : UUID <<FK>>
+    topic_id : UUID <<FK>>
+    status : TEXT
+    active_proof_id : UUID <<FK>>
+  }
+
+  entity "proof_attempts" as proofs {
+    *id : UUID <<PK>>
+    --
+    mission_id : UUID <<FK>>
+    learner_id : UUID <<FK>>
+    status : TEXT
+  }
+
+  entity "recall_items" as recall {
+    *id : UUID <<PK>>
+    --
+    learner_id : UUID <<FK>>
+    topic_id : UUID <<FK>>
+    status : TEXT
+    next_review_at : TIMESTAMPTZ
+  }
+
+  entity "reflections" as reflections {
+    *id : UUID <<PK>>
+    --
+    learner_id : UUID <<FK>>
+    topic_id : UUID <<FK>>
+    confidence_rating : INT
+  }
+}
+
+topics ||--o{ evaluations : "topic_id"
+
+topics ||--o{ missions : "topic_id"
+missions ||--o{ proofs
+missions ||--o| proofs : "active_proof_id"
+
+topics ||--o{ recall : "topic_id"
+topics ||--o{ reflections : "topic_id"
+
+note bottom of evaluations
+  learner_id -> learners (page 1).
+  Dialogue history: result.dialogue_history.
+  Auxiliary not drawn: CRM mirror/unread, RAG, quiz,
+  jobs, outbox, worker status.
+end note
+
+legend bottom
+  PK = primary key   |   FK = foreign key   |   U = unique
+  || = exactly one   |   o| = zero or one   |   o{ = zero to many
+  Solid line = FK enforced by PostgreSQL
+endlegend
+
+@enduml
