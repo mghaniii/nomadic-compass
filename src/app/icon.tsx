@@ -4,7 +4,6 @@ import { ImageResponse } from 'next/og';
 // (Deep Teal #16282D rounded tile + crisp white open compass micro glyph)
 // Next.js renders this at build time and auto-injects <link rel="icon"> into <head>.
 
-export const runtime = 'edge';
 export const size = { width: 32, height: 32 };
 export const contentType = 'image/png';
 

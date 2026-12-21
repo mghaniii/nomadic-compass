@@ -4,6 +4,11 @@ import { ArrowLeft, Compass, RefreshCw } from 'lucide-react';
 import { MobileSidebarTrigger } from '@/components/layout/mobile-sidebar-trigger';
 import { PipelinesClientView } from '@/components/pipelines/pipelines-client-view';
 
+// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
+// Remove this opt-out after verifying the segment passes validation without it.
+// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
+export const instant = false;
+
 export const metadata: Metadata = {
   title: 'Papan Aksi Nyata (Nglakoni Board) | Nomadic Compass',
   description: 'Pusat pembuktian karya fisik, validasi terminal, dan eksekusi materi dunia nyata.',

@@ -83,9 +83,11 @@ function sessionWithRpc(
     scheduler_mode: 'adhoc',
   };
   // Jalur quiet-hours memperbarui baris evaluasi langsung (bukan via RPC).
-  const evaluationUpdate = vi.fn(() => ({
-    eq: vi.fn().mockResolvedValue({ error: null }),
-  }));
+  const evaluationUpdate = vi.fn<(payload: Record<string, unknown>) => { eq: unknown }>(
+    () => ({
+      eq: vi.fn().mockResolvedValue({ error: null }),
+    })
+  );
   const from = vi.fn((table: string) => {
     if (table === 'topics') return queryChain(topic);
     if (table === 'module_evaluations') {

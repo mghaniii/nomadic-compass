@@ -47,7 +47,8 @@ export interface DailyCompassReflection {
   reflectionSavedNumber: number;
   /** True bila sistem memutuskan quote hari ini perlu dibangkitkan AI di background. */
   dailyQuotePending?: boolean;
-
+  /** Provider yang membangkitkan quote hari ini (`daily_compass_quotes.provider`). */
+  dailyQuoteProvider?: string | null;
 }
 
 export interface LearningPipelineModule {
