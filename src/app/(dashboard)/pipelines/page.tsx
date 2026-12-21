@@ -1,27 +1,21 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Suspense } from 'react';
+import { connection } from 'next/server';
 import { ArrowLeft, Compass, RefreshCw } from 'lucide-react';
 import { MobileSidebarTrigger } from '@/components/layout/mobile-sidebar-trigger';
 import { PipelinesClientView } from '@/components/pipelines/pipelines-client-view';
-
-// @next-codemod-ignore Cache Components adoption: this segment temporarily allows blocking.
-// Remove this opt-out after verifying the segment passes validation without it.
-// See: https://nextjs.org/docs/app/guides/migrating-to-cache-components
-export const instant = false;
 
 export const metadata: Metadata = {
   title: 'Papan Aksi Nyata (Nglakoni Board) | Nomadic Compass',
   description: 'Pusat pembuktian karya fisik, validasi terminal, dan eksekusi materi dunia nyata.',
 };
 
-interface PipelinesPageProps {
+export default function PipelinesPage({
+  searchParams,
+}: {
   searchParams?: Promise<{ topicId?: string }>;
-}
-
-export default async function PipelinesPage({ searchParams }: PipelinesPageProps) {
-  const params = searchParams ? await searchParams : {};
-  const topicId = params?.topicId;
-
+}) {
   return (
     <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 pt-1 pb-12 text-[#16282d] sm:pt-2 dark:text-[#edf5f3]">
       <header>
@@ -62,8 +56,19 @@ export default async function PipelinesPage({ searchParams }: PipelinesPageProps
         </p>
       </header>
 
-      {/* Interactive Tabs & Views (Client Component Leaf) */}
-      <PipelinesClientView initialTopicId={topicId} />
+      <Suspense fallback={null}>
+        <PipelinesTopic searchParams={searchParams} />
+      </Suspense>
     </div>
   );
+}
+
+async function PipelinesTopic({
+  searchParams,
+}: {
+  searchParams?: Promise<{ topicId?: string }>;
+}) {
+  await connection();
+  const params = searchParams ? await searchParams : {};
+  return <PipelinesClientView initialTopicId={params?.topicId} />;
 }
