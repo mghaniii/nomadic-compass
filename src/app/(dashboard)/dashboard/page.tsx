@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/hooks/use-auth";
 import { useHorizonData } from "@/hooks/use-horizon-data";
@@ -14,7 +14,7 @@ import { LearningPracticePipelineCard } from "@/components/horizon/learning-prac
 import { CircadianRhythmCard } from "@/components/horizon/circadian-rhythm-card";
 import { MemoryVaultCard } from "@/components/horizon/memory-vault-card";
 import { NeuroscienceExplorationCard } from "@/components/horizon/neuroscience-exploration-card";
-import type { CircadianRoutineDraft } from "@/components/horizon/circadian-routine-input-sheet";
+import type { CircadianRoutineDraft, CircadianTemplate } from "@/components/horizon/circadian-routine-input-sheet";
 import type { CircadianRecommendation } from "@/components/horizon/circadian-routine-result-sheet";
 
 // Dynamic code-splitting for heavy modals (loaded strictly on-demand)
@@ -97,6 +97,30 @@ export default function DashboardPage() {
   const [isAnalyzingRoutine, setIsAnalyzingRoutine] = useState(false);
   const [isSavingPlan, setIsSavingPlan] = useState(false);
 
+  // Form input rutinitas terisi ulang dari rencana aktif (kecuali zona
+  // bersiap yang memang tidak disimpan — gunakan default).
+  const routineInitialDraft = useMemo<CircadianRoutineDraft | null>(() => {
+    const plan = data.activeCircadianPlan;
+    if (!plan || plan.activities.length === 0) return null;
+    const validTemplates: readonly CircadianTemplate[] = ["Pelajar SMA", "Mahasiswa", "Pekerja"];
+    const template: CircadianTemplate = validTemplates.includes(
+      plan.template as CircadianTemplate
+    )
+      ? (plan.template as CircadianTemplate)
+      : "Pelajar SMA";
+    return {
+      template,
+      activities: plan.activities.map((a) => ({
+        name: a.name,
+        start: a.start,
+        end: a.end,
+      })),
+      microDurationMinutes: plan.microDurationMinutes,
+      prepMinutes: 20,
+      sleepTarget: plan.sleepTarget,
+    };
+  }, [data.activeCircadianPlan]);
+
   useEffect(() => {
     const handleProofVerified = () => {
       refetch();
@@ -111,6 +135,24 @@ export default function DashboardPage() {
     };
   }, [refetch]);
 
+  // Quote Cakrawala Harian: dashboard selalu langsung tampil; saat sistem
+  // memutuskan quote hari ini perlu dibangkitkan, AI jalan di background dan
+  // kartu diperbarui seketika setelah sukses. Kegagalan diam-diam diabaikan —
+  // pengguna tidak pernah menunggu atau melihat error.
+  useEffect(() => {
+    if (!data.compass.dailyQuotePending) return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 12_000);
+    fetch("/api/horizon/daily-quote", { method: "POST", signal: ctrl.signal })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((json) => {
+        if (json?.success) refetch();
+      })
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
+    return () => ctrl.abort();
+  }, [data.compass.dailyQuotePending, refetch]);
+
   const handleAnalyzeRoutine = useCallback(async (draft: CircadianRoutineDraft) => {
     setIsAnalyzingRoutine(true);
     try {
@@ -121,6 +163,7 @@ export default function DashboardPage() {
           template: draft.template,
           activities: draft.activities,
           microDurationMinutes: draft.microDurationMinutes,
+          prepMinutes: draft.prepMinutes,
           sleepTarget: draft.sleepTarget,
         }),
       });
@@ -227,9 +270,13 @@ export default function DashboardPage() {
             timeWib={data.compass.timeWib}
             cognitivePhase={data.compass.cognitivePhase}
             isLoading={isInitialLoading}
+
           />
         </div>
-        <CircadianPlannerCard onPrimaryAction={() => setIsRoutineInputOpen(true)} />
+        <CircadianPlannerCard
+          activeCircadianPlan={data.activeCircadianPlan}
+          onPrimaryAction={() => setIsRoutineInputOpen(true)}
+        />
       </div>
 
       {/* 3. Learning Flow: 4-Step Tri-Nga Manifestation */}
@@ -253,6 +300,7 @@ export default function DashboardPage() {
           focusLevel={circadianTimer.focusLevel}
           focusBadgeLabel={circadianTimer.focusBadgeLabel}
           lastBreakFormatted={circadianTimer.lastBreakFormatted}
+          activeCircadianPlan={data.activeCircadianPlan}
           onTakeBreak={() => setIsMindfulBreakOpen(true)}
         />
         <MemoryVaultCard
@@ -351,6 +399,7 @@ export default function DashboardPage() {
           onClose={() => setIsRoutineInputOpen(false)}
           onAnalyze={handleAnalyzeRoutine}
           analyzing={isAnalyzingRoutine}
+          initialDraft={routineInitialDraft}
         />
       )}
 

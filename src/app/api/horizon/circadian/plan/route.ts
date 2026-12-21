@@ -10,6 +10,7 @@ const slotSchema = z.object({
   label: z.string().trim().max(120),
   start: timeSchema,
   end: timeSchema,
+  note: z.string().trim().max(140).optional(),
 });
 
 const guardSchema = z.object({

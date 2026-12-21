@@ -489,7 +489,8 @@ export class XKiroAdapter implements ProviderAdapter {
       : Array.from(new Set([
           options.model || this.defaultTextModel,
           process.env.XKIRO_TEXT_MODEL || "qwen/qwen3.8-max:free",
-          "Atria-Dawn",
+        "Atria-Dawn",
+
           "atria-100mfree",
         ]));
 

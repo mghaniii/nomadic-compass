@@ -14,7 +14,7 @@ describe('Nomadic Compass Heutagogy Service', () => {
     expect(data.compass.totalReflectionsCount).toBeGreaterThanOrEqual(0);
     expect(data.memoryVault.preservedItems.length).toBeGreaterThanOrEqual(0);
     expect(data.memoryVault.fadingItems.length).toBeGreaterThanOrEqual(0);
-    expect(data.circadian.screenTimeFormatted).toBe('2j 15m');
+    expect(data.activeCircadianPlan).toBeNull();
     expect(data.contemplationQuotes).toBeDefined();
     expect(data.contemplationQuotes?.length).toBe(4);
     expect(data.activeContemplationQuote).toBeDefined();
@@ -325,7 +325,9 @@ describe('Nomadic Compass Heutagogy Service', () => {
 
       const data = await getHorizonDashboardData('auth-1', 'budi@example.com', mockSupabase, 'learner-1');
 
-      expect(data.compass.quote).toContain('Belajar itu seperti bertani');
+      // Sumber quote Cakrawala Batin adalah daily_compass_quotes harian, bukan
+      // barisan reflections — quiz essay tidak akan pernah muncul di kartu.
+      expect(data.compass.quote).toContain('Di bawah langit yang tak bertepi');
       expect(data.compass.quote).not.toContain('Closure adalah kemampuan');
       expect(data.emotionalDynamics).toHaveLength(1);
       expect(data.emotionalDynamics[0].noteSnippet).toContain('Belajar itu seperti bertani');
@@ -397,10 +399,89 @@ describe('Nomadic Compass Heutagogy Service', () => {
 
       const data = await getHorizonDashboardData('auth-1', 'budi@example.com', mockSupabase, 'learner-1');
 
-      expect(data.compass.quote).toContain('Belajar itu seperti bertani');
+      // Sumber quote Cakrawala Batin adalah daily_compass_quotes harian, bukan
+      // barisan reflections — catatan metadata tidak akan pernah muncul di kartu.
+      expect(data.compass.quote).toContain('Di bawah langit yang tak bertepi');
       expect(data.compass.quote).not.toContain('Kondisi');
       expect(data.emotionalDynamics).toHaveLength(1);
       expect(data.emotionalDynamics[0].noteSnippet).toContain('Belajar itu seperti bertani');
+    });
+
+    it('renders the stored daily quote row as the Cakrawala Batin quote', async () => {
+      const { getHorizonDashboardData } = await import('./service');
+      const { getWibDateAndMinutes } = await import('../ai/daily-quote');
+      const today = getWibDateAndMinutes().dateStr;
+
+      type StepResult = { data: unknown; error: unknown; count?: number };
+      interface FluentStep {
+        select(): FluentStep;
+        eq(): FluentStep;
+        neq(): FluentStep;
+        order(): FluentStep;
+        limit(): FluentStep;
+        nullsFirst(): FluentStep;
+        maybeSingle(): Promise<StepResult>;
+        single(): Promise<StepResult>;
+        then<TResult>(onFulfilled: (value: StepResult) => TResult): Promise<TResult>;
+      }
+
+      const step = (result: StepResult): FluentStep => {
+        const self: FluentStep = {
+          select: () => self,
+          eq: () => self,
+          neq: () => self,
+          order: () => self,
+          limit: () => self,
+          nullsFirst: () => self,
+          maybeSingle: () => Promise.resolve(result),
+          single: () => Promise.resolve(result),
+          then: (onFulfilled) => Promise.resolve(result).then(onFulfilled),
+        };
+        return self;
+      };
+
+      const byTable: Record<string, FluentStep> = {
+        learners: step({ data: { id: 'learner-1', display_name: 'Budi' }, error: null }),
+        whatsapp_identities: step({ data: null, error: null }),
+        recall_items: step({ data: [], error: null }),
+        missions: step({ data: [], error: null }),
+        topics: step({ data: null, error: null, count: 0 }),
+        reflections: step({
+          data: [
+            {
+              id: 'r-chat',
+              reflection_notes: '[Emosi: Stuck] [Analisis Hermes Web]: coba pecah lagi',
+              created_at: '2026-12-20T03:00:00Z',
+              energy_level: 4,
+            },
+          ],
+          count: 1,
+          error: null,
+        }),
+        daily_compass_quotes: step({
+          data: [
+            {
+              quote_date: today,
+              quote: 'Jadilah perubahan yang ingin engkau lihat di dunia.',
+              attribution: 'Mahatma Gandhi',
+            },
+          ],
+          error: null,
+        }),
+      };
+
+      const mockSupabase = {
+        from: vi
+          .fn()
+          .mockImplementation((table: string) => byTable[table] || step({ data: null, error: null })),
+      } as unknown as Parameters<typeof getHorizonDashboardData>[2];
+
+      const data = await getHorizonDashboardData('auth-1', 'budi@example.com', mockSupabase, 'learner-1');
+
+      expect(data.compass.quote).toBe('“Jadilah perubahan yang ingin engkau lihat di dunia.”');
+      expect(data.compass.attribution).toBe('Mahatma Gandhi');
+      // baris hari ini mengunci generasi — client tidak boleh memicu AI lagi
+      expect(data.compass.dailyQuotePending).toBeUndefined();
     });
 
     it('locks Module 02 at 0% with muted badge when Module 01 has not been passed', async () => {

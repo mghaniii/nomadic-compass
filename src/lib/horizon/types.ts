@@ -45,6 +45,9 @@ export interface DailyCompassReflection {
   principleTitle: string;
   principleContent: string;
   reflectionSavedNumber: number;
+  /** True bila sistem memutuskan quote hari ini perlu dibangkitkan AI di background. */
+  dailyQuotePending?: boolean;
+
 }
 
 export interface LearningPipelineModule {
@@ -78,18 +81,6 @@ export interface MemoryVaultSummary {
   quickSessionDuration: string;
 }
 
-export interface CircadianRhythmStatus {
-  screenTimeFormatted: string;
-  screenTimeLimit: string;
-  focusStateLabel: string;
-  pomodoroCadence: string;
-  breakTimeLeft: string;
-  breakExerciseAdvice: string;
-  hermesStatus?: 'active' | 'quiet_hours' | 'fatigued_hold';
-  hermesStatusLabel?: string;
-  isQuietHours?: boolean;
-}
-
 export interface NeuroscienceArchiveItem {
   id: string;
   title: string;
@@ -97,6 +88,15 @@ export interface NeuroscienceArchiveItem {
   readDuration: string;
   snippet: string;
   imageUrl?: string;
+}
+
+export interface ActiveCircadianPlan {
+  id: string;
+  template: string;
+  activities: Array<{ name: string; start: string; end: string }>;
+  microDurationMinutes: number;
+  sleepTarget: string;
+  recommendedSlots: Array<{ label: string; start: string; end: string; note?: string }>;
 }
 
 export type EmotionalFrictionState = 'Tenang' | 'Lelah' | 'Overwhelmed' | 'Stuck';
@@ -136,7 +136,7 @@ export interface HorizonDashboardData {
   compass: DailyCompassReflection;
   pipeline: LearningPipelineModule[];
   memoryVault: MemoryVaultSummary;
-  circadian: CircadianRhythmStatus;
+  activeCircadianPlan?: ActiveCircadianPlan | null;
   neuroscience: NeuroscienceArchiveItem;
   mentalStatus: MentalHealthStatus;
   emotionalDynamics: EmotionalDynamicsPoint[];
@@ -278,4 +278,3 @@ export interface LearningPathsPageData {
     consistencyLabel: string;
   };
 }
-

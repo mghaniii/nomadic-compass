@@ -2,9 +2,10 @@
 
 ## Nomadic Compass: Personal Learning Command Center & Agentic Heutagogy System
 
-**Document Version:** 2.5.1 (Revised)  
-**Supersedes:** PRD v2.5.0  
+**Document Version:** 2.6.0 (Phase 1 Feature Expansion)  
+**Supersedes:** PRD v2.5.1  
 **Architectural Revisions:** ARS-20260917-01-REV2 (Commercial Sales Deletion & Core Protection)  
+**Feature Revisions:** FTR-20261221-01 (Perencana Sirkadian, Cakrawala Batin Harian, Quiet-Hours Persistence)  
 **Status:** Master Revised Specification — Phase 1 Execution Ready  
 **Target Event:** AI Agent Hackfest & Innovation Competition  
 **Codebase Baseline Strategy:** Refactoring existing `wacrm` Open-Source WhatsApp CRM Codebase  
@@ -357,6 +358,9 @@ Agent dilarang menebak:
 17. Automated tests.
 18. Security hardening.
 19. Observability.
+20. Perencana Sirkadian (Analisa Kesibukan AI).
+21. Cakrawala Batin — quote harian berbasis kondisi.
+22. Persistensi pertukaran Quiet-Hours di `/inbox`.
 
 ---
 
@@ -1193,6 +1197,20 @@ embedding vector(1536)
 ### `reflections`
 
 Self-reflection only.
+
+Bukan sumber quote Cakrawala Batin (lihat 7.11); perannya untuk `emotionalDynamics`,
+sensor Kondisi, dan `lastReflectedAt`.
+
+### `circadian_plans`
+
+Satu rencana aktif per learner (`is_active`), menyimpan input rutinitas harian
+(template, kegiatan, durasi mikro, target tidur) beserta snapshot rekomendasi AI.
+Invariant dijaga atomik oleh RPC `upsert_circadian_plan` (SECURITY DEFINER).
+
+### `daily_compass_quotes`
+
+Satu quote Cakrawala Batin per learner per hari (`UNIQUE (learner_id, quote_date)`).
+Menyimpan `theme`, `trigger_event`, dan `provider` untuk kalibrasi ambang sinyal.
 
 ### `jobs`
 
@@ -2033,6 +2051,24 @@ No diagnosis.
 - ingestion status;
 - RAG topics.
 
+### Module H — Inner Horizon Quote (Cakrawala Batin)
+
+- quote renungan harian, maks 1× per hari;
+- dibangkitkan AI berbasis kondisi (lihat 7.11);
+- stabil seharian — tidak berubah setiap pesan chat.
+
+### Module I — Perencana Sirkadian (Analisa Kesibukan AI)
+
+- input rutinitas harian dari template atau custom;
+- rekomendasi 2 jendela belajar mikro oleh AI Hermes;
+- zona bersiap & transisi kegiatan dihormati (lihat 7.12).
+
+### Module J — Ritme Sirkadian (Live Tracker)
+
+- pelacakan screen time sesi aktif client-side (auto-pause pada tab background);
+- jeda kognitif & protocol 20-20-20 sebagai saran terpisah;
+- sesi belajar mikro berikutnya dari rencana tersimpan.
+
 ---
 
 ## 7.3 Zen Focus Quiz Overlay
@@ -2298,6 +2334,95 @@ Backend Next.js menyediakan endpoint khusus untuk melayani seluruh interaksi `/i
      - Melakukan pengecekan *rate-limiting*.
      - Meneruskan percakapan ke engine sokratis (*AiGateway* Cloudflare → Gemini → Groq).
      - Menyimpan giliran pesan ke riwayat database dan mencerminkan pesan ke percakapan WhatsApp pembelajar via `mirrorDialogTurn`.
+     - **Quiet hours (DND):** saat `evaluateCircadianSchedule` melaporkan `isQuietHours`, route membalas teks statis `getQuietHoursSoftReply('web')` dan **mencatat sepasang giliran** (pesan pembelajar + balasan) ke `module_evaluations.result.dialogue_history` dengan penanda `soft_mode: true`. Pencatatan bersifat _best-effort_: kegagalan hanya dicatat di log dan tidak boleh menahan balasan DND.
+
+---
+
+### 7.10.9 Quiet-Hours Contract (Pertukaran DND)
+
+Pertukaran "waktu tidur" adalah bagian riwayat, **bukan giliran belajar**:
+
+1. **Penyimpanan:**
+   - Ditulis via _update langsung_ ke `result.dialogue_history` (pola `send-socratic`), **bukan** lewat RPC `socratic_record_turn`. RPC itu selalu menaikkan `dialogue_version`, yang akan menggeser skor tampilan, membatalkan job deep-evaluation yang sedang menunggu, dan berisiko 409.
+   - `dialogue_version`, `status`, `answer`, `question`, `feedback`, `reflections`, dan mirror CRM **semua tak tersentuh**. Sensor Kondisi tidak tergeser.
+   - Penanda `soft_mode: true` pada kedua item; `capDialogueHistory` tetap menjaga ≤ 24 entri.
+2. **Tampilan:**
+   - GET melewatkan `softMode` ke client; bubble pesan menampilkan penanda "Jam Tenang" agar pembelajar tahu mengapa balasannya statis.
+   - Karena pasangan ini disimpan di sisi server, polling sinkronisasi 4-detik tidak lagi menghapusnya dari layar.
+3. **Kebersihan evaluator:**
+   - `turnCount` dan history yang dikirim ke `continueSocraticDialogue` memfilter giliran `soft_mode` (helper `isSoftDialogueTurn`), sehingga pertukaran tidur tidak memengaruhi skor, `covered_subtopics`, maupun `isCompleted`.
+
+---
+
+## 7.11 Cakrawala Batin — Quote Harian Berbasis Kondisi
+
+### 7.11.1 Tujuan
+
+Kartu Inner Horizon Quote menampilkan **satu renungan per hari**, bukan komentar AI atas pesan terakhir. Sebelumnya kartu membaca baris `reflections` terakhir — yang ditulis ulang setiap giliran chat — sehingga quote berubah setiap pesan.
+
+### 7.11.2 Pemicu Generasi
+
+```text
+baris hari ini sudah ada?
+ ├── YA   → tidak refresh (quote terkunci seharian)
+ └── TIDAK
+      ├── negativeStreak ≥ 3
+      │     → tema sesuai emosi terbaru, trigger 'friction_streak'
+      └── now ≥ wakeMinutes
+            → tema 'fresh', trigger 'morning_slot'
+            (sebaliknya: baris kemarin dipakai, belum waktunya)
+```
+
+- **Sinyal negatif:** baris `reflections` dengan `difficulty_rating = 4` (bendera `cognitive_friction_detected`) **atau** tag `[Emosi: Lelah|Overwhelmed|Stuck]`. Rantai berhenti di baris Tenang pertama.
+- `NEGATIVE_STREAK_THRESHOLD = 3` — 1 adalah noise, 3 adalah pola. Konstanta bernama, siap dikalibrasi dari data kolom `trigger_event`.
+- **Rantai waktu bangun:** `circadian_plans.sleep_target + 8 jam` → `learners.active_start_time` (form Settings) → default `07:00`. Semua perhitungan membungkus tengah malam (mod 1440).
+
+### 7.11.3 Anti-Flapping & Anti-Halusinasi
+
+- `UNIQUE (learner_id, quote_date)` menegakkan maks 1× sehari di level database.
+- Quote tanpa atribusi, mengandung emoji, atau di luar 10–160 karakter **ditolak**; output AI yang gagal validasi maupun kegagalan gateway seluruhnya jatuh ke **fallback deterministik per tema** (suara orisinal "Catatan Peziarah Pengetahuan").
+- Prompt mewajibkan: kutipan nyata & terkenal dengan atribusi benar, atau sintesis orisinal bila AI tidak yakin 100% pada keaslian.
+
+### 7.11.4 Generasi Background
+
+- Dashboard **selalu langsung tampil**; saat server memutuskan butuh quote (`compass.dailyQuotePending`), client memicu `POST /api/horizon/daily-quote` di background (abort 12 detik, kegagalan diam-diam diabaikan, `refetch` hanya saat sukses).
+- Route: idempoten (baris hari ini ada → kembalikan tanpa panggil AI), rate-limit 3/menit per learner, tema dihitung ulang server-side, race `23505` dibaca ulang sebagai baris resmi.
+- Rantai tampilan: baris hari ini → baris terbaru (hanya sebelum jam bangun) → fallback kurasi default. Pengguna tanpa chat/refleksi tetap melihat quote kurasi stabil.
+
+---
+
+## 7.12 Perencana Sirkadian — Analisa Kesibukan AI
+
+### 7.12.1 Tujuan
+
+Memetakan rutinitas harian agar Hermes bisa menyarankan waktu belajar mikro **tanpa mengganggu jam istirahat atau kegiatan**.
+
+### 7.12.2 Input
+
+- Template rutinitas (`Pelajar SMA` / `Mahasiswa` / `Pekerja`) atau kegiatan custom (maks 10).
+- Durasi belajar mikro (5–90 menit, default 15).
+- **Waktu bersiap & transport** (`prepMinutes`, 0–120 menit, default 20) — zona pengaman sebelum tiap kegiatan.
+- Target jam tidur malam.
+
+### 7.12.3 Perhitungan Batas Biologis
+
+- Bangun = target tidur + 8 jam; wind-down dimulai 2 jam sebelum target tidur. Semua membungkus tengah malam.
+- Tiap kegiatan dilebarkan dengan zona berangkat (`prepMinutes` sebelumnya) dan cooldown (10 menit setelahnya); blok yang saling tumpang tindih digabung agar tidak ada jendela bebas yang tersisa dalam potongan tak terpakai.
+- Label dan alasan slot dibangun dari nama kegiatan pengguna sendiri (`Pagi, sebelum Perkuliahan`, `Sela: Perkuliahan → Belajar Mandiri`), lengkap dengan waktu luang dan keterangan session.
+
+### 7.12.4 Fail-Closed Validation
+
+Satu pelanggaran pada output AI menolak **seluruh** rencana AI dan sistem jatuh ke rencana deterministik (`providerUsed: 'circadian-planner-local'`):
+
+- slot tidak berdurasi persis seperti permintaan;
+- slot menempuki zona berangkat/cooldown kegiatan;
+- slot berada di luar jendela terjaga `[bangun, wind-down]`.
+
+### 7.12.5 Persistensi & Tampilan
+
+- Satu rencana aktif per learner, disimpan via RPC `upsert_circadian_plan` (migrasi 039); `recommended_slots` JSONB membawa catatan (`note`) tanpa perubahan skema.
+- Kartu Perencana Sirkadian menampilkan pil jendela fokus dari rencana aktif; form input terisi ulang dari rencana tersimpan; kartu Ritme Sirkadian menampilkan sesi belajar mikro berikutnya dari rencana itu.
+- Kolom `dnd_start_time` di `learners` **TIDAK ditimpa** — sumber tunggal DND tetap form Settings.
 
 ---
 
@@ -2762,6 +2887,32 @@ Do not migrate automatically.
 
 ---
 
+### `DEMO-13` — Cakrawala Batin Harian
+
+```text
+3 sinyal negatif berurutan di /inbox
+→ buka dashboard
+→ quote baru bertema sesuai kondisi
+→ refresh berulang seharian
+→ quote tidak berubah
+```
+
+Maksimal 1×/hari ditegakkan oleh `UNIQUE (learner_id, quote_date)`.
+
+---
+
+### `DEMO-14` — Quiet-Hours Persistence
+
+```text
+Chat saat DND aktif
+→ balasan "waktunya tidur" muncul
+→ polling 4-detik / refresh / pindah topik
+→ pesan + balasan tetap ada di riwayat
+→ skor evaluasi, dialogue_version, dan sensor Kondisi tidak berubah
+```
+
+---
+
 # 9. NON-FUNCTIONAL & SECURITY REQUIREMENTS
 
 ## 9.1 Reliability
@@ -3137,7 +3288,7 @@ Hermes adalah kompas yang membantu learner menentukan langkah berikutnya.
 
 ---
 
-_Document Version 2.5.0 — Master Hardened Specification._
+_Document Version 2.6.0 — Master Hardened Specification._
 
 _Phase 1 Architecture Locked._
 
@@ -3152,5 +3303,11 @@ _Database/RLS = Authorization Boundary._
 _Realtime = Notification._
 
 _LLM = Proposal._
+
+_Cakrawala Batin = maks 1×/hari, berbasis kondisi (FTR-20261221-01)._
+
+_Perencana Sirkadian = fail-closed, zona biologis di atas preferensi AI (FTR-20261221-01)._
+
+_Quiet-Hours = pertukaran tercatat, bukan giliran belajar (FTR-20261221-01)._
 
 _Human Learner = Purpose._

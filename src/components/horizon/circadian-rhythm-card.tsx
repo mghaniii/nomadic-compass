@@ -1,9 +1,10 @@
 "use client";
 
-import { memo } from "react";
+import { memo, useMemo } from "react";
 import { Clock } from "lucide-react";
 import type { CircadianFocusLevel } from "@/hooks/use-circadian-timer";
 import { SCREEN_TIME_LIMIT_MINUTES, formatSecondsToScreenTime } from "@/hooks/use-circadian-timer";
+import type { ActiveCircadianPlan } from "@/lib/horizon/types";
 
 interface CircadianProps {
   screenTimeFormatted?: string;
@@ -11,6 +12,7 @@ interface CircadianProps {
   focusBadgeLabel?: string;
   lastBreakFormatted?: string | null;
   sessionSeconds?: number;
+  activeCircadianPlan?: ActiveCircadianPlan | null;
   onTakeBreak?: () => void;
 }
 
@@ -20,6 +22,7 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
   focusBadgeLabel = "Fokus sehat",
   lastBreakFormatted = null,
   sessionSeconds = 0,
+  activeCircadianPlan = null,
   onTakeBreak,
 }: CircadianProps) {
   const badgeStyle =
@@ -33,6 +36,28 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
   const remainingMinutes = Math.max(0, FOCUS_BLOCK_MINUTES - Math.ceil(sessionSeconds / 60));
   const breakCountdownLabel = remainingMinutes === 0 ? "Waktunya jeda" : `${remainingMinutes} menit lagi`;
   const screenTimeLimitLabel = formatSecondsToScreenTime(SCREEN_TIME_LIMIT_MINUTES * 60);
+
+  // Waktu sekarang (WIB) — dihitung sekali per mount. Null di server agar
+  // tidak menebak zona waktu; slot dari Analisa Kesibukan hanya tampil
+  // pasca-mount (data datang dari fetch), jadi tidak ada hydration mismatch.
+  const currentWibTime = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    return new Intl.DateTimeFormat("id-ID", {
+      timeZone: "Asia/Jakarta",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+    }).format(new Date());
+  }, []);
+
+  const nextSession = useMemo(() => {
+    const plan = activeCircadianPlan;
+    if (!plan || plan.recommendedSlots.length === 0) return null;
+    const upcoming = plan.recommendedSlots.find(
+      (slot) => currentWibTime === null || slot.start >= currentWibTime
+    );
+    return upcoming ?? plan.recommendedSlots[0];
+  }, [activeCircadianPlan, currentWibTime]);
 
   return (
     <div
@@ -67,6 +92,28 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
           </div>
         </div>
 
+        {/* Micro-Learning Session from Analisa Kesibukan AI */}
+        {activeCircadianPlan && nextSession && (
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-[#e5e2db] bg-[#f6f3ec] px-3.5 py-2.5 dark:border-white/10 dark:bg-[#152327]">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-[10px] font-semibold uppercase tracking-[0.06em] text-[#73787a] dark:text-[#8ea5a0]">
+                Sesi Belajar Mikro · Analisa Kesibukan
+              </span>
+              <span className="text-[14px] font-bold tabular-nums text-[#16282d] dark:text-[#e5ede9]">
+                {nextSession.start} – {nextSession.end} WIB
+              </span>
+              {nextSession.note && (
+                <span className="line-clamp-2 text-[11px] leading-snug text-[#73787a] dark:text-[#8ea5a0]">
+                  {nextSession.note}
+                </span>
+              )}
+            </div>
+            <span className="shrink-0 rounded-full bg-[#2d6a4f]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#2d6a4f] dark:bg-[#2d6a4f]/30 dark:text-[#95d5b2]">
+              {activeCircadianPlan.microDurationMinutes} Menit
+            </span>
+          </div>
+        )}
+
         {/* Soft Amber Break Notice */}
         <div
           className={`flex flex-col gap-1 rounded-xl px-3.5 py-3 transition-colors ${
@@ -78,14 +125,18 @@ export const CircadianRhythmCard = memo(function CircadianRhythmCard({
           <span className="text-xs font-bold text-[#78350f] dark:text-[#fbbf24]">
             {focusLevel === "limit"
               ? "Batas harian tercapai"
-              : `Istirahat 20-20-20 · ${breakCountdownLabel}`}
+              : `Jeda Kognitif · ${breakCountdownLabel}`}
           </span>
           <p className="text-[11.5px] leading-snug text-[#78350f]/85 dark:text-[#fde68a]/80">
             {focusLevel === "limit"
               ? "Otot siliaris mata butuh istirahat penuh."
-              : "Setiap 20 menit, lihat objek sejauh 6 meter selama 20 detik."}
+              : "Tahan fokus hingga blok ini selesai, lalu rehat 10 menit sepenuhnya."}
           </p>
         </div>
+
+        <p className="text-[11px] leading-snug text-[#73787a] dark:text-[#8ea5a0]">
+          Saat jeda: terapkan aturan 20-20-20 — tatap objek sejauh 6 meter selama 20 detik.
+        </p>
       </div>
 
       {/* Footer */}

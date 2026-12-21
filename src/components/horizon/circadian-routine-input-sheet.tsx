@@ -17,6 +17,7 @@ export interface CircadianRoutineDraft {
   template: CircadianTemplate;
   activities: Omit<RoutineActivity, "id">[];
   microDurationMinutes: number;
+  prepMinutes: number;
   sleepTarget: string;
 }
 
@@ -25,6 +26,7 @@ interface CircadianRoutineInputSheetProps {
   onClose: () => void;
   onAnalyze: (draft: CircadianRoutineDraft) => void;
   analyzing?: boolean;
+  initialDraft?: CircadianRoutineDraft | null;
 }
 
 const TIME_OPTIONS = Array.from({ length: 48 }, (_, i) =>
@@ -65,6 +67,14 @@ const MICRO_DURATIONS = [
   { minutes: 20, hint: undefined },
 ];
 
+const PREP_OPTIONS = [
+  { minutes: 0, hint: undefined },
+  { minutes: 10, hint: undefined },
+  { minutes: 20, hint: "Recommended" },
+  { minutes: 30, hint: undefined },
+  { minutes: 45, hint: undefined },
+];
+
 const newId = () =>
   `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
@@ -73,14 +83,24 @@ export const CircadianRoutineInputSheet = memo(function CircadianRoutineInputShe
   onClose,
   onAnalyze,
   analyzing = false,
+  initialDraft = null,
 }: CircadianRoutineInputSheetProps) {
-  const [template, setTemplate] = useState<CircadianTemplate>("Pelajar SMA");
-  const [rows, setRows] = useState<RoutineActivity[]>(() =>
-    TEMPLATE_PRESETS["Pelajar SMA"].activities.map((a) => ({ ...a, id: newId() }))
+  const [template, setTemplate] = useState<CircadianTemplate>(
+    () => initialDraft?.template ?? "Pelajar SMA"
   );
-  const [microDuration, setMicroDuration] = useState<number>(15);
+  const [rows, setRows] = useState<RoutineActivity[]>(() =>
+    initialDraft && initialDraft.activities.length > 0
+      ? initialDraft.activities.map((a) => ({ ...a, id: newId() }))
+      : TEMPLATE_PRESETS[initialDraft?.template ?? "Pelajar SMA"].activities.map((a) => ({ ...a, id: newId() }))
+  );
+  const [microDuration, setMicroDuration] = useState<number>(
+    initialDraft?.microDurationMinutes ?? 15
+  );
+  const [prepMinutes, setPrepMinutes] = useState<number>(
+    initialDraft?.prepMinutes ?? 20
+  );
   const [sleepTarget, setSleepTarget] = useState<string>(
-    TEMPLATE_PRESETS["Pelajar SMA"].sleepTarget
+    initialDraft?.sleepTarget ?? TEMPLATE_PRESETS[initialDraft?.template ?? "Pelajar SMA"].sleepTarget
   );
   const titleId = useId();
 
@@ -129,6 +149,7 @@ export const CircadianRoutineInputSheet = memo(function CircadianRoutineInputShe
       template,
       activities: rows.map(({ name, start, end }) => ({ name, start, end })),
       microDurationMinutes: microDuration,
+      prepMinutes,
       sleepTarget,
     });
   };
@@ -315,6 +336,39 @@ export const CircadianRoutineInputSheet = memo(function CircadianRoutineInputShe
                   <span className="text-[13px] font-semibold text-[#16282d]">{minutes} Mins</span>
                   {hint && (
                     <span className="ml-0.5 text-[10.5px] font-medium text-[#5D7A6A]">{hint}</span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Prep & commute buffer */}
+        <div className="mt-4 flex flex-col gap-2">
+          <span className="text-[13px] font-semibold text-[#16282d]">Waktu Bersiap &amp; Transport</span>
+          <span className="text-[11.5px] leading-snug text-[#424849]">
+            Zona pengaman sebelum tiap kegiatan — belajar mikro tidak akan
+            ditaruh di tengah-tengah waktu berangkatmu.
+          </span>
+          <div role="radiogroup" aria-label="Waktu Bersiap dan Transport" className="flex flex-wrap gap-2">
+            {PREP_OPTIONS.map(({ minutes, hint }) => {
+              const isSelected = prepMinutes === minutes;
+              return (
+                <button
+                  key={minutes}
+                  type="button"
+                  role="radio"
+                  aria-checked={isSelected}
+                  onClick={() => setPrepMinutes(minutes)}
+                  className={`flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[12px] transition-all ${
+                    isSelected
+                      ? "border-[#496457] bg-[#cbead9] font-semibold text-[#16282d]"
+                      : "border-[#f0eee6] bg-white font-medium text-[#16282d] hover:bg-[#f6f3ec]"
+                  }`}
+                >
+                  <span>{minutes === 0 ? "Tanpa" : `${minutes} Menit`}</span>
+                  {hint && (
+                    <span className="text-[10px] font-medium text-[#5D7A6A]">{hint}</span>
                   )}
                 </button>
               );

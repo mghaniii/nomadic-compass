@@ -8,6 +8,7 @@ interface QuoteCardProps {
   timeWib?: string;
   cognitivePhase?: string;
   isLoading?: boolean;
+  dailyQuoteProvider?: string | null;
 }
 
 export function cleanUserFacingQuote(rawQuote?: string): string {
@@ -28,6 +29,7 @@ export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
   timeWib = "18.45 WIB",
   cognitivePhase = "Senja Sintesis",
   isLoading = false,
+
 }: QuoteCardProps) {
   const displayQuote = cleanUserFacingQuote(quote);
 
@@ -67,6 +69,7 @@ export const InnerHorizonQuoteCard = memo(function InnerHorizonQuoteCard({
           {cognitivePhase}
         </span>
       </div>
+
     </div>
   );
 });

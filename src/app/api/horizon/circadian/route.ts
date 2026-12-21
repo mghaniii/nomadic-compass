@@ -19,6 +19,7 @@ const payloadSchema = z.object({
     .min(1)
     .max(10),
   microDurationMinutes: z.number().int().min(5).max(90),
+  prepMinutes: z.number().int().min(0).max(120).optional(),
   sleepTarget: timeSchema,
 });
 

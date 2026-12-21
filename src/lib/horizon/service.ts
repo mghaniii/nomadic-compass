@@ -6,7 +6,7 @@ import type {
   DailyCompassReflection,
   LearningPipelineModule,
   MemoryVaultSummary,
-  CircadianRhythmStatus,
+  ActiveCircadianPlan,
   NeuroscienceArchiveItem,
   MentalHealthStatus,
   EmotionalDynamicsPoint,
@@ -20,12 +20,17 @@ import type {
   LearningPathSprint,
   LearningTargetBacklog,
 } from './types';
-import { evaluateCircadianSchedule } from './circadian-guard';
 import {
   calculateEbbinghausRetention,
   calculateNextStability,
   ACTIVE_RECALL_CONFIG,
 } from './ebbinghaus';
+import {
+  countNegativeStreak,
+  decideDailyQuoteRefresh,
+  getWibDateAndMinutes,
+  resolveWakeMinutes,
+} from '../ai/daily-quote';
 
 export const DEFAULT_CONTEMPLATION_QUOTES: ContemplationQuote[] = [
   {
@@ -176,18 +181,6 @@ export function getDefaultHorizonDashboardData(userName = 'Pembelajar'): Horizon
     quickSessionDuration: 'Siap dimulai',
   };
 
-  const circadian: CircadianRhythmStatus = {
-    screenTimeFormatted: '2j 15m',
-    screenTimeLimit: '4j 00m',
-    focusStateLabel: 'Fokus Sehat',
-    pomodoroCadence: 'Pomodoro 50/10',
-    breakTimeLeft: '12m lagi',
-    breakExerciseAdvice: 'Aturan 20-20-20: tatap 6 meter selama 20 detik.',
-    hermesStatus: 'active',
-    hermesStatusLabel: 'Hermes: Siaga Belajar',
-    isQuietHours: false,
-  };
-
   const neuroscience: NeuroscienceArchiveItem = {
     id: 'neuro-1',
     title: 'Kelelahan Kognitif & Gerakan Fisik',
@@ -213,7 +206,7 @@ export function getDefaultHorizonDashboardData(userName = 'Pembelajar'): Horizon
     compass,
     pipeline,
     memoryVault,
-    circadian,
+    activeCircadianPlan: null,
     neuroscience,
     mentalStatus,
     emotionalDynamics,
@@ -284,6 +277,31 @@ export async function getOrCreateLearnerId(
  * Fetches and aggregates real Nomadic Compass data from Supabase.
  * Gracefully falls back to baseline defaults if DB rows are not yet populated.
  */
+function isRecommendedSlot(
+  slot: unknown
+): slot is { label: string; start: string; end: string; note?: string } {
+  if (typeof slot !== 'object' || slot === null) return false;
+  const s = slot as { label?: unknown; start?: unknown; end?: unknown; note?: unknown };
+  return (
+    typeof s.label === 'string' &&
+    typeof s.start === 'string' &&
+    typeof s.end === 'string' &&
+    (s.note === undefined || typeof s.note === 'string')
+  );
+}
+
+function isRoutineActivityRow(
+  activity: unknown
+): activity is { name: string; start: string; end: string } {
+  if (typeof activity !== 'object' || activity === null) return false;
+  const a = activity as { name?: unknown; start?: unknown; end?: unknown };
+  return (
+    typeof a.name === 'string' &&
+    typeof a.start === 'string' &&
+    typeof a.end === 'string'
+  );
+}
+
 export async function getHorizonDashboardData(
   authUserId: string,
   userEmail: string | undefined,
@@ -314,6 +332,8 @@ export async function getHorizonDashboardData(
     });
     const currentWibTime = `${wibFormatter.format(now)} WIB`;
 
+    const wibClock = getWibDateAndMinutes(now);
+
     const wibHour = parseInt(
       new Intl.DateTimeFormat('id-ID', {
         timeZone: 'Asia/Jakarta',
@@ -342,6 +362,7 @@ export async function getHorizonDashboardData(
       missionsRes,
       activeTopicRes,
       topicsCountRes,
+      dailyQuotesRes,
     ] = await Promise.all([
       supabase.from('learners').select('*').eq('id', learnerId).maybeSingle(),
       supabase.from('whatsapp_identities').select('phone_number, verified_at').eq('learner_id', learnerId).order('created_at', { ascending: false }).limit(1).maybeSingle(),
@@ -362,6 +383,12 @@ export async function getHorizonDashboardData(
         .select('*', { count: 'exact', head: true })
         .eq('learner_id', learnerId)
         .neq('status', 'archived'),
+      supabase
+        .from('daily_compass_quotes')
+        .select('quote_date, quote, attribution, theme, trigger_event')
+        .eq('learner_id', learnerId)
+        .order('quote_date', { ascending: false })
+        .limit(2),
     ]);
 
     // 1. Merge Learner Profile
@@ -622,6 +649,10 @@ export async function getHorizonDashboardData(
       lastReflectedAt: latestReflection?.created_at || null,
     };
 
+    // 4b. Compass dasar — quote harian dipasang setelah rencana sirkadian
+    // terbaca (jam bangun bergantung padanya). Refleksi manual maupun barisan
+    // [Analisis Hermes Web] tidak lagi menjadi sumber quote: setiap giliran chat
+    // menulis baris reflections, sehingga kartu dulu berubah setiap pesan.
     let compass: DailyCompassReflection = {
       ...fallback.compass,
       timeWib: currentWibTime,
@@ -629,42 +660,7 @@ export async function getHorizonDashboardData(
       totalReflectionsCount: totalReflections,
       reflectionSavedNumber: totalReflections,
     };
-    if (latestReflection) {
-      const rawNotes = latestReflection.reflection_notes?.trim() || '';
-      // Strip all bracketed metadata prefixes (e.g. [Emosi: ...], [Calm: 40%], [Analisis Hermes Web]:)
-      let strippedNotes = rawNotes.replace(/^(\[[^\]]+\]\s*)+:?\s*/i, '').trim();
-      strippedNotes = strippedNotes.replace(/^(?:Analisis Hermes(?: Web| WA)?|Refleksi Suara Sokratis):\s*/i, '').trim();
-
-      // Clean raw log artifacts from Socratic chat dialogue
-      let cleanQuote = fallback.compass.quote;
-      if (strippedNotes) {
-        if (strippedNotes.startsWith('[Dialog Sokratis') || strippedNotes.includes('| Jawab:')) {
-          // If it's a recorded Socratic turn, extract Socrates' guidance/wisdom
-          const answerMatch = strippedNotes.match(/\|\s*Jawab:\s*([^]+)/i);
-          if (answerMatch && answerMatch[1]) {
-            const rawAnswer = answerMatch[1].replace(/\.{3,}$/, '').trim();
-            // Take the first 1-2 sentences as a crisp philosophical thought
-            const sentences = rawAnswer.split(/(?<=[.!?])\s+/);
-            const excerpt = sentences.slice(0, 2).join(' ').trim();
-            cleanQuote = excerpt.length > 20 ? `“${excerpt}”` : fallback.compass.quote;
-          } else {
-            cleanQuote = fallback.compass.quote;
-          }
-        } else if (strippedNotes.startsWith('Refleksi Suara Sokratis:')) {
-          const content = strippedNotes.replace(/^Refleksi Suara Sokratis:\s*["“]?/i, '').replace(/["”]?$/, '').trim();
-          cleanQuote = `“${content}”`;
-        } else {
-          cleanQuote = `“${strippedNotes.replace(/^[“"']+|[”"']+$/g, '')}”`;
-        }
-      }
-
-      compass = {
-        ...compass,
-        id: latestReflection.id,
-        quote: cleanQuote,
-        attribution: `Refleksi Diri #${totalReflections}`,
-      };
-    } else if (totalReflections === 0) {
+    if (totalReflections === 0) {
       compass.attribution = 'Belum ada catatan refleksi • Tuliskan kompas pertama';
     }
 
@@ -893,32 +889,117 @@ export async function getHorizonDashboardData(
       // Safe fallback to curated default quotes
     }
 
+    // 8. Rencana sirkadian aktif (hasil Analisa Kesibukan AI). Bersifat
+    // opsional: null bila belum ada plan atau bentuknya tak valid, agar
+    // kartu hanya menampilkan sesi yang benar-benar tersimpan.
+    let activeCircadianPlan: ActiveCircadianPlan | null = null;
+    try {
+      const { data } = await supabase
+        .from('circadian_plans')
+        .select(
+          'id, template, activities, micro_duration_minutes, sleep_target, recommended_slots'
+        )
+        .eq('learner_id', learnerId)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      const row = (data ?? null) as {
+        id?: unknown;
+        template?: unknown;
+        activities?: unknown;
+        micro_duration_minutes?: unknown;
+        sleep_target?: unknown;
+        recommended_slots?: unknown;
+      } | null;
+      const rawSlots = row?.recommended_slots;
+      const validSlots = (Array.isArray(rawSlots) ? rawSlots : []).filter(
+        isRecommendedSlot
+      );
+      const rawActivities = row?.activities;
+      const validActivities = (
+        Array.isArray(rawActivities) ? rawActivities : []
+      ).filter(isRoutineActivityRow);
+      // kolom TIME Postgres bisa kembali sebagai "HH:MM:SS" — potong ke "HH:MM"
+      const rawSleep = row?.sleep_target;
+      const sleepTarget =
+        typeof rawSleep === 'string' && /^\d{2}:\d{2}/.test(rawSleep)
+          ? rawSleep.slice(0, 5)
+          : '22:00';
+      if (
+        row &&
+        typeof row.id === 'string' &&
+        typeof row.template === 'string' &&
+        typeof row.micro_duration_minutes === 'number' &&
+        validSlots.length > 0 &&
+        validActivities.length > 0
+      ) {
+        activeCircadianPlan = {
+          id: row.id,
+          template: row.template,
+          activities: validActivities,
+          microDurationMinutes: row.micro_duration_minutes,
+          sleepTarget,
+          recommendedSlots: validSlots,
+        };
+      }
+    } catch {
+      // Plan opsional — jangan gagalkan dashboard bila query error
+    }
+
+    // 9. Quote Cakrawala Harian — maks 1×/hari, dibangkitkan AI berbasis kondisi.
+    // Rantai tampilan: baris hari ini → baris terbaru (hanya sebelum jam bangun) →
+    // fallback kurasi. Bila keputusan menyala, client menjalankan generasi AI di
+    // background tanpa menahan dashboard.
+    try {
+      const dailyRows =
+        (dailyQuotesRes?.data as Array<Record<string, unknown>> | null) || [];
+      const todayQuoteRow = dailyRows.find(
+        (r) => r && r.quote_date === wibClock.dateStr
+      );
+      const latestQuoteRow = dailyRows[0] || null;
+
+      const wakeMinutes = resolveWakeMinutes({
+        planSleepTarget: activeCircadianPlan?.sleepTarget ?? null,
+        learnerActiveStart: learnerData?.active_start_time ?? null,
+      });
+      const quoteDecision = decideDailyQuoteRefresh({
+        hasTodayRow: !!todayQuoteRow,
+        negativeStreak: countNegativeStreak(recentReflections),
+        latestEmotion: latestFriction,
+        nowMinutes: wibClock.minutes,
+        wakeMinutes,
+      });
+
+      const quoteRowToRender =
+        todayQuoteRow ?? (quoteDecision.shouldRefresh ? null : latestQuoteRow);
+      if (
+        quoteRowToRender &&
+        typeof quoteRowToRender.quote === 'string' &&
+        quoteRowToRender.quote.trim() &&
+        typeof quoteRowToRender.attribution === 'string' &&
+        quoteRowToRender.attribution.trim()
+      ) {
+        compass = {
+          ...compass,
+          quote: `“${quoteRowToRender.quote.trim()}”`,
+          attribution: quoteRowToRender.attribution.trim(),
+          dailyQuoteProvider:
+                     typeof quoteRowToRender.provider === 'string'
+                       ? quoteRowToRender.provider.trim() || null
+                       : null,
+        };
+      }
+      if (quoteDecision.shouldRefresh) {
+        compass = { ...compass, dailyQuotePending: true };
+      }
+    } catch {
+      // Quote harian opsional —jangan gagalkan dashboard bila query error
+    }
+
     const activeContemplationQuote =
       contemplationQuotes.find((q) => q.targetEmotion === latestFriction) ||
       contemplationQuotes.find((q) => q.targetEmotion === 'Tenang') ||
       contemplationQuotes[0];
-
-    const circadianEval = evaluateCircadianSchedule(
-      {
-        timezone: learner.timezone,
-        activeStartTime: learner.activeStartTime,
-        dndStartTime: learner.dndStartTime,
-        schedulerMode: learner.schedulerMode,
-      },
-      latestFriction
-    );
-
-    const circadian: CircadianRhythmStatus = {
-      ...fallback.circadian,
-      hermesStatus: circadianEval.status,
-      hermesStatusLabel:
-        circadianEval.status === 'quiet_hours'
-          ? 'Hermes: Jam Tenang'
-          : circadianEval.status === 'fatigued_hold'
-          ? 'Hermes: Rekomendasi Istirahat'
-          : 'Hermes: Siaga Belajar',
-      isQuietHours: circadianEval.isQuietHours,
-    };
 
     return {
       ...fallback,
@@ -931,7 +1012,7 @@ export async function getHorizonDashboardData(
       emotionalDynamics,
       contemplationQuotes,
       activeContemplationQuote,
-      circadian,
+      activeCircadianPlan,
     };
   } catch {
     return fallback;
@@ -1600,4 +1681,3 @@ export async function createLearningTarget(
 
   return data;
 }
-

@@ -9,6 +9,7 @@ export interface CircadianRecommendedSlot {
   start: string;
   end: string;
   variant?: "warm" | "plain";
+  note?: string;
 }
 
 export interface CircadianHealthGuard {
@@ -135,6 +136,11 @@ export const CircadianRoutineResultSheet = memo(function CircadianRoutineResultS
                   <span className="mt-auto font-mono text-[13.5px] font-bold tabular-nums tracking-[-0.01em] text-[#16282d]">
                     {slot.start} - {slot.end} WIB
                   </span>
+                  {slot.note && (
+                    <span className="text-[10.5px] leading-snug text-[#73787a]">
+                      {slot.note}
+                    </span>
+                  )}
                 </article>
               );
             })}

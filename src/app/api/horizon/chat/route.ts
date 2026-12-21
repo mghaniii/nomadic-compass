@@ -18,7 +18,9 @@ import {
 import {
   capDialogueHistory,
   isDialogueHistoryOverflow,
+  isSoftDialogueTurn,
   MAX_DIALOGUE_TURNS,
+  type DialogueTurnLike,
 } from '@/lib/horizon/dialogue-history';
 import {
   ACTIVE_TOPIC_COLUMNS,
@@ -73,6 +75,7 @@ interface DialogueHistoryItem {
   text: string;
   timestamp?: string;
   channel?: 'whatsapp' | 'web';
+  soft_mode?: boolean;
 }
 
 interface TopicRecord {
@@ -96,6 +99,75 @@ function record(value: unknown): Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
     ? (value as Record<string, unknown>)
     : {};
+}
+
+/**
+ * Catat pertukaran Jam Tenang Sirkadian (DND) ke `result.dialogue_history`.
+ *
+ * Ditulis via update langsung — bukan RPC `socratic_record_turn` — karena RPC
+ * itu selalu menaikkan `dialogue_version` (029:128): versi yang naik akan
+ * membuat deep result jadi stale sehingga skor yang ditampilkan bergeser,
+ * membatalkan job deep-evaluation yang sedang menunggu (038:210-215), dan
+ * berisiko 409 pada POST berikutnya. Status, `answer`, `question`, `feedback`,
+ * `reflections`, dan mirror CRM semua sengaja tidak disentuh: giliran tidur
+ * bukan giliran belajar.
+ *
+ * Sebelumnya giliran ini tidak disimpan sama sekali, sehingga polling 4-detik
+ * di /inbox menimpa pesan dengan riwayat server dan balasan "waktunya tidur"
+ * lenyap dari layar — bertentangan dengan teks soft reply "Pesanmu saya catat".
+ */
+async function persistQuietHoursTurn(
+  db: Awaited<ReturnType<typeof learningSession>>['db'],
+  learnerId: string,
+  topicId: string | undefined,
+  message: string | undefined,
+  softReply: string
+): Promise<void> {
+  if (!topicId || !message || !message.trim()) return;
+
+  const { data: evalRow } = await db
+    .from('module_evaluations')
+    .select('id, result')
+    .eq('topic_id', topicId)
+    .eq('learner_id', learnerId)
+    .order('updated_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (!evalRow?.id) return;
+
+  const existingResult = record(evalRow.result);
+  const existingHistory = Array.isArray(existingResult.dialogue_history)
+    ? (existingResult.dialogue_history as DialogueTurnLike[])
+    : [];
+  const nowIso = new Date().toISOString();
+  const nextHistory = capDialogueHistory<DialogueTurnLike>([
+    ...existingHistory,
+    {
+      role: 'learner',
+      text: message.trim(),
+      timestamp: nowIso,
+      channel: 'web',
+      soft_mode: true,
+    },
+    {
+      role: 'hermes',
+      text: softReply,
+      timestamp: nowIso,
+      channel: 'web',
+      soft_mode: true,
+    },
+  ]);
+
+  await db
+    .from('module_evaluations')
+    .update({
+      // Spread shallow: key `result` lain (score, covered_subtopics, dst.)
+      // ikut terbawa, hanya dialogue_history yang diganti.
+      result: { ...existingResult, dialogue_history: nextHistory },
+      updated_at: nowIso,
+    })
+    .eq('id', evalRow.id);
 }
 
 export async function GET(req: Request) {
@@ -312,6 +384,9 @@ export async function GET(req: Request) {
       // existed — were silently relabelled as web turns. Leaving it undefined
       // makes the UI render no channel badge, which is the honest answer.
       channel: h.channel,
+      // Pertukaran Jam Tenang Sirkadian ditampilkan apa adanya — biar pengguna
+      // tahu mengapa balasannya statis — tetapi tidak ikut dievaluasi.
+      softMode: h.soft_mode === true,
       timestamp: h.timestamp
         ? new Date(h.timestamp).toLocaleTimeString('id-ID', {
             hour: '2-digit',
@@ -338,6 +413,7 @@ export async function GET(req: Request) {
           content: initialQuestion,
           persona: 'sokratis' as const,
           channel: 'web' as const,
+          softMode: false,
           timestamp: 'Fajar Kognitif',
           createdAt: new Date().toISOString(),
         },
@@ -550,6 +626,21 @@ export async function POST(req: Request) {
 
     if (circadianEval.isQuietHours) {
       const softReply = getQuietHoursSoftReply('web');
+      try {
+        await persistQuietHoursTurn(
+          session.db,
+          session.learnerId,
+          topicId,
+          message,
+          softReply
+        );
+      } catch (err) {
+        // Best-effort: kegagalan pencatatan tidak boleh menahan balasan DND.
+        console.warn(
+          '[Socratic Chat] quiet-hours turn tidak berhasil dicatat:',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
       return NextResponse.json({
         success: true,
         data: {
@@ -633,7 +724,7 @@ export async function POST(req: Request) {
     });
 
     const turnCount = dialogueHistory.filter(
-      (t) => t.role === 'learner'
+      (t) => t.role === 'learner' && !isSoftDialogueTurn(t)
     ).length;
 
     // Sub-topik kurikulum dari ai_modules Modul 01
@@ -647,10 +738,16 @@ export async function POST(req: Request) {
         )
       : [];
 
-    // 5. Evaluasi Sokratis terpadu (sama persis dengan engine WhatsApp)
+    // 5. Evaluasi Sokratis terpadu (sama persis dengan engine WhatsApp).
+    // Giliran soft-mode (Jam Tenang) disimpan di riwayat tapi dikeluarkan dari
+    // perhitungan: mereka bukan giliran belajar dan tidak boleh menggeser
+    // turnCount maupun prompt evaluator.
+    const evaluatedHistory = dialogueHistory.filter(
+      (t) => !isSoftDialogueTurn(t)
+    );
     const dialogueResult = await continueSocraticDialogue({
       topicTitle: activeTopic.title,
-      history: dialogueHistory.slice(0, -1).map((h) => ({
+      history: evaluatedHistory.slice(0, -1).map((h) => ({
         role: h.role,
         text: h.text,
         timestamp: h.timestamp || new Date().toISOString(),

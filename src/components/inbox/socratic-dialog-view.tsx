@@ -22,6 +22,7 @@ import {
   BookOpen,
   Smartphone,
   Menu,
+  Moon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -48,6 +49,8 @@ interface DialogMessage {
   persona?: PersonaType;
   provider?: string;
   channel?: 'web' | 'whatsapp';
+  /** Pertukaran Jam Tenang Sirkadian: ditampilkan, tapi bukan giliran belajar. */
+  softMode?: boolean;
   timestamp: string;
 }
 
@@ -1099,10 +1102,6 @@ export function SocraticDialogView({
           message: textToSend,
           persona: personaToUse,
           topicId: currentTopicId,
-          history: messages.slice(-6).map((m) => ({
-            role: m.role,
-            content: m.content,
-          })),
         }),
       });
 
@@ -1119,6 +1118,7 @@ export function SocraticDialogView({
         persona: json.data.persona || personaToUse,
         provider: json.data.provider,
         channel: 'web',
+        softMode: json.data?.softMode === true,
         timestamp: new Date().toLocaleTimeString('id-ID', {
           hour: '2-digit',
           minute: '2-digit',
@@ -1527,6 +1527,11 @@ export function SocraticDialogView({
                               WhatsApp
                             </span>
                           )}
+                          {msg.softMode && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#4f46e5]/12 px-2 py-0.5 text-[10px] font-semibold text-[#4338ca] dark:bg-[#4f46e5]/20 dark:text-[#a5b4fc]">
+                              <Moon className="h-2.5 w-2.5" /> Jam Tenang
+                            </span>
+                          )}
                         </div>
                       </div>
                     )}
@@ -1576,13 +1581,16 @@ export function SocraticDialogView({
                         </div>
                       ) : (
                         <div className="flex items-center gap-1.5">
-                          {msg.channel === 'whatsapp' ? (
+                          {msg.channel === 'whatsapp' && (
                             <span className="inline-flex items-center gap-1 text-[10px] font-medium text-[#95d5b2]">
                               <Smartphone className="h-2.5 w-2.5" /> via
                               WhatsApp
                             </span>
-                          ) : (
-                            <span />
+                          )}
+                          {msg.softMode && (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-medium text-white/60">
+                              <Moon className="h-2.5 w-2.5" /> Jam Tenang
+                            </span>
                           )}
                         </div>
                       )}
@@ -1602,7 +1610,7 @@ export function SocraticDialogView({
                 <div className="dark:border-white/08 rounded-[20px] rounded-tl-xs border border-transparent bg-white px-5 py-3 shadow-[0_2px_14px_-2px_rgba(27,67,50,0.08),0_1px_3px_rgba(0,0,0,0.04)] dark:bg-[#142327] dark:shadow-none">
                   <div className="flex items-center gap-2.5 text-xs font-semibold text-[#2d6a4f] sm:text-[13px] dark:text-[#95d5b2]">
                     <span className="h-2 w-2 animate-ping rounded-full bg-[#2d6a4f] dark:bg-[#52b788]" />
-                    <span>Menyusun tanggapan dialektika...</span>
+                    <span>Menyusun tanggapan...</span>
                   </div>
                 </div>
               </div>

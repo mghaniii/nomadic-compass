@@ -35,6 +35,17 @@ export interface DialogueTurnLike {
   text: string;
   timestamp?: string;
   channel?: string;
+  /**
+   * Giliran soft-mode: pertukaran saat Jam Tenang Sirkadian (DND). Disimpan ke
+   * `dialogue_history` supaya riwayat /inbox jujur ("Pesanmu saya catat"), tetapi
+   * bukan giliran belajar — evaluator dan `turnCount` harus mengabaikannya.
+   */
+  soft_mode?: boolean;
+}
+
+/** True bila giliran ini adalah pertukaran soft-mode Jam Tenang, bukan dialog belajar. */
+export function isSoftDialogueTurn(turn: DialogueTurnLike): boolean {
+  return turn?.soft_mode === true;
 }
 
 /**
