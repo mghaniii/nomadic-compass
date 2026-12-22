@@ -62,6 +62,7 @@ const SECURITY_HEADERS = [
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
+  partialPrefetching: true,
   // Browsing the dev server via 127.0.0.1 instead of localhost sends
   // `Origin: http://127.0.0.1:3000` on the Turbopack HMR WebSocket.
   // Next.js only allows `localhost` by default, so the socket is
