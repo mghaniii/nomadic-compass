@@ -2,7 +2,7 @@
 
 import { useState, memo } from "react";
 import Link from "next/link";
-import { Flame, Bell, Menu, MessageSquare, Disc, User, Settings, LogOut } from "lucide-react";
+import { Flame, Menu, MessageSquare, Disc, User, Settings, LogOut } from "lucide-react";
 import { WaIdentityDialog } from "@/components/horizon/wa-identity-dialog";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -112,15 +112,6 @@ export const HorizonHeader = memo(function HorizonHeader({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] active:bg-[#e5e2db] border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327]"
-                title="Notifikasi"
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute top-1.5 right-1.5 h-1.5 w-1.5 rounded-full bg-[#69250f]" />
-              </button>
-
               <DropdownMenu>
                 <DropdownMenuTrigger
                   className="h-8 w-8 rounded-full bg-[#16282d] dark:bg-[#1f373d] flex items-center justify-center shadow-xs text-white shrink-0 cursor-pointer hover:bg-[#203a42] dark:hover:bg-[#27454c] transition-colors"
@@ -212,7 +203,7 @@ export const HorizonHeader = memo(function HorizonHeader({
 
         {/* DESKTOP / TABLET LAYOUT (>= sm / >= 640px) */}
         <div className="hidden sm:flex sm:flex-col gap-3 w-full">
-          {/* Row 1: Eyebrow + Greeting on left; Bell on right */}
+          {/* Row 1: Eyebrow + Greeting */}
           <div className="flex items-start justify-between gap-4 w-full">
             <div className="flex items-start gap-2.5 min-w-0">
               <button
@@ -234,17 +225,6 @@ export const HorizonHeader = memo(function HorizonHeader({
                   Sesi eksplorasi mandiri
                 </p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0 pt-2">
-              <button
-                type="button"
-                className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e5e2db] bg-white text-[#424849] transition-colors hover:bg-[#f6f3ec] hover:text-[#16282d] dark:border-white/10 dark:bg-[#101c1e] dark:text-[#e5ede9] dark:hover:bg-[#152327] cursor-pointer"
-                title="Notifikasi Sadar"
-              >
-                <Bell className="h-4 w-4" />
-                <span className="absolute top-2 right-2 h-1.5 w-1.5 rounded-full bg-[#b45309]" />
-              </button>
             </div>
           </div>
 
