@@ -1,32 +1,80 @@
 'use client';
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import type { LearningPathsPageData, LearningPathModule } from '@/lib/horizon/types';
 import { getDefaultLearningPathsData } from '@/lib/horizon/service';
 import { learningRequest } from '@/components/pipelines/nglakoni-workspace';
 
+const LEARNING_PATHS_CACHE_KEY = 'nomadic_learning_paths_cache_v1';
+
 export function useLearningPaths(userName = 'Pembelajar') {
-  const [data, setData] = useState<LearningPathsPageData>(() => {
+  const buildPlaceholder = useCallback(() => {
     const initial = getDefaultLearningPathsData(userName);
     initial.activeTargetCount = 0;
     initial.sprint.modules = [];
     initial.sprint.targetGoal = { ...initial.sprint.targetGoal, id: '', title: 'Memuat target belajar…', progressPercent: 0, milestoneRatioLabel: 'Belum dimuat' };
     return initial;
-  });
+  }, [userName]);
+
+  const [data, setData] = useState<LearningPathsPageData>(buildPlaceholder);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   /** Unix ms hingga rate-limit breakdown reset; komponen memakainya untuk countdown tombol. */
   const [rateLimitUntil, setRateLimitUntil] = useState(0);
-  const fetchData = useCallback(async () => {
-    try { const result = await learningRequest<LearningPathsPageData>('/api/horizon/learning-paths'); setData(result); setError(null); }
-    catch (err) { setError((err as Error).message); }
-    finally { setLoading(false); }
+  const isFetchingRef = useRef(false);
+  const debounceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // Stale-While-Revalidate: hidrasi instan dari memori lokal saat reload,
+  // menyingkirkan content-swap placeholder -> data asli pada hard load.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const cachedRaw = localStorage.getItem(LEARNING_PATHS_CACHE_KEY);
+      if (cachedRaw) {
+        const cached = JSON.parse(cachedRaw);
+        if (cached?.sprint && Array.isArray(cached.backlog)) {
+          setData(cached);
+          setLoading(false);
+        }
+      }
+    } catch {
+      // abaikan error parse/kvota
+    }
   }, []);
+
+  const fetchData = useCallback(async () => {
+    if (isFetchingRef.current) return;
+    isFetchingRef.current = true;
+    try {
+      const result = await learningRequest<LearningPathsPageData>('/api/horizon/learning-paths');
+      setData(result);
+      setError(null);
+      if (typeof window !== 'undefined') {
+        try {
+          localStorage.setItem(LEARNING_PATHS_CACHE_KEY, JSON.stringify(result));
+        } catch {
+          // abaikan error kvota storage
+        }
+      }
+    } catch (err) { setError((err as Error).message); }
+    finally { setLoading(false); isFetchingRef.current = false; }
+  }, []);
+
+  // Debounce supaya polling 10 detik + window focus tidak menumpuk request.
+  const debouncedFetch = useCallback(() => {
+    if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+    debounceTimerRef.current = setTimeout(() => { void fetchData(); }, 300);
+  }, [fetchData]);
+
   useEffect(() => {
     void fetchData();
-    window.addEventListener('focus', fetchData);
-    const timer = setInterval(() => { if (!document.hidden) void fetchData(); }, 10000);
-    return () => { clearInterval(timer); window.removeEventListener('focus', fetchData); };
-  }, [fetchData]);
+    window.addEventListener('focus', debouncedFetch);
+    const timer = setInterval(() => { if (!document.hidden) debouncedFetch(); }, 10000);
+    return () => {
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      clearInterval(timer);
+      window.removeEventListener('focus', debouncedFetch);
+    };
+  }, [fetchData, debouncedFetch]);
   const addLearningTarget = useCallback(async (title: string, mode: 'socratic' | 'lecture' = 'socratic', file?: File | null) => {
     let aiModules: LearningPathModule[] | undefined;
     let fallbackWarning: string | undefined;

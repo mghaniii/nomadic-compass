@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import {
   Route,
   MessageSquare,
@@ -15,8 +16,14 @@ import { CurriculumBreakdownGenerator } from '@/components/learning-paths/curric
 import { ActiveSprintCard } from '@/components/learning-paths/active-sprint-card';
 import { BacklogCurriculumGrid } from '@/components/learning-paths/backlog-curriculum-grid';
 import { MindfulPrincipleBanner } from '@/components/learning-paths/mindful-principle-banner';
-import { VoiceSocraticModal } from '@/components/horizon/voice-socratic-modal';
 import { toast } from 'sonner';
+
+// Dynamic code-splitting: modal recorder berat (Mic + MediaRecorder) hanya
+// dimuat saat user membukanya, bukan masuk bundle awal halaman ini.
+const VoiceSocraticModal = dynamic(
+  () => import('@/components/horizon/voice-socratic-modal').then((m) => m.VoiceSocraticModal),
+  { ssr: false }
+);
 
 export default function LearningPathsPage() {
   const { profile } = useAuth();
@@ -299,17 +306,19 @@ export default function LearningPathsPage() {
       />
 
       {/* Voice Socratic Dialogue Modal */}
-      <VoiceSocraticModal
-        isOpen={isVoiceModalOpen}
-        onClose={() => setIsVoiceModalOpen(false)}
-        contextQuestion={
-          activeQuestion ||
-          (data.sprint.modules.find((m) => m.moduleNumber === '01')?.description ||
-            `Jelaskan pemahaman nalar Anda terhadap konsep dasar: ${data.sprint.targetGoal.title}`)
-        }
-        onAnswerSubmitted={handleVoiceAnswerSubmitted}
-        isSubmitting={voiceSubmitting}
-      />
+      {isVoiceModalOpen && (
+        <VoiceSocraticModal
+          isOpen={isVoiceModalOpen}
+          onClose={() => setIsVoiceModalOpen(false)}
+          contextQuestion={
+            activeQuestion ||
+            (data.sprint.modules.find((m) => m.moduleNumber === '01')?.description ||
+              `Jelaskan pemahaman nalar Anda terhadap konsep dasar: ${data.sprint.targetGoal.title}`)
+          }
+          onAnswerSubmitted={handleVoiceAnswerSubmitted}
+          isSubmitting={voiceSubmitting}
+        />
+      )}
     </div>
   );
 }
