@@ -258,7 +258,6 @@ export default function DashboardPage() {
         whatsappNumber={data.learner.whatsappNumber}
         streakDays={data.learner.streakDays}
         mentalStatus={data.mentalStatus}
-        onSearchClick={() => handleOpenRecallQuiz()}
       />
 
       {/* 2. Focus Banners: Cakrawala Batin (2-kolom) + Perencana Sirkadian (1-kolom) */}

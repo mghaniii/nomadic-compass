@@ -2,7 +2,7 @@
 
 import { useState, memo } from "react";
 import Link from "next/link";
-import { Flame, Search, Bell, Menu, MessageSquare, Disc, User, Settings, LogOut } from "lucide-react";
+import { Flame, Bell, Menu, MessageSquare, Disc, User, Settings, LogOut } from "lucide-react";
 import { WaIdentityDialog } from "@/components/horizon/wa-identity-dialog";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -25,7 +25,6 @@ interface HorizonHeaderProps {
   whatsappNumber?: string | null;
   streakDays?: number;
   mentalStatus?: MentalHealthStatus;
-  onSearchClick?: () => void;
   onOpenSidebar?: () => void;
 }
 
@@ -43,7 +42,6 @@ export const HorizonHeader = memo(function HorizonHeader({
   whatsappNumber,
   streakDays = 1,
   mentalStatus,
-  onSearchClick,
   onOpenSidebar,
 }: HorizonHeaderProps) {
   const { profile, signOut } = useAuth();
@@ -116,15 +114,7 @@ export const HorizonHeader = memo(function HorizonHeader({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={onSearchClick}
                 className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] active:bg-[#e5e2db] border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327]"
-                title="Cari"
-              >
-                <Search className="h-4 w-4 text-[#73787a] dark:text-[#8ea5a0]" />
-              </button>
-              <button
-                type="button"
-                className="h-8 w-8 rounded-lg flex items-center justify-center text-[#424849] dark:text-[#e5ede9] hover:bg-[#ebe8e1] dark:hover:bg-[#1e3238] relative border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327]"
                 title="Notifikasi"
               >
                 <Bell className="h-4 w-4" />
@@ -222,7 +212,7 @@ export const HorizonHeader = memo(function HorizonHeader({
 
         {/* DESKTOP / TABLET LAYOUT (>= sm / >= 640px) */}
         <div className="hidden sm:flex sm:flex-col gap-3 w-full">
-          {/* Row 1: Eyebrow + Greeting on left; Search pill + Bell on right */}
+          {/* Row 1: Eyebrow + Greeting on left; Bell on right */}
           <div className="flex items-start justify-between gap-4 w-full">
             <div className="flex items-start gap-2.5 min-w-0">
               <button
@@ -247,15 +237,6 @@ export const HorizonHeader = memo(function HorizonHeader({
             </div>
 
             <div className="flex items-center gap-2 shrink-0 pt-2">
-              <button
-                type="button"
-                onClick={onSearchClick}
-                className="flex h-9 items-center gap-2 rounded-xl border border-[#e5e2db] bg-white px-3.5 text-xs text-[#64748b] transition-colors hover:bg-[#f6f3ec] hover:text-[#16282d] dark:border-white/10 dark:bg-[#101c1e] dark:text-[#8ea5a0] dark:hover:bg-[#152327] dark:hover:text-[#e5ede9] cursor-pointer"
-              >
-                <Search className="h-3.5 w-3.5 shrink-0" />
-                <span className="pr-2">Cari berkas...</span>
-              </button>
-
               <button
                 type="button"
                 className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#e5e2db] bg-white text-[#424849] transition-colors hover:bg-[#f6f3ec] hover:text-[#16282d] dark:border-white/10 dark:bg-[#101c1e] dark:text-[#e5ede9] dark:hover:bg-[#152327] cursor-pointer"
