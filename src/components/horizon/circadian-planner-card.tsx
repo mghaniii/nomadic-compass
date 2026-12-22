@@ -30,11 +30,11 @@ export const CircadianPlannerCard = memo(function CircadianPlannerCard({
       </span>
 
       <h2 className="text-[18px] leading-[1.3] font-bold tracking-[-0.01em] text-[#16282d] dark:text-[#f2f7f5]">
-        Cermin Kesadaran Diri &amp; Penjaga Sirkadian
+        Penjaga Sirkadian
       </h2>
 
       <p className="text-xs leading-relaxed text-[#64748b] dark:text-[#8ea5a0]">
-        Petakan rutinitasmu agar AI Hermes bisa menyarankan waktu belajar tanpa
+        Petakan rutinitasmu agar AI bisa menyarankan waktu belajar tanpa
         mengganggu jam istirahat.
       </p>
 
@@ -77,7 +77,7 @@ export const CircadianPlannerCard = memo(function CircadianPlannerCard({
             <span className="font-semibold text-[#16282d] dark:text-[#e5ede9]">
               Belum ada jendela fokus.
             </span>{" "}
-            Atur rutinitas harianmu dahulu — Hermes akan menemukan jendela
+            Atur rutinitas harianmu dahulu — sistem akan menemukan jendela
             belajar yang paling sesuai dengan ritmemu.
           </p>
         )}
