@@ -15,7 +15,6 @@ import { useLearningPaths } from '@/hooks/use-learning-paths';
 import { CurriculumBreakdownGenerator } from '@/components/learning-paths/curriculum-breakdown-generator';
 import { ActiveSprintCard } from '@/components/learning-paths/active-sprint-card';
 import { BacklogCurriculumGrid } from '@/components/learning-paths/backlog-curriculum-grid';
-import { MindfulPrincipleBanner } from '@/components/learning-paths/mindful-principle-banner';
 import { toast } from 'sonner';
 
 // Dynamic code-splitting: modal recorder berat (Mic + MediaRecorder) hanya
@@ -298,12 +297,6 @@ export default function LearningPathsPage() {
           />
         </div>
       </div>
-
-      {/* SECTION 4: MINDFUL LEARNING CONTEXT FOOTER */}
-      <MindfulPrincipleBanner
-        quoteText={data.mindfulQuote.text}
-        consistencyLabel={data.mindfulQuote.consistencyLabel}
-      />
 
       {/* Voice Socratic Dialogue Modal */}
       {isVoiceModalOpen && (
