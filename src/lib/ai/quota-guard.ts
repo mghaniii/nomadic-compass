@@ -28,6 +28,7 @@ export class QuotaGuard {
     gemini: 1_500,      // Gemini API free tier RPD
     groq: 14_400,       // Groq free tier limit
     xkiro: 10_000,      // xkiro free tier allowance
+    freellmapi: 10_000, // self-hosted router aggregating free tiers (final fallback)
   };
   private readonly defaultEmbeddingTokenLimit = 100_000; // 100k tokens/day (~$0.002 on Azure)
 

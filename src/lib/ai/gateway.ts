@@ -3,7 +3,7 @@
  * Master Specification v2.5.0 - Section 3.1 & 3.2
  * 
  * Free-Tier-First Failover Policy:
- * Provider A (Cloudflare) -> Provider B (Gemini) -> Provider C (Groq) -> Graceful Degradation
+ * Provider A (Cloudflare) -> Provider B (Gemini) -> Provider C (Groq) -> Provider E (FreeLLMAPI router) -> Graceful Degradation
  */
 
 import {
@@ -19,6 +19,7 @@ import {
   GeminiAdapter,
   GroqAdapter,
   XKiroAdapter,
+  FreeLlmApiAdapter,
   ProviderAdapter,
 } from "./providers";
 import { CircuitBreaker, globalCircuitBreaker } from "./circuit-breaker";
@@ -46,7 +47,7 @@ export class AiGateway {
   private readonly adapters: Map<AiProvider, ProviderAdapter>;
 
   // Default priority order
-  private readonly defaultPriorityOrder: AiProvider[] = ["xkiro", "cloudflare", "gemini", "groq"];
+  private readonly defaultPriorityOrder: AiProvider[] = ["xkiro", "cloudflare", "gemini", "groq", "freellmapi"];
 
   constructor(deps: GatewayDependencies = {}) {
     this.circuitBreaker = deps.circuitBreaker ?? globalCircuitBreaker;
@@ -60,6 +61,7 @@ export class AiGateway {
         ["cloudflare", new CloudflareAdapter()],
         ["gemini", new GeminiAdapter()],
         ["groq", new GroqAdapter()],
+        ["freellmapi", new FreeLlmApiAdapter()],
       ]);
     }
   }
@@ -74,10 +76,10 @@ export class AiGateway {
     const hasXkiro = Boolean(process.env.XKIRO_BASE_URL || process.env.XKIRO_API_KEY);
     const priorityOrder: AiProvider[] =
       capability === "vision"
-        ? ["xkiro", "gemini", "cloudflare", "groq"]
+        ? ["xkiro", "gemini", "cloudflare", "freellmapi"]
         : hasXkiro
-        ? ["xkiro", "groq", "gemini", "cloudflare"]
-        : ["cloudflare", "gemini", "groq", "xkiro"];
+        ? ["xkiro", "groq", "gemini", "cloudflare", "freellmapi"]
+        : ["cloudflare", "gemini", "groq", "xkiro", "freellmapi"];
 
     const candidates = priorityOrder.filter((provider) => {
       const adapter = this.adapters.get(provider);

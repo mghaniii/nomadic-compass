@@ -12,6 +12,7 @@ describe("AiGateway (Multi-Provider Orchestrator A -> B -> C)", () => {
   let mockCfAdapter: ProviderAdapter;
   let mockGeminiAdapter: ProviderAdapter;
   let mockGroqAdapter: ProviderAdapter;
+  let mockFreeLlmAdapter: ProviderAdapter;
   let adapters: Map<AiProvider, ProviderAdapter>;
   let gateway: AiGateway;
 
@@ -73,10 +74,25 @@ describe("AiGateway (Multi-Provider Orchestrator A -> B -> C)", () => {
       })),
     };
 
+    mockFreeLlmAdapter = {
+      provider: "freellmapi",
+      defaultTextModel: "auto",
+      defaultVisionModel: "auto",
+      supports: vi.fn((cap) => cap === "text" || cap === "vision" || cap === "json" || cap === "tools"),
+      isConfigured: vi.fn(() => true),
+      chat: vi.fn(async (): Promise<AiResponse> => ({
+        content: "Halo dari FreeLLMAPI!",
+        provider: "freellmapi",
+        model: "auto",
+        latencyMs: 200,
+      })),
+    };
+
     adapters = new Map<AiProvider, ProviderAdapter>([
       ["cloudflare", mockCfAdapter],
       ["gemini", mockGeminiAdapter],
       ["groq", mockGroqAdapter],
+      ["freellmapi", mockFreeLlmAdapter],
     ]);
 
     gateway = new AiGateway({
@@ -125,6 +141,7 @@ describe("AiGateway (Multi-Provider Orchestrator A -> B -> C)", () => {
     vi.mocked(mockCfAdapter.chat).mockRejectedValueOnce(new Error("CF down"));
     vi.mocked(mockGeminiAdapter.chat).mockRejectedValueOnce(new Error("Gemini down"));
     vi.mocked(mockGroqAdapter.chat).mockRejectedValueOnce(new Error("Groq down"));
+    vi.mocked(mockFreeLlmAdapter.chat).mockRejectedValueOnce(new Error("Router VPS down"));
 
     const res = await gateway.chat(sampleOptions);
 
@@ -136,21 +153,40 @@ describe("AiGateway (Multi-Provider Orchestrator A -> B -> C)", () => {
     vi.mocked(mockCfAdapter.chat).mockRejectedValueOnce(new Error("CF down"));
     vi.mocked(mockGeminiAdapter.chat).mockRejectedValueOnce(new Error("Gemini down"));
     vi.mocked(mockGroqAdapter.chat).mockRejectedValueOnce(new Error("Groq down"));
+    vi.mocked(mockFreeLlmAdapter.chat).mockRejectedValueOnce(new Error("Router VPS down"));
 
     await expect(
       gateway.chat({ ...sampleOptions, throwOnError: true })
     ).rejects.toThrow(AllAiProvidersFailedError);
   });
 
+  it("fails over to Provider E (FreeLLMAPI router) when A, B, and C all fail — final fallback", async () => {
+    vi.mocked(mockCfAdapter.chat).mockRejectedValueOnce(new Error("CF down"));
+    vi.mocked(mockGeminiAdapter.chat).mockRejectedValueOnce(new Error("Gemini down"));
+    vi.mocked(mockGroqAdapter.chat).mockRejectedValueOnce(new Error("Groq down"));
+
+    const res = await gateway.chat(sampleOptions);
+
+    expect(res.provider).toBe("freellmapi");
+    expect(res.content).toBe("Halo dari FreeLLMAPI!");
+    expect(mockCfAdapter.chat).toHaveBeenCalledTimes(1);
+    expect(mockGeminiAdapter.chat).toHaveBeenCalledTimes(1);
+    expect(mockGroqAdapter.chat).toHaveBeenCalledTimes(1);
+    expect(mockFreeLlmAdapter.chat).toHaveBeenCalledTimes(1);
+  });
+
   it("enforces Vision Capability routing: NEVER routes vision to Groq (PRD §3.1.3)", async () => {
     const eligible = gateway.getEligibleProviders("vision");
     expect(eligible).toContain("cloudflare");
     expect(eligible).toContain("gemini");
+    expect(eligible).toContain("freellmapi");
     expect(eligible).not.toContain("groq");
 
-    // If CF fails on vision, Gemini is tried; Groq is skipped even if Gemini fails
+    // If CF fails on vision, Gemini is tried; FreeLLMAPI is the last vision resort;
+    // Groq is skipped even if everyone else fails
     vi.mocked(mockCfAdapter.chat).mockRejectedValueOnce(new Error("CF vision error"));
     vi.mocked(mockGeminiAdapter.chat).mockRejectedValueOnce(new Error("Gemini vision error"));
+    vi.mocked(mockFreeLlmAdapter.chat).mockRejectedValueOnce(new Error("Router vision error"));
 
     const res = await gateway.chat({
       ...sampleOptions,
@@ -159,6 +195,7 @@ describe("AiGateway (Multi-Provider Orchestrator A -> B -> C)", () => {
 
     expect(mockCfAdapter.chat).toHaveBeenCalledTimes(1);
     expect(mockGeminiAdapter.chat).toHaveBeenCalledTimes(1);
+    expect(mockFreeLlmAdapter.chat).toHaveBeenCalledTimes(1);
     expect(mockGroqAdapter.chat).not.toHaveBeenCalled();
     expect(res.isGracefulFallback).toBe(true);
     expect(res.content).toContain("analisis gambar saat ini tidak dapat diselesaikan");

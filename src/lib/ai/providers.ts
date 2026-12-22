@@ -7,6 +7,7 @@
 
 import OpenAI from "openai";
 import type {
+  ChatCompletionMessageFunctionToolCall,
   ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
 import {
@@ -546,6 +547,117 @@ export class XKiroAdapter implements ProviderAdapter {
       content,
       provider: this.provider,
       model: usedModel || candidateModels[0],
+      usage: {
+        promptTokens: completion.usage?.prompt_tokens,
+        completionTokens: completion.usage?.completion_tokens,
+        totalTokens: completion.usage?.total_tokens,
+      },
+      toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
+      finishReason: choice?.finish_reason || "stop",
+      latencyMs,
+    };
+  }
+}
+
+// ============================================================================
+// PROVIDER E: FreeLLMAPI (Self-Hosted OpenAI-Compatible Router — Final Fallback)
+// ============================================================================
+// The upstream router fails over across its own free-provider fleet, so this
+// adapter sends exactly one request and never retries model candidates locally.
+export function resolveFreeLlmApiBase(raw: string): string {
+  const trimmed = raw.trim().replace(/\/+$/, "");
+  return /(^|\/)v1$/.test(trimmed) ? trimmed : `${trimmed}/v1`;
+}
+
+export class FreeLlmApiAdapter implements ProviderAdapter {
+  public readonly provider: AiProvider = "freellmapi";
+  public readonly defaultTextModel =
+    process.env.FREELLMAPI_MODEL || "auto";
+  public readonly defaultVisionModel =
+    process.env.FREELLMAPI_VISION_MODEL || process.env.FREELLMAPI_MODEL || "auto";
+
+  public supports(capability: AiCapability): boolean {
+    return capability === "text" || capability === "vision" || capability === "json" || capability === "tools";
+  }
+
+  public isConfigured(): boolean {
+    return Boolean(process.env.FREELLMAPI_BASE_URL && process.env.FREELLMAPI_API_KEY);
+  }
+
+  public async chat(options: ChatCompletionOptions): Promise<AiResponse> {
+    const startTime = Date.now();
+    const apiKey = process.env.FREELLMAPI_API_KEY;
+    const baseURL = resolveFreeLlmApiBase(process.env.FREELLMAPI_BASE_URL || "");
+
+    if (!apiKey || !baseURL) {
+      throw new Error("FreeLLMAPI router credentials missing (FREELLMAPI_BASE_URL / FREELLMAPI_API_KEY).");
+    }
+
+    const envTimeout = Number(process.env.FREELLMAPI_TIMEOUT_MS);
+    // Wider than the 25s standard: the router may fail over across several upstreams itself.
+    const timeout = options.timeoutMs ??
+      (Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 45_000);
+
+    const isVision = options.requiredCapability === "vision" ||
+      options.messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "image_url"));
+
+    const model = options.model || (isVision ? this.defaultVisionModel : this.defaultTextModel);
+
+    const client = new OpenAI({
+      apiKey,
+      baseURL,
+      timeout,
+    });
+
+    const openAiMessages = formatOpenAiMessages(options.messages);
+
+    const toolsParam = options.tools?.map((t) => ({
+      type: "function" as const,
+      function: {
+        name: t.function.name,
+        description: t.function.description,
+        parameters: t.function.parameters,
+      },
+    }));
+
+    const { data: completion, response } = await client.chat.completions
+      .create({
+        model,
+        messages: openAiMessages,
+        temperature: options.temperature ?? 0.4,
+        max_tokens: options.maxTokens,
+        response_format: options.responseFormat?.type === "json_object" ? { type: "json_object" } : undefined,
+        tools: toolsParam,
+      })
+      .withResponse();
+
+    const choice = completion.choices?.[0];
+    const content = choice?.message?.content || "";
+    const latencyMs = Date.now() - startTime;
+
+    const routedVia = response.headers.get("x-routed-via");
+    console.info(
+      `[FreeLLMAPI] POST ${baseURL}/chat/completions -> ${response.status} routed-via=${routedVia ?? "?"} (model=${model}) in ${latencyMs}ms`
+    );
+
+    const rawToolCalls = choice?.message?.tool_calls ?? [];
+    const toolCalls = rawToolCalls
+      .filter(
+        (tc): tc is ChatCompletionMessageFunctionToolCall => tc.type === "function"
+      )
+      .map((tc) => ({
+        id: tc.id,
+        type: "function" as const,
+        function: {
+          name: tc.function.name,
+          arguments: tc.function.arguments,
+        },
+      }));
+
+    return {
+      content,
+      provider: this.provider,
+      model,
       usage: {
         promptTokens: completion.usage?.prompt_tokens,
         completionTokens: completion.usage?.completion_tokens,

@@ -5,7 +5,7 @@
  * Free-Tier-First: Cloudflare (A) -> Gemini (B) -> Groq (C) -> Graceful Degradation
  */
 
-export type AiProvider = "cloudflare" | "gemini" | "groq" | "xkiro";
+export type AiProvider = "cloudflare" | "gemini" | "groq" | "xkiro" | "freellmapi";
 
 export type AiCapability = "text" | "vision" | "stt" | "json" | "tools";
 

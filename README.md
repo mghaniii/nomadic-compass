@@ -16,7 +16,7 @@ Project ini dibangun dengan merefactor codebase open-source [wacrm](https://gith
 - **Knowledge Vault dan Hybrid Search** — ingestion PDF, chunking, pencarian internal learner-scoped, embedding vektor opsional, serta pencarian eksternal sebagai fallback.
 - **Supabase Auth, Postgres, RLS, Storage, dan Realtime** — menjadi fondasi identitas, data, otorisasi, dan berkas privat.
 - **WhatsApp Cloud API Gateway** — verifikasi signature HMAC-SHA256, deduplikasi event, durable jobs, transactional outbox, retry, dan pengiriman balasan.
-- **AI Gateway multi-provider** — Cloudflare Workers AI, Gemini, Groq, dan xKIRO dengan capability routing, circuit breaker, quota guard, failover, serta graceful degradation.
+- **AI Gateway multi-provider** — Cloudflare Workers AI, Gemini, Groq, xKIRO, dan router FreeLLMAPI self-hosted sebagai fallback terakhir, dengan capability routing, circuit breaker, quota guard, failover, serta graceful degradation.
 - **Hermes Deep Evaluation opsional** — worker terpisah untuk evaluasi Sokratis mendalam. Fitur ini nonaktif secara default dan memerlukan Docker serta kredensial tambahan.
 
 ## Status implementasi
@@ -185,6 +185,8 @@ npm run dev:worker
 | `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_VISION_MODEL` | Kredensial dan model Gemini                               |
 | `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_STT_MODEL`          | Kredensial teks dan Whisper STT Groq                      |
 | `XKIRO_API_KEY`, `XKIRO_BASE_URL`                       | Kredensial xKIRO opsional                                 |
+| `FREELLMAPI_BASE_URL`, `FREELLMAPI_API_KEY`             | Router FreeLLMAPI self-hosted (fallback terakhir); wajib untuk memakai VPS sebagai fallback |
+| `FREELLMAPI_MODEL`, `FREELLMAPI_VISION_MODEL`           | Model router, default `auto` (router memilih upstream)    |
 | `AI_DAILY_LIMIT_*`                                      | Batas kuota harian gateway                                |
 | `ALLOW_PAID_LLM_FALLBACK`                               | Biarkan `false` untuk mencegah fallback berbayar otomatis |
 
