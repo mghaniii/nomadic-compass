@@ -59,16 +59,11 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("open-sidebar", handleOpen);
   }, []);
 
-  if (loading) {
-    return (
-      <div className="flex h-screen items-center justify-center bg-[#fcf9f2] dark:bg-[#0c1416] text-[#1c1c17] dark:text-[#e5ede9] transition-colors duration-200">
-        <div className="flex flex-col items-center gap-3">
-          <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2d6a4f] dark:border-[#52b788] border-t-transparent" />
-          <p className="text-sm font-medium text-[#16282d]/70 dark:text-[#8ea5a0]">Memuat...</p>
-        </div>
-      </div>
-    );
-  }
+  // Auth gate: the shell (sidebar, header, background) always renders so the
+  // persistent layout survives a hard load — the saccadic-masking property
+  // the app depends on. Only the content area waits for the session: page
+  // content is never mounted before the user is confirmed.
+  const isContentLoaded = !loading && !!user;
 
   const isCompactNav =
     pathname === "/dashboard" ||
@@ -110,7 +105,18 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
                 : "p-4 sm:p-6",
           )}
         >
-          {children}
+          {isContentLoaded ? (
+            children
+          ) : (
+            <div className="flex h-full w-full items-center justify-center">
+              <div className="flex flex-col items-center gap-3">
+                <div className="h-8 w-8 animate-spin rounded-full border-2 border-[#2d6a4f] dark:border-[#52b788] border-t-transparent" />
+                <p className="text-sm font-medium text-[#16282d]/70 dark:text-[#8ea5a0]">
+                  Memuat...
+                </p>
+              </div>
+            </div>
+          )}
         </main>
       </div>
     </div>
