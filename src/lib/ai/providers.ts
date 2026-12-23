@@ -607,6 +607,10 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
       apiKey,
       baseURL,
       timeout,
+      // Zero: the AiGateway owns failover, and a blind SDK retry against the
+      // router just re-rolls another slow upstream and burns the caller's
+      // entire wall-clock budget (e.g. Vercel's 60s function limit).
+      maxRetries: 0,
     });
 
     const openAiMessages = formatOpenAiMessages(options.messages);

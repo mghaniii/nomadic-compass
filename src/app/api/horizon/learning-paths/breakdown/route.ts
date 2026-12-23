@@ -349,6 +349,10 @@ export async function POST(request: Request) {
         timeoutMs: 30_000,
         // Prefer Groq for speed on JSON tasks
         preferredProvider: 'groq',
+        // Tier cepat router (default auto:fast): tugas JSON struktural ini
+        // menukar kualitas demi kecepatan. Percakapan inbox tetap memakai
+        // FREELLMAPI_MODEL — tier kualitas (lihat src/lib/ai/providers.ts).
+        model: process.env.FREELLMAPI_FAST_MODEL || 'auto:fast',
       });
 
       if (aiResponse.isGracefulFallback) {

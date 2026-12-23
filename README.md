@@ -186,7 +186,8 @@ npm run dev:worker
 | `GROQ_API_KEY`, `GROQ_MODEL`, `GROQ_STT_MODEL`          | Kredensial teks dan Whisper STT Groq                      |
 | `XKIRO_API_KEY`, `XKIRO_BASE_URL`                       | Kredensial xKIRO opsional                                 |
 | `FREELLMAPI_BASE_URL`, `FREELLMAPI_API_KEY`             | Router FreeLLMAPI self-hosted (fallback terakhir); wajib untuk memakai VPS sebagai fallback |
-| `FREELLMAPI_MODEL`, `FREELLMAPI_VISION_MODEL`           | Model router, default `auto` (router memilih upstream)    |
+| `FREELLMAPI_MODEL`, `FREELLMAPI_VISION_MODEL`           | Model router untuk percakapan (tier kualitas), default `auto` |
+| `FREELLMAPI_FAST_MODEL`                                 | Tier cepat untuk tugas JSON struktural (pemotongan kurikulum), default `auto:fast` |
 | `AI_DAILY_LIMIT_*`                                      | Batas kuota harian gateway                                |
 | `ALLOW_PAID_LLM_FALLBACK`                               | Biarkan `false` untuk mencegah fallback berbayar otomatis |
 
