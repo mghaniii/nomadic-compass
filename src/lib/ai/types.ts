@@ -77,6 +77,8 @@ export interface AiResponse {
   content: string;
   provider: AiProvider;
   model: string;
+  /** Chain-of-thought captured separately by reasoning models, when present */
+  reasoning?: string;
   usage?: TokenUsage;
   toolCalls?: ToolCall[];
   finishReason?: string;

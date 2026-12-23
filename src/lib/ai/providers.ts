@@ -7,9 +7,11 @@
 
 import OpenAI from "openai";
 import type {
+  ChatCompletion,
   ChatCompletionMessageFunctionToolCall,
   ChatCompletionMessageParam,
 } from "openai/resources/chat/completions";
+import { extractReasoning } from "./reasoning";
 import {
   AiCapability,
   AiProvider,
@@ -624,24 +626,37 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
       },
     }));
 
-    const { data: completion, response } = await client.chat.completions
-      .create({
-        model,
-        messages: openAiMessages,
-        temperature: options.temperature ?? 0.4,
-        max_tokens: options.maxTokens,
-        response_format: options.responseFormat?.type === "json_object" ? { type: "json_object" } : undefined,
-        tools: toolsParam,
-      })
-      .withResponse();
+    let completion: ChatCompletion;
+    let response: Response;
+    try {
+      ({ data: completion, response } = await client.chat.completions
+        .create({
+          model,
+          messages: openAiMessages,
+          temperature: options.temperature ?? 0.4,
+          max_tokens: options.maxTokens,
+          response_format: options.responseFormat?.type === "json_object" ? { type: "json_object" } : undefined,
+          tools: toolsParam,
+        })
+        .withResponse());
+    } catch (err) {
+      console.warn(
+        `[FreeLLMAPI] POST ${baseURL}/chat/completions FAILED after ${Date.now() - startTime}ms (timeout=${timeout}): ${err instanceof Error ? err.message : String(err)}`
+      );
+      throw err;
+    }
 
     const choice = completion.choices?.[0];
-    const content = choice?.message?.content || "";
+    const rawContent = choice?.message?.content || "";
     const latencyMs = Date.now() - startTime;
+
+    // Reasoning models (DeepSeek-R1, Qwen QwQ, ...) prepend chain-of-thought;
+    // tampung out-of-band supaya content bersih untuk JSON.parse dan UI.
+    const { reasoning, content } = extractReasoning(rawContent);
 
     const routedVia = response.headers.get("x-routed-via");
     console.info(
-      `[FreeLLMAPI] POST ${baseURL}/chat/completions -> ${response.status} routed-via=${routedVia ?? "?"} (model=${model}) in ${latencyMs}ms`
+      `[FreeLLMAPI] POST ${baseURL}/chat/completions -> ${response.status} routed-via=${routedVia ?? "?"} (model=${model}) reasoning=${reasoning ? `${reasoning.length}chars` : "none"} in ${latencyMs}ms`
     );
 
     const rawToolCalls = choice?.message?.tool_calls ?? [];
@@ -662,6 +677,7 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
       content,
       provider: this.provider,
       model,
+      reasoning: reasoning ?? undefined,
       usage: {
         promptTokens: completion.usage?.prompt_tokens,
         completionTokens: completion.usage?.completion_tokens,

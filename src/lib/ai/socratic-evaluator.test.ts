@@ -151,6 +151,46 @@ describe('continueSocraticDialogue', () => {
     vi.restoreAllMocks();
   });
 
+  it('mengirim maksimal 10 turn dialog terakhir ke prompt (prompt ringan)', async () => {
+    const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        isCompleted: false,
+        score: 0.5,
+        hermesReply: 'Lanjut ke sub-topik berikutnya.',
+        feedback: 'Jawaban relevan.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: [],
+        sentiment: { state: 'Tenang', calm_score: 80, cognitive_friction_detected: false },
+      }),
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      latencyMs: 90,
+    });
+
+    const oldTurn = { role: 'hermes' as const, text: 'PERTANYAAN_PALING_AWAL', timestamp: new Date().toISOString() };
+    const recentTurn = { role: 'hermes' as const, text: 'PERTANYAAN_PALING_AKHIR', timestamp: new Date().toISOString() };
+    const history = [
+      oldTurn,
+      ...Array.from({ length: 11 }, (_, i) => ({
+        role: 'learner' as const,
+        text: `jawaban pembelajar nomor ${i}`,
+        timestamp: new Date().toISOString(),
+      })),
+      recentTurn,
+    ];
+
+    await continueSocraticDialogue({
+      topicTitle: 'JavaScript Dasar',
+      history,
+      latestAnswer: 'ini jawaban substansial tentang call stack dan event loop browser.',
+      turnCount: 14,
+    });
+
+    const prompt = JSON.stringify(chatSpy.mock.calls[0][0].messages);
+    expect(prompt).toContain('PERTANYAAN_PALING_AKHIR');
+    expect(prompt).not.toContain('PERTANYAAN_PALING_AWAL');
+  });
+
   it('Turn 1: returns friendly warm follow-up question when learner answers foundation question', async () => {
     vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
       content: JSON.stringify({
@@ -371,6 +411,72 @@ describe('continueSocraticDialogue', () => {
       expect(systemPrompt).toContain('Mode Persona Aktif: sarkas');
       expect(result.persona).toBe('sarkas');
     });
+
+    it('instruksi prompt Sokratis meminta bahasa sederhana tanpa istilah filsafat', async () => {
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: JSON.stringify({
+          isCompleted: false,
+          score: 0.65,
+          hermesReply: 'Bagus, penjelasanmu sudah mulai jelas. Coba lanjutkan ke bagian berikutnya.',
+          feedback: 'Pemahaman awal cukup baik.',
+          critical_misconception: false,
+          newlyCoveredSubtopics: [],
+        }),
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 100,
+      });
+
+      await continueSocraticDialogue({
+        topicTitle: 'JavaScript Dasar',
+        history: [],
+        latestAnswer: 'JavaScript membuat halaman web bisa merespons klik dan input pengguna.',
+        turnCount: 1,
+        persona: 'sokratis',
+      });
+
+      expect(chatSpy).toHaveBeenCalled();
+      const calledMessages = chatSpy.mock.calls[0][0].messages;
+      const systemPrompt = calledMessages.find((m) => m.role === 'system')?.content || '';
+      expect(systemPrompt).toContain('PAMONG SOKRATIS');
+      expect(systemPrompt).toContain('kata-kata sederhana yang mudah dipahami orang Indonesia');
+      expect(systemPrompt).toContain('JANGAN pakai istilah filsafat');
+    });
+
+    it.each(['sokratis', 'santai', 'sarkas', 'lecture'] as const)(
+      'instruksi persona %s mewajibkan materi masuk akal, koheren, koresponden dengan topik dan dunia nyata',
+      async (persona) => {
+        const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+          content: JSON.stringify({
+            isCompleted: false,
+            score: 0.65,
+            hermesReply: 'Bagus, penjelasanmu sudah mulai jelas.',
+            feedback: 'Pemahaman awal cukup baik.',
+            critical_misconception: false,
+            newlyCoveredSubtopics: [],
+          }),
+          provider: 'groq',
+          model: 'llama-3.3-70b-versatile',
+          latencyMs: 100,
+        });
+
+        await continueSocraticDialogue({
+          topicTitle: 'JavaScript Dasar',
+          history: [],
+          latestAnswer: 'JavaScript membuat halaman web bisa merespons klik dan input pengguna.',
+          turnCount: 1,
+          persona,
+        });
+
+        expect(chatSpy).toHaveBeenCalled();
+        const calledMessages = chatSpy.mock.calls[0][0].messages;
+        const systemPrompt = calledMessages.find((m) => m.role === 'system')?.content || '';
+        expect(systemPrompt).toContain('masuk akal');
+        expect(systemPrompt).toContain('koheren');
+        expect(systemPrompt).toContain('koresponden dengan topik');
+        expect(systemPrompt).toContain('koresponden dengan dunia nyata');
+      }
+    );
 
     it('extracts Hermes emotional sentiment and cognitive friction properly', async () => {
       vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
@@ -714,6 +820,25 @@ describe('continueSocraticDialogue', () => {
       );
       expect(res.provider).toBe('groq');
       expect(res.model).toBe('llama-3.3-70b-versatile');
+    });
+
+    it('instruksi perumusan pertanyaan meminta bahasa sederhana tanpa istilah filsafat', async () => {
+      const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+        content: 'Menurut kamu, bagaimana JavaScript membuat tombol di halaman web bisa bereaksi saat diklik?',
+        provider: 'groq',
+        model: 'llama-3.3-70b-versatile',
+        latencyMs: 120,
+      });
+
+      await generateSocraticQuestion({
+        topicTitle: 'JavaScript Dasar',
+        subtopics: ['DOM'],
+      });
+
+      const calledMessages = chatSpy.mock.calls[0][0].messages;
+      const systemPrompt = calledMessages.find((m) => m.role === 'system')?.content || '';
+      expect(systemPrompt).toContain('mudah dipahami orang Indonesia');
+      expect(systemPrompt).toContain('JANGAN pakai istilah filsafat');
     });
 
     it('mengembalikan deterministic-fallback saat AI Gateway gagal atau graceful fallback', async () => {
