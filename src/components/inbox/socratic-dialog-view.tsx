@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import {
   Sparkles,
   RotateCcw,
@@ -33,7 +33,14 @@ import {
   type TopicSummary,
   type PedagogicalFlowData,
 } from './learning-context-sidebar';
-import { ZenFocusQuizModal } from '@/components/horizon/zen-focus-quiz-modal';
+// Modal kuis berat (generator + evaluasi) dimuat saat pengguna membukanya.
+const ZenFocusQuizModal = dynamic(
+  () =>
+    import('@/components/horizon/zen-focus-quiz-modal').then(
+      (m) => m.ZenFocusQuizModal
+    ),
+  { ssr: false }
+);
 
 type PersonaType = 'sokratis' | 'santai' | 'sarkas' | 'lecture';
 
@@ -396,15 +403,13 @@ interface ActiveTopicState {
 
 interface SocraticDialogViewProps {
   initialTopicId?: string;
+  initialRefContext?: string;
 }
 
 export function SocraticDialogView({
   initialTopicId,
+  initialRefContext,
 }: SocraticDialogViewProps = {}) {
-  const searchParams = useSearchParams();
-  // Prioritas: prop > URL query param
-  const urlTopicId = searchParams?.get('topicId') ?? null;
-  const urlRefContext = searchParams?.get('refContext') ?? null;
   const [activePersona, setActivePersona] = useState<PersonaType>('sokratis');
   const [activeTopic, setActiveTopic] = useState<ActiveTopicState | null>(null);
   const [availableTopics, setAvailableTopics] = useState<TopicSummary[]>([]);
@@ -415,12 +420,12 @@ export function SocraticDialogView({
     null
   );
   const [selectedTopicId, setSelectedTopicId] = useState<string | null>(
-    initialTopicId ?? urlTopicId ?? null
+    initialTopicId ?? null
   );
   const [topicError, setTopicError] = useState<string | null>(null);
   const [isSwitchingTopic, setIsSwitchingTopic] = useState(false);
   const [messages, setMessages] = useState<DialogMessage[]>(INITIAL_MESSAGES);
-  const [inputMessage, setInputMessage] = useState('');
+  const [inputMessage, setInputMessage] = useState(initialRefContext ?? '');
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
@@ -505,23 +510,20 @@ export function SocraticDialogView({
     };
   }, []);
 
-  // Sync selectedTopicId when URL query param or initialTopicId changes
+  // Sync selectedTopicId when initialTopicId prop changes (deep link navigation)
   useEffect(() => {
-    const targetId = initialTopicId ?? urlTopicId;
-    if (targetId && targetId !== selectedTopicId) {
-      setSelectedTopicId(targetId);
+    if (initialTopicId && initialTopicId !== selectedTopicId) {
+      setSelectedTopicId(initialTopicId);
     }
-  }, [initialTopicId, urlTopicId, selectedTopicId]);
+  }, [initialTopicId, selectedTopicId]);
 
   // Prepopulate inputMessage when refContext is passed from Brain Knowledge Vault
   useEffect(() => {
-    if (urlRefContext) {
-      setInputMessage(urlRefContext);
-      if (textareaRef.current) {
-        textareaRef.current.focus();
-      }
+    if (initialRefContext) {
+      setInputMessage(initialRefContext);
+      textareaRef.current?.focus();
     }
-  }, [urlRefContext]);
+  }, [initialRefContext]);
 
   // Auto-grow Textarea adjustment
   useEffect(() => {
@@ -1474,9 +1476,6 @@ export function SocraticDialogView({
 
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
-              const personaCfg =
-                PERSONA_CONFIG[msg.persona as PersonaType] ||
-                PERSONA_CONFIG.sokratis;
               const personaTheme =
                 PERSONA_THEME[msg.persona as PersonaType] ||
                 PERSONA_THEME.sokratis;
@@ -1507,34 +1506,25 @@ export function SocraticDialogView({
                         <Smartphone className="h-2.5 w-2.5" /> via WhatsApp
                       </div>
                     )}
-                    {/* Assistant Header Bar - Minimalist Badge */}
-                    {!isUser && (
-                      <div className="mb-2 flex items-center justify-between pb-2">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={cn(
-                              'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold transition-colors',
-                              personaTheme.badgeBg,
-                              personaTheme.badgeText
+                    {/* Assistant Channel/Soft-Mode Badges */}
+                    {!isUser &&
+                      (msg.channel === 'whatsapp' || msg.softMode) && (
+                        <div className="mb-2 flex items-center justify-between pb-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            {msg.channel === 'whatsapp' && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#25d366]/15 px-2 py-0.5 text-[10px] font-semibold text-[#128c7e] dark:text-[#25d366]">
+                                <Smartphone className="h-2.5 w-2.5 text-[#25d366]" />{' '}
+                                WhatsApp
+                              </span>
                             )}
-                          >
-                            <Sparkles className="h-2.5 w-2.5" />
-                            {personaCfg.label}
-                          </span>
-                          {msg.channel === 'whatsapp' && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#25d366]/15 px-2 py-0.5 text-[10px] font-semibold text-[#128c7e] dark:text-[#25d366]">
-                              <Smartphone className="h-2.5 w-2.5 text-[#25d366]" />{' '}
-                              WhatsApp
-                            </span>
-                          )}
-                          {msg.softMode && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#4f46e5]/12 px-2 py-0.5 text-[10px] font-semibold text-[#4338ca] dark:bg-[#4f46e5]/20 dark:text-[#a5b4fc]">
-                              <Moon className="h-2.5 w-2.5" /> Jam Tenang
-                            </span>
-                          )}
+                            {msg.softMode && (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#4f46e5]/12 px-2 py-0.5 text-[10px] font-semibold text-[#4338ca] dark:bg-[#4f46e5]/20 dark:text-[#a5b4fc]">
+                                <Moon className="h-2.5 w-2.5" /> Jam Tenang
+                              </span>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
                     {/* Message Body with Clean Markdown Formatting */}
                     <SocraticMessageContent
@@ -1916,24 +1906,26 @@ export function SocraticDialogView({
       )}
 
       {/* Zen Focus Active Recall Quiz Modal (PRD §7.3 & Modul 03) */}
-      <ZenFocusQuizModal
-        isOpen={isQuizModalOpen}
-        onClose={() => setIsQuizModalOpen(false)}
-        topicId={activeTopic?.id || selectedTopicId || undefined}
-        topicTitle={activeTopic?.title}
-        onCompleted={async (score) => {
-          if (score >= 0.7) {
-            toast.success(
-              'Retensi nalar tervalidasi! Modul 03 (Ngroso) paripurna.'
-            );
-          } else {
-            toast.info(
-              'Refleksi nalar tersimpan. Pelajari kembali materi untuk memperkuat ingatan.'
-            );
-          }
-          await fetchHistory(activeTopic?.id || selectedTopicId || undefined);
-        }}
-      />
+      {isQuizModalOpen && (
+        <ZenFocusQuizModal
+          isOpen={isQuizModalOpen}
+          onClose={() => setIsQuizModalOpen(false)}
+          topicId={activeTopic?.id || selectedTopicId || undefined}
+          topicTitle={activeTopic?.title}
+          onCompleted={async (score) => {
+            if (score >= 0.7) {
+              toast.success(
+                'Retensi nalar tervalidasi! Modul 03 (Ngroso) paripurna.'
+              );
+            } else {
+              toast.info(
+                'Refleksi nalar tersimpan. Pelajari kembali materi untuk memperkuat ingatan.'
+              );
+            }
+            await fetchHistory(activeTopic?.id || selectedTopicId || undefined);
+          }}
+        />
+      )}
     </div>
   );
 }
