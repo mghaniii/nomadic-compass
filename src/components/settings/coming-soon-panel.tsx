@@ -8,7 +8,7 @@ import { glassCard } from './surfaces';
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { SettingsPanelHead } from "./settings-panel-head";
-import { toast } from "sonner";
+import { toast } from '@/components/ui/app-toast';
 
 const COMING_SOON_FEATURES = [
   { icon: "sun", label: "Mode Terang / Gelap / Sistem", desc: "Ikuti preferensi sistem atau atur manual" },

@@ -36,7 +36,7 @@ import {
   Loader2,
   HelpCircle,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 import { cn } from '@/lib/utils';
 
 export type MissionCategoryType = 'study' | 'action' | 'reminder';

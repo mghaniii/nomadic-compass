@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 import { Plus, X, Tag } from 'lucide-react';
 
 import { useAuth } from '@/hooks/use-auth';

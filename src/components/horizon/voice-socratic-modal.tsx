@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Mic, MicOff, X, Send, RotateCcw } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from '@/components/ui/app-toast';
 
 interface VoiceSocraticModalProps {
   isOpen: boolean;

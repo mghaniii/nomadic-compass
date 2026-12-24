@@ -11,7 +11,7 @@ import {
   RefreshCw,
   AlertTriangle,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 
 import { useAuth } from '@/hooks/use-auth';
 import { Button } from '@/components/ui/button';

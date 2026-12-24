@@ -3,7 +3,7 @@
 import { useEffect, useState, useMemo } from 'react';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 import {
   Loader2,
   User as UserIcon,

@@ -34,7 +34,7 @@ import {
   GripVertical,
   AlertTriangle,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from '@/components/ui/app-toast';
 
 const STAGE_COLORS = [
   "#3b82f6",

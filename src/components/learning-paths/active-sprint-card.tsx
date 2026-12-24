@@ -24,7 +24,7 @@ import {
   Loader2,
   Phone,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 import type { LearningPathSprint, LearningPathModule } from '@/lib/horizon/types';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';

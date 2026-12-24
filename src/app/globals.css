@@ -278,4 +278,16 @@ html[data-theme="rose"] {
 
 .animate-breathe {
   animation: breathe 3.5s ease-in-out infinite;
+}
+
+/* ============================================================
+ * NOTIFIKASI (SONNER HEADLESS)
+ * Gaya kartu notifikasi sepenuhnya dirender oleh komponen
+ * `AppToastCard` (lihat src/components/ui/app-toast.tsx).
+ * Di sini hanya kerangka viewport Sonner agar font & lebar seragam.
+ * ============================================================ */
+
+[data-sonner-toaster] {
+  --width: 372px;
+  font-family: var(--font-sans);
 }

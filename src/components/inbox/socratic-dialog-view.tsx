@@ -25,7 +25,7 @@ import {
   Moon,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { toast } from 'sonner';
+import { createToast } from '@/components/ui/app-toast';
 import { cn } from '@/lib/utils';
 import {
   LearningContextSidebar,
@@ -41,6 +41,10 @@ const ZenFocusQuizModal = dynamic(
     ),
   { ssr: false }
 );
+
+// Di halaman inbox, notifikasi tampil di kanan atas agar tidak menutupi
+// area composer di bagian bawah layar.
+const toast = createToast({ position: 'top-right' });
 
 type PersonaType = 'sokratis' | 'santai' | 'sarkas' | 'lecture';
 
@@ -883,11 +887,6 @@ export function SocraticDialogView({
       } catch {
         // Ignored
       }
-      toast.info(
-        next
-          ? 'Bilah dialektika diciutkan — mode layar luas aktif'
-          : 'Panel dialektika diperluas'
-      );
       return next;
     });
   };

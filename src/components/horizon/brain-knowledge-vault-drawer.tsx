@@ -25,7 +25,7 @@ import {
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
-import { toast } from "sonner";
+import { toast } from '@/components/ui/app-toast';
 import type { MemoryVaultSummary } from "@/lib/horizon/types";
 import { cleanVaultConceptTitle } from "./memory-vault-card";
 

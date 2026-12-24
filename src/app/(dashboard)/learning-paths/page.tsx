@@ -15,7 +15,7 @@ import { useLearningPaths } from '@/hooks/use-learning-paths';
 import { CurriculumBreakdownGenerator } from '@/components/learning-paths/curriculum-breakdown-generator';
 import { ActiveSprintCard } from '@/components/learning-paths/active-sprint-card';
 import { BacklogCurriculumGrid } from '@/components/learning-paths/backlog-curriculum-grid';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 
 // Dynamic code-splitting: modal recorder berat (Mic + MediaRecorder) hanya
 // dimuat saat user membukanya, bukan masuk bundle awal halaman ini.

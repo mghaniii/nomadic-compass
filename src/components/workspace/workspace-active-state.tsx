@@ -20,7 +20,7 @@ import {
   Landmark,
 } from 'lucide-react';
 import type { WorkspaceModuleData } from './types';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 
 interface WorkspaceActiveStateProps {
   moduleData: WorkspaceModuleData;

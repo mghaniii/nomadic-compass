@@ -37,7 +37,7 @@ import {
   ChevronDown,
   Settings,
 } from 'lucide-react';
-import { toast } from 'sonner';
+import { toast } from '@/components/ui/app-toast';
 import { useCan } from '@/hooks/use-can';
 import { useAuth } from '@/hooks/use-auth';
 import { GatedButton } from '@/components/ui/gated-button';

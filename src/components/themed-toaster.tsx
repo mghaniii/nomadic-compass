@@ -38,14 +38,10 @@ export function ThemedToaster() {
   return (
     <Toaster
       theme={isClient ? mode : DEFAULT_MODE}
-      position="top-right"
-      toastOptions={{
-        style: {
-          background: "var(--popover)",
-          border: "1px solid var(--border)",
-          color: "var(--popover-foreground)",
-        },
-      }}
+      position="bottom-center"
+      gap={10}
+      offset={{ bottom: 24 }}
+      mobileOffset={{ bottom: 16, left: 16, right: 16 }}
     />
   );
 }
