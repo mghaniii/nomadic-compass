@@ -25,6 +25,7 @@ import {
   calculateNextStability,
   ACTIVE_RECALL_CONFIG,
 } from './ebbinghaus';
+import { NEUROSCIENCE_MYTH_FACTS } from './neuroscience-content';
 import {
   countNegativeStreak,
   decideDailyQuoteRefresh,
@@ -181,12 +182,13 @@ export function getDefaultHorizonDashboardData(userName = 'Pembelajar'): Horizon
     quickSessionDuration: 'Siap dimulai',
   };
 
+  const featuredMythFact = NEUROSCIENCE_MYTH_FACTS[0];
   const neuroscience: NeuroscienceArchiveItem = {
-    id: 'neuro-1',
-    title: 'Kelelahan Kognitif & Gerakan Fisik',
-    categoryTag: 'Restorasi Otak',
-    readDuration: '4 mnt',
-    snippet: 'Jalan santai tanpa gawai memicu Default Mode Network.',
+    id: featuredMythFact.id,
+    title: featuredMythFact.title,
+    categoryTag: featuredMythFact.category,
+    readDuration: featuredMythFact.readDuration,
+    snippet: featuredMythFact.snippet,
     imageUrl: 'https://images.unsplash.com/photo-1507525428034-b723cf961d3e?auto=format&fit=crop&w=400&q=80',
   };
 

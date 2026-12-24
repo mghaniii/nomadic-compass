@@ -2,8 +2,9 @@
 
 import { useState, memo } from "react";
 import Image from "next/image";
-import { ArrowRight, Sparkles, Check, ChevronDown, ChevronUp, BookOpen } from "lucide-react";
+import { ArrowRight, Sparkles, Check, ChevronDown, ChevronUp, BookOpen, ExternalLink, XCircle, Lightbulb } from "lucide-react";
 import type { NeuroscienceArchiveItem } from "@/lib/horizon/types";
+import { getNeuroscienceMythFact } from "@/lib/horizon/neuroscience-content";
 
 interface ExplorationProps {
   item?: NeuroscienceArchiveItem;
@@ -17,10 +18,11 @@ export const NeuroscienceExplorationCard = memo(function NeuroscienceExploration
   const [showSummary, setShowSummary] = useState(false);
   const [imgError, setImgError] = useState(false);
 
-  const category = item?.categoryTag || "Restorasi otak";
-  const duration = item?.readDuration || "4 mnt";
-  const title = item?.title || "Kelelahan Kognitif & Gerakan Fisik";
-  const snippet = item?.snippet || "Jalan santai tanpa gawai memicu Default Mode Network.";
+  const detail = getNeuroscienceMythFact(item?.id);
+  const category = item?.categoryTag || detail.category;
+  const duration = item?.readDuration || detail.readDuration;
+  const title = item?.title || detail.title;
+  const snippet = item?.snippet || detail.snippet;
   const imageUrl = item?.imageUrl;
 
   return (
@@ -72,7 +74,7 @@ export const NeuroscienceExplorationCard = memo(function NeuroscienceExploration
           </div>
         </div>
 
-        {/* Collapsible Summary Button */}
+        {/* Collapsible Myth vs Fact Summary */}
         <div>
           <button
             type="button"
@@ -81,7 +83,7 @@ export const NeuroscienceExplorationCard = memo(function NeuroscienceExploration
           >
             <span className="flex items-center gap-1.5">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>Ringkas intisari jurnal</span>
+              <span>Buka mitos vs fakta</span>
             </span>
             {showSummary ? (
               <ChevronUp className="h-3.5 w-3.5" />
@@ -92,26 +94,59 @@ export const NeuroscienceExplorationCard = memo(function NeuroscienceExploration
 
           {showSummary && (
             <div className="mt-2 space-y-2 rounded-xl border border-[#e5e2db] bg-white p-3 text-[11px] text-[#16282d] animate-in fade-in duration-200 dark:border-white/10 dark:bg-[#142327] dark:text-[#e5ede9]">
-              <div>
-                <span className="mb-0.5 block font-bold">1. Intisari Utama</span>
-                <p className="leading-relaxed text-[#64748b] dark:text-[#8ea5a0]">
-                  Aktivitas fisik ringan tanpa layar selama 10–15 menit membantu memulihkan fokus dan menurunkan kelelahan korteks prefrontal.
+              <div className="rounded-lg border border-[#e6b3a3]/60 bg-[#faece6]/60 p-2 dark:border-[#ee8b6d]/25 dark:bg-[#3a221c]/50">
+                <span className="mb-0.5 flex items-center gap-1 font-bold text-[#793019] dark:text-[#fca5a5]">
+                  <XCircle className="h-3 w-3" />
+                  <span>Mitos</span>
+                </span>
+                <p className="leading-relaxed text-[#793019]/85 dark:text-[#fca5a5]/90">
+                  {detail.myth}
                 </p>
               </div>
               <div>
-                <span className="mb-0.5 block font-bold">2. Mekanisme Kognitif</span>
+                <span className="mb-0.5 flex items-center gap-1 font-bold">
+                  <Lightbulb className="h-3 w-3" />
+                  <span>Faktanya</span>
+                </span>
                 <p className="leading-relaxed text-[#64748b] dark:text-[#8ea5a0]">
-                  Default Mode Network (DMN) aktif saat pikiran beristirahat sejenak, mendukung konsolidasi memori.
+                  {detail.fact}
                 </p>
               </div>
               <div className="rounded-lg border border-[#afcdbd] bg-[#dcebe0]/50 p-2 dark:border-[#52b788]/30 dark:bg-[#2d6a4f]/25">
                 <span className="mb-0.5 flex items-center gap-1 font-bold text-[#1d543c] dark:text-[#95d5b2]">
                   <Check className="h-3 w-3" />
-                  <span>3. Aksi Nyata Hari Ini</span>
+                  <span>Aksi Nyata Hari Ini</span>
                 </span>
                 <p className="font-medium leading-relaxed text-[#1d543c] dark:text-[#95d5b2]">
-                  Lakukan jeda jalan kaki 10 menit tanpa ponsel pada jeda sesi belajar berikutnya.
+                  {detail.action}
                 </p>
+              </div>
+              <div className="border-t border-[#e5e2db] pt-2 dark:border-white/10">
+                <span className="mb-1 block text-[10px] font-bold uppercase tracking-wide text-[#73787a] dark:text-[#8ea5a0]">
+                  Sumber
+                </span>
+                <ul className="space-y-1">
+                  {detail.sources.map((source, idx) => (
+                    <li
+                      key={idx}
+                      className="leading-snug text-[#64748b] dark:text-[#8ea5a0]"
+                    >
+                      {source.url ? (
+                        <a
+                          href={source.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-start gap-1 underline decoration-dotted underline-offset-2 hover:text-[#1d543c] dark:hover:text-[#95d5b2]"
+                        >
+                          <span>{source.citation}</span>
+                          <ExternalLink className="mt-0.5 h-2.5 w-2.5 shrink-0" />
+                        </a>
+                      ) : (
+                        <span>{source.citation}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               </div>
             </div>
           )}
@@ -121,7 +156,7 @@ export const NeuroscienceExplorationCard = memo(function NeuroscienceExploration
       {/* Footer */}
       <div className="flex items-center justify-between gap-2 pt-1">
         <span className="text-xs text-[#64748b] dark:text-[#8ea5a0]">
-          Kurasi jurnal mingguan
+          Mitos vs fakta · sumber ilmiah
         </span>
         <button
           type="button"
