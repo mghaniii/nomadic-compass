@@ -488,12 +488,19 @@ export const BrainKnowledgeVaultDrawer = memo(function BrainKnowledgeVaultDrawer
         ];
 
   const handleSelectTopic = useCallback(
-    (item: { id: string; conceptTitle: string }) => {
+    (item: { id: string; conceptTitle: string; topicId?: string | null }) => {
       if (onStartRecallQuiz) {
         onStartRecallQuiz({ id: item.id, title: cleanVaultConceptTitle(item.conceptTitle) });
+        return;
       }
+      // Settings drawer tidak menerima callback modal dari dashboard/inbox.
+      // Arahkan ke /inbox dan minta modal kuis terbuka otomatis (kapan saja, tanpa syarat).
+      onClose();
+      const params = new URLSearchParams({ openQuiz: "1" });
+      if (item.topicId) params.set("topicId", item.topicId);
+      router.push(`/inbox?${params.toString()}`);
     },
-    [onStartRecallQuiz]
+    [onStartRecallQuiz, onClose, router]
   );
 
 

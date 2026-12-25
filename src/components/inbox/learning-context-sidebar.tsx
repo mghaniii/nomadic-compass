@@ -674,10 +674,7 @@ export function LearningContextSidebar({
                   ) : ngrosoUnlocked ? (
                     `${retentionRate}% Retensi`
                   ) : (
-                    <>
-                      <Lock className="w-2.5 h-2.5" />
-                      Terkunci
-                    </>
+                    'Kapan Saja'
                   )}
                 </span>
               </div>
@@ -685,23 +682,21 @@ export function LearningContextSidebar({
                 'text-[11px] leading-relaxed',
                 hasReflection
                   ? 'text-[#1b4332]/80 dark:text-[#d1fae5]/80'
-                  : ngrosoUnlocked
-                  ? 'text-[#3730a3]/85 dark:text-[#c7d2fe]/85'
-                  : 'text-[#16282d]/50 dark:text-[#e5ede9]/50'
+                  : 'text-[#3730a3]/85 dark:text-[#c7d2fe]/85'
               )}>
                 {hasReflection
                   ? `Refleksi filosofis tercatat di Memory Vault. Retensi nalar: ${retentionRate}%.`
                   : ngrosoUnlocked
                   ? `Active Recall & Spaced Review. ${activeRecallCount} kartu konsep dipantau retensinya.`
-                  : 'Fase akhir retensi nalar & evaluasi diri (Active Recall).'}
+                  : 'Kuis Zen Focus bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
               </p>
 
-              {ngrosoUnlocked && onOpenQuiz && (
+              {onOpenQuiz && (
                 <div className="pt-1.5">
                   <button
                     type="button"
                     onClick={onOpenQuiz}
-                    title="Buka Zen Focus Quiz untuk membersihkan memory fog dan validasi Modul 03"
+                    title="Buka Zen Focus Quiz kapan saja — tanpa syarat tahap sebelumnya"
                     className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#2d6a4f] dark:bg-[#1f543d] hover:bg-[#1b4332] dark:hover:bg-[#2d6a4f] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
                   >
                     <div className="flex items-center gap-2">

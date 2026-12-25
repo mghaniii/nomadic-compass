@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 };
 
 interface InboxPageProps {
-  searchParams?: Promise<{ topicId?: string; refContext?: string }>;
+  searchParams?: Promise<{ topicId?: string; refContext?: string; openQuiz?: string }>;
 }
 
 export default function InboxPage({ searchParams }: InboxPageProps) {
@@ -31,6 +31,7 @@ async function InboxWithParams({ searchParams }: InboxPageProps) {
     <SocraticDialogView
       initialTopicId={params?.topicId}
       initialRefContext={params?.refContext}
+      initialOpenQuiz={params?.openQuiz === "1"}
     />
   );
 }
