@@ -63,6 +63,9 @@ export interface ChatCompletionOptions {
   preferredProvider?: AiProvider;
   /** Optional model override (e.g., routing to a specific model in unified proxies) */
   model?: string;
+  /** Pengenal pembelajar; bila diisi, AiGateway menerapkan kuota token
+   *  per jendela 12 jam WIB (reserve sebelum, settle sesudah panggilan). */
+  learnerId?: string | null;
   /** If true, do not fall back to graceful message on total failure; throw error instead */
   throwOnError?: boolean;
 }
@@ -79,6 +82,11 @@ export interface AiResponse {
   model: string;
   /** Chain-of-thought captured separately by reasoning models, when present */
   reasoning?: string;
+  /** True ketika learner melampaui kuota token per-jendela; provider tidak dipanggil */
+  isQuotaExceeded?: boolean;
+  /** ISO instan reset kuota berikutnya (jendela 12 jam WIB) */
+  quotaResetAt?: string;
+  quotaRemaining?: number;
   usage?: TokenUsage;
   toolCalls?: ToolCall[];
   finishReason?: string;

@@ -385,6 +385,10 @@ export interface SocraticDialogueResult {
   sentiment?: SocraticSentiment;
   /** true saat kelulusan/skor dari LLM ditolak karena melanggar invarian server (PRD §9.4) */
   llmProposalRejected?: boolean;
+  /** true saat kuota token per-jendela pembelajar habis; provider tidak dipanggil */
+  isQuotaExceeded?: boolean;
+  /** ISO instan reset kuota berikutnya (jendela 12 jam WIB) */
+  quotaResetAt?: string;
 }
 
 export async function continueSocraticDialogue(
@@ -685,7 +689,30 @@ Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
       responseFormat: { type: 'json_object' },
       requiredCapability: 'json',
       preferredProvider: 'xkiro',
+      learnerId: input.learnerId,
     });
+
+    if (response.isQuotaExceeded) {
+      return {
+        isCompleted: false,
+        score: 0.3,
+        hermesReply:
+          'Kuota AI kamu untuk periode ini sudah habis. Jawabanmu tetap saya catat, dan seluruh progres belajarmu tersimpan aman — silakan coba lagi setelah kuota ter-reset.',
+        feedback: 'Kuota pembelajar tercapai (jendela 12 jam). Tidak ada keputusan kelulusan yang dibuat.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: [],
+        persona,
+        provider: response.provider,
+        model: response.model,
+        isQuotaExceeded: true,
+        quotaResetAt: response.quotaResetAt,
+        sentiment: {
+          state: 'Tenang',
+          calm_score: 80,
+          cognitive_friction_detected: false,
+        },
+      };
+    }
 
     if (response.isGracefulFallback) {
       return {

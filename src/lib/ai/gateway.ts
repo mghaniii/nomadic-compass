@@ -24,6 +24,18 @@ import {
 } from "./providers";
 import { CircuitBreaker, globalCircuitBreaker } from "./circuit-breaker";
 import { QuotaGuard, globalQuotaGuard } from "./quota-guard";
+import {
+  getUserTokenLimit,
+  isLearnerQuotaExempt,
+  recordUserTokenUsage,
+  reserveUserTokens,
+  settleUserTokens,
+} from "./user-quota";
+
+// Estimasi token yang dipesan bila pemanggil tidak menentukan maxTokens.
+// Sengaja lebih kecil dari output umum (biasanya 600-1500) supaya tidak
+// menyikat kuota pembelajar dengan cadangan yang berlebihan.
+const USER_QUOTA_RESERVE_DEFAULT = 1200;
 
 export class AllAiProvidersFailedError extends Error {
   public readonly errors: Record<string, string>;
@@ -102,6 +114,36 @@ export class AiGateway {
 
     const failureDetails: Record<string, string> = {};
 
+    // Kuota per-learner: reserve SEBELUM provider dipanggil. Learner di
+    // QUOTA_EXEMPT_LEARNER_IDS (pemilik project) tetap dicatat tapi tidak dibatasi.
+    const learnerId = options.learnerId || null;
+    const quotaExempt = isLearnerQuotaExempt(learnerId);
+    let reservedTokens = 0;
+    if (learnerId && !quotaExempt) {
+      reservedTokens = options.maxTokens ?? USER_QUOTA_RESERVE_DEFAULT;
+      const reservation = await reserveUserTokens(learnerId, reservedTokens);
+      if (!reservation.allowed) {
+        await recordUserTokenUsage(learnerId, {
+          provider: "none",
+          model: "quota-exceeded",
+          capability,
+          totalTokens: 0,
+          status: "quota_exceeded",
+          errorDetails: `Limit ${getUserTokenLimit()} token per jendela 12 jam WIB tercapai`,
+        });
+        return {
+          content:
+            "Kuota AI kamu untuk periode ini sudah habis. Progres dan catatan belajarmu tetap tersimpan dengan aman. Silakan coba lagi setelah kuota ter-reset.",
+          provider: "cloudflare", // nominal
+          model: "quota-exceeded",
+          isQuotaExceeded: true,
+          quotaResetAt: reservation.resetAt,
+          quotaRemaining: reservation.remaining,
+          latencyMs: 0,
+        };
+      }
+    }
+
     for (const provider of candidates) {
       const adapter = this.adapters.get(provider);
       if (!adapter) continue;
@@ -138,6 +180,22 @@ export class AiGateway {
         const tokens = response.usage?.totalTokens ?? 0;
         this.quotaGuard.consumeQuota(provider, tokens);
 
+        if (learnerId) {
+          await recordUserTokenUsage(learnerId, {
+            provider,
+            model: response.model,
+            capability,
+            totalTokens: tokens,
+            latencyMs: response.latencyMs,
+            status: "success",
+          });
+          // Settle hanya bila provider melaporkan token aktual; bila tidak,
+          // reservasi tetap dipakai (jangan mengembalikan apa yang tak terukur).
+          if (!quotaExempt && response.usage?.totalTokens !== undefined) {
+            await settleUserTokens(learnerId, reservedTokens, tokens);
+          }
+        }
+
         return response;
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
@@ -147,7 +205,26 @@ export class AiGateway {
       }
     }
 
-    // 5. All providers failed - apply Graceful Degradation (PRD §3.1.4 & §3.1.5)
+    // 5. Audit + kembalikan reservasi: tidak ada provider yang melayani, jadi
+    // permintaan ini tidak boleh memakan jatah pembelajar.
+    if (learnerId && reservedTokens > 0 && !quotaExempt) {
+      await settleUserTokens(learnerId, reservedTokens, 0);
+    }
+    if (learnerId) {
+      await recordUserTokenUsage(learnerId, {
+        provider: "none",
+        model: "graceful-fallback",
+        capability,
+        totalTokens: 0,
+        status: "fallback",
+        errorDetails:
+          Object.entries(failureDetails)
+            .map(([provider, message]) => `${provider}: ${message}`)
+            .join("; ") || "all providers failed",
+      });
+    }
+
+    // 6. All providers failed - apply Graceful Degradation (PRD §3.1.4 & §3.1.5)
     if (options.throwOnError) {
       throw new AllAiProvidersFailedError(
         "Semua penyedia AI gagal merespons atau kuota habis.",

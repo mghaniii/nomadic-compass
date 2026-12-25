@@ -1612,8 +1612,10 @@ async function processMessage(
           // claimed a turn was persisted even when the UPDATE matched zero rows,
           // which is exactly how a silently-stuck dialogue looked healthy in logs.
 
-          // Persist real Hermes sentiment log to Supabase 'reflections' table
-          if (dialogueResult.sentiment) {
+          // Persist real Hermes sentiment log to Supabase 'reflections' table.
+          // Giliran kuota-habis bukan evaluasi (sentiment sintetis), jadi jangan
+          // menulis refleksi belajar darinya — sama seperti jalur web.
+          if (dialogueResult.sentiment && !dialogueResult.isQuotaExceeded) {
             const sent = dialogueResult.sentiment;
             const energy =
               sent.state === 'Tenang'
