@@ -3,8 +3,6 @@
 import React, { useState, useEffect } from 'react';
 import {
   X,
-  Zap,
-  CheckCircle2,
   Sparkles,
   Brain,
   ArrowRight,
@@ -12,31 +10,41 @@ import {
   Loader2,
   AlertCircle,
   HelpCircle,
-  ShieldCheck,
   Check,
   Flame,
   Award,
   RotateCcw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import type { ZenQuizMCQ, ZenQuizEssay } from '@/lib/ai/zen-quiz-generator';
 
 interface QuizModalProps {
   isOpen: boolean;
   onClose: () => void;
   topicId?: string;
   topicTitle?: string;
-  onCompleted?: (score: number, answer?: string) => void;
+  onCompleted?: (score: number, answer?: string, passed?: boolean) => void;
+}
+
+interface PublicQuizMCQ {
+  id: string;
+  question: string;
+  options: string[];
+}
+
+interface PublicQuizEssay {
+  id: string;
+  question: string;
+  rubric: string;
 }
 
 interface QuizData {
   topicId: string;
   topicTitle: string;
-  itemId: string;
+  attemptToken: string;
   retentionEstimate: number;
   questions: {
-    mcqs: ZenQuizMCQ[];
-    essay: ZenQuizEssay;
+    mcqs: PublicQuizMCQ[];
+    essay: PublicQuizEssay;
   };
 }
 
@@ -51,9 +59,14 @@ interface SubmissionResult {
     feedback: string;
     keyStrengths: string[];
     suggestions: string;
+    evaluationUnavailable?: boolean;
   };
   feedback: string;
   retentionEstimate: number;
+  practiceOnly?: boolean;
+  nglakoniVerified?: boolean;
+  evaluationUnavailable?: boolean;
+  persisted?: boolean;
 }
 
 export function ZenFocusQuizModal({
@@ -137,12 +150,9 @@ export function ZenFocusQuizModal({
 
     try {
       const payload = {
-        topicId: quizData.topicId,
-        itemId: quizData.itemId,
-        topicTitle: quizData.topicTitle,
+        attemptToken: quizData.attemptToken,
         mcqAnswers: selectedAnswers,
         essayAnswer,
-        questions: quizData.questions,
       };
 
       const res = await fetch('/api/horizon/recall', {
@@ -156,13 +166,17 @@ export function ZenFocusQuizModal({
         setResult(data);
         setStep(4); // Move to Result screen
         if (onCompleted) {
-          onCompleted(data.finalScore, essayAnswer);
+          onCompleted(data.finalScore, essayAnswer, Boolean(data.passed));
         }
       } else {
         alert(data.error || 'Gagal mengevaluasi kuis. Silakan coba lagi.');
       }
-    } catch (err: any) {
-      alert(err.message || 'Terjadi kesalahan saat mengevaluasi jawaban.');
+    } catch (err: unknown) {
+      alert(
+        err instanceof Error
+          ? err.message
+          : 'Terjadi kesalahan saat mengevaluasi jawaban.'
+      );
     } finally {
       setEvaluating(false);
     }
@@ -197,7 +211,12 @@ export function ZenFocusQuizModal({
       />
 
       {/* Modal Dialog Card */}
-      <div className="relative z-10 w-full max-w-2xl rounded-3xl border border-[#2d6a4f]/20 dark:border-white/10 bg-white dark:bg-[#101c1e] p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-200 text-[#16282d] dark:text-[#e5ede9]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Kuis Zen Focus Active Recall"
+        className="relative z-10 w-full max-w-2xl rounded-3xl border border-[#2d6a4f]/20 dark:border-white/10 bg-white dark:bg-[#101c1e] p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-200 text-[#16282d] dark:text-[#e5ede9]"
+      >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[#16282d]/08 dark:border-white/10 pb-4">
           <div className="flex items-center gap-3">
@@ -285,7 +304,6 @@ export function ZenFocusQuizModal({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-1.5 sm:gap-2">
                   {[0, 1, 2, 3].map((idx) => {
-                    const isPassedStep = idx < step;
                     const isCurrent = idx === step;
                     const isAnswered =
                       idx < 3
@@ -522,6 +540,12 @@ export function ZenFocusQuizModal({
                   <p className="mt-1 text-xs text-[#16282d]/70 dark:text-[#8ea5a0] max-w-md mx-auto leading-relaxed">
                     {result.passed
                       ? 'Penalaran Anda solid dan terintegrasi. Modul 03 (Ngroso) kini resmi selesai dan tercatat di Memory Vault.'
+                      : result.practiceOnly && result.nglakoniVerified === false
+                      ? 'Kuis tersimpan sebagai latihan. Selesaikan dulu Modul 02 (Nglakoni — karya fisik terverifikasi) sebelum Modul 03 (Ngroso) dapat disahkan.'
+                      : result.practiceOnly
+                      ? 'Ini kuis latihan saat layanan AI belum stabil. Hasil belum dihitung untuk kelulusan Modul 03; coba lagi saat AI tersedia.'
+                      : result.evaluationUnavailable
+                      ? 'Evaluasi esai belum dapat dilakukan karena layanan AI tidak tersedia. Skor esai dihitung 0 agar tidak memberi kelulusan palsu; silakan coba lagi.'
                       : 'Pemahaman konseptual atau elaborasi esai masih dapat ditingkatkan. Anda dapat meninjau kembali materi Sokratis dan mencoba lagi.'}
                   </p>
                 </div>
@@ -545,7 +569,7 @@ export function ZenFocusQuizModal({
                       Esai Hermes (40%)
                     </span>
                     <div className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
-                      {Math.round((result.essayResult?.score ?? 0.8) * 100)}% Evaluasi
+                      {Math.round((result.essayResult?.score ?? 0) * 100)}% Evaluasi
                     </div>
                     <span className="text-[11px] font-mono text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">
                       {result.passed ? 'Sintesis Kuat' : 'Perlu Detail'}
@@ -581,12 +605,7 @@ export function ZenFocusQuizModal({
                   {!result.passed && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setStep(0);
-                        setResult(null);
-                        setSelectedAnswers(new Array(quizData.questions.mcqs.length).fill(-1));
-                        setEssayAnswer('');
-                      }}
+                      onClick={() => loadQuiz(false)}
                       className="px-5 py-2.5 rounded-xl border border-[#16282d]/20 dark:border-white/10 text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] hover:bg-[#16282d]/05 dark:hover:bg-[#152327] transition-colors cursor-pointer"
                     >
                       Ulangi Kuis

@@ -500,14 +500,21 @@ export async function getHorizonDashboardData(
       fadingItems: [],
       quickSessionDuration: 'Siap dimulai',
     };
-    if (recallItemsRes.data && recallItemsRes.data.length > 0) {
+    // Bank soal Zen Focus (item_type mcq/essay) disimpan di recall_items tanpa
+    // tabel baru, tetapi bukan "kartu konsep" Memory Vault. Hanya baris
+    // quiz_pack/legacy yang ditampilkan sebagai kartu konsep.
+    const memoryVaultRows = (
+      (recallItemsRes.data as Array<Record<string, any>> | null) || []
+    ).filter((i) => !i.item_type || i.item_type === 'quiz_pack');
+
+    if (memoryVaultRows.length > 0) {
       const cleanConceptPrompt = (raw: string) =>
         (raw || '')
           .replace(/^(?:Zen Focus(?:\s+Active)?\s+Recall:\s*)/i, '')
           .replace(/^(?:Active Recall:\s*)/i, '')
           .trim();
 
-      const rawItems = recallItemsRes.data as Array<Record<string, any>>;
+      const rawItems = memoryVaultRows;
       const items = rawItems.map((i: any) => {
         const decay = calculateEbbinghausRetention({
           lastReviewedAt: i.last_reviewed_at,

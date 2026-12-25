@@ -4,7 +4,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type {
   HorizonDashboardData,
   SubmitReflectionPayload,
-  SubmitRecallAnswerPayload,
   SubmitProofPayload,
 } from '@/lib/horizon/types';
 import { getDefaultHorizonDashboardData, isMetadataOnlyReflection, isZenQuizReflection } from '@/lib/horizon/service';
@@ -254,89 +253,6 @@ export function useHorizonData(userName?: string) {
     []
   );
 
-  const submitRecallAnswer = useCallback(
-    async (itemId: string, userAnswer: string, score: number, feedback?: string) => {
-      const passed = score >= 0.70;
-      const retentionPercent = passed
-        ? Math.max(85, Math.round(score * 100))
-        : Math.round(score * 100);
-
-      // 1. Immediate optimistic update
-      setData((prev) => {
-        const itemInFading = prev.memoryVault.fadingItems.find((item) => item.id === itemId);
-        const itemInPreserved = prev.memoryVault.preservedItems.find((item) => item.id === itemId);
-        const baseItem = itemInFading || itemInPreserved || {
-          id: itemId,
-          conceptTitle: "Konsep Inti Teruji",
-          retentionPercent,
-          category: passed ? ("preserved" as const) : ("fading" as const),
-        };
-
-        const updatedItem = {
-          ...baseItem,
-          retentionPercent,
-          category: passed ? ("preserved" as const) : ("fading" as const),
-        };
-
-        let updatedPreserved = [...prev.memoryVault.preservedItems];
-        let updatedFading = [...prev.memoryVault.fadingItems];
-
-        if (passed) {
-          updatedFading = updatedFading.filter((item) => item.id !== itemId);
-          const pIdx = updatedPreserved.findIndex((item) => item.id === itemId);
-          if (pIdx >= 0) {
-            updatedPreserved[pIdx] = updatedItem;
-          } else {
-            updatedPreserved = [updatedItem, ...updatedPreserved];
-          }
-        } else {
-          const fIdx = updatedFading.findIndex((item) => item.id === itemId);
-          if (fIdx >= 0) {
-            updatedFading[fIdx] = updatedItem;
-          } else {
-            updatedFading = [updatedItem, ...updatedFading];
-          }
-        }
-
-        return {
-          ...prev,
-          memoryVault: {
-            ...prev.memoryVault,
-            preservedCount: updatedPreserved.length,
-            fadingCount: updatedFading.length,
-            preservedItems: updatedPreserved,
-            fadingItems: updatedFading,
-            quickSessionDuration: updatedFading.length === 0 ? "Siap dimulai" : "~3 mnt",
-          },
-        };
-      });
-
-      // 2. Persist to API route
-      try {
-        const payload: SubmitRecallAnswerPayload = {
-          itemId,
-          userAnswer,
-          score,
-          feedback,
-        };
-
-        await fetch('/api/horizon/recall', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-
-        // Trigger background sync to ensure full alignment with Supabase
-        debouncedFetch();
-        return true;
-      } catch (err) {
-        console.warn('[useHorizonData] Background sync note:', err);
-        return true;
-      }
-    },
-    [debouncedFetch]
-  );
-
   const submitProof = useCallback(
     async (mediaUrl: string, notes?: string, missionId?: string) => {
       // 1. Immediate optimistic update
@@ -378,7 +294,6 @@ export function useHorizonData(userName?: string) {
     error,
     refetch: fetchData,
     submitReflection,
-    submitRecallAnswer,
     submitProof,
   };
 }

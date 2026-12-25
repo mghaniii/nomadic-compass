@@ -3,24 +3,18 @@
 import React, { useState } from 'react';
 import {
   Brain,
-  Sparkles,
   Mic,
   CheckSquare,
   Square,
-  Send,
-  Loader2,
-  HelpCircle,
   Clock,
   CheckCircle2,
   Zap,
-  Info,
-  ShieldCheck,
   ChevronDown,
   ChevronUp,
   Landmark,
 } from 'lucide-react';
 import type { WorkspaceModuleData } from './types';
-import { toast } from '@/components/ui/app-toast';
+import { ZenFocusQuizModal } from '@/components/horizon/zen-focus-quiz-modal';
 
 interface WorkspaceActiveStateProps {
   moduleData: WorkspaceModuleData;
@@ -37,9 +31,9 @@ export function WorkspaceActiveState({
   onAudioAnswer,
   onCompleted,
 }: WorkspaceActiveStateProps) {
-  const [answer, setAnswer] = useState('');
-  const [submitting, setSubmitting] = useState(false);
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
+  const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [quizPassed, setQuizPassed] = useState(false);
   const [showFormulaDetails, setShowFormulaDetails] = useState(false);
   const [checklistState, setChecklistState] = useState<Record<string, boolean>>({});
 
@@ -55,49 +49,15 @@ export function WorkspaceActiveState({
   const totalCount = checklistItems.length;
   const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
-  const charCount = answer.trim().length;
-  const isMinCharMet = charCount >= 10;
-
   const toggleCheck = (id: string) => {
     setChecklistState((prev) => ({ ...prev, [id]: !prev[id] }));
   };
 
-  const handleTextSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isMinCharMet) {
-      toast.error('Jawaban minimal 10 karakter untuk dianalisis oleh Hermes.');
-      return;
-    }
-
-    setSubmitting(true);
-    try {
-      const res = await fetch('/api/horizon/recall', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topicId: topicId || '00000000-0000-0000-0000-000000000001',
-          itemId: topicId || '00000000-0000-0000-0000-000000000001',
-          userAnswer: answer.trim(),
-          score: 0.95,
-          feedback: 'Sintesis pemahaman Active Recall Anda terverifikasi komprehensif oleh Hermes.',
-        }),
-      });
-
-      if (!res.ok) {
-        throw new Error('Gagal mengirim evaluasi Active Recall.');
-      }
-
-      setSubmittedSuccess(true);
-      toast.success('Evaluasi Active Recall Berhasil Diselesaikan!');
-      if (onCompleted) {
-        setTimeout(() => {
-          onCompleted();
-        }, 800);
-      }
-    } catch (err) {
-      toast.error((err as Error).message);
-    } finally {
-      setSubmitting(false);
+  const handleCloseQuiz = () => {
+    setIsQuizOpen(false);
+    if (quizPassed) {
+      setQuizPassed(false);
+      if (onCompleted) onCompleted();
     }
   };
 
@@ -172,41 +132,19 @@ export function WorkspaceActiveState({
           <div className="flex items-center gap-3 rounded-xl bg-[#cbead9] dark:bg-[#1b4332] p-4 text-xs text-[#496457] dark:text-[#95d5b2] font-bold shadow-2xs">
             <CheckCircle2 className="h-5 w-5 shrink-0" />
             <div>
-              <span>Jawaban Anda telah terverifikasi oleh Hermes!</span>
+              <span>Kuis Zen Focus lulus dan Modul 03 terverifikasi!</span>
               <p className="text-[11px] font-normal text-[#424849] dark:text-[#e5ede9] pt-0.5">
                 Stabilitas memori Anda kini telah ditingkatkan ke kondisi maksimal (100% Fresh).
               </p>
             </div>
           </div>
         ) : (
-          <form onSubmit={handleTextSubmit} className="flex flex-col gap-3 pt-1">
-            <div className="flex items-center justify-between">
-              <label htmlFor="active-recall-input" className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] flex items-center gap-1.5">
-                <span>Konstruksi Jawaban Anda (Eksplorasi Sintesis Mandiri):</span>
-              </label>
-              <div className="flex items-center gap-1.5 text-[11px]">
-                <span className={`font-semibold ${isMinCharMet ? 'text-[#496457] dark:text-[#95d5b2]' : 'text-[#ba1a1a] dark:text-red-400'}`}>
-                  {charCount} / 8000 karakter
-                </span>
-                {!isMinCharMet && (
-                  <span className="text-[#ba1a1a] dark:text-red-400 text-[10px] hidden sm:inline">
-                    (min. 10 karakter)
-                  </span>
-                )}
-              </div>
-            </div>
-
-            <textarea
-              id="active-recall-input"
-              rows={4}
-              required
-              value={answer}
-              onChange={(e) => setAnswer(e.target.value)}
-              placeholder={`Jelaskan dengan alur logika Anda sendiri bagaimana konsep ${topicTitle} diterapkan pada karya fisik...`}
-              className="w-full rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#152327] p-3.5 text-xs text-[#16282d] dark:text-[#e5ede9] placeholder:text-[#73787a] focus:border-[#496457] dark:focus:border-[#52b788] focus:outline-none focus:ring-1 focus:ring-[#496457] shadow-inner leading-relaxed transition-all"
-            />
-
-            {/* Action Bar */}
+          <div className="flex flex-col gap-3 pt-1">
+            <p className="text-xs text-[#424849] dark:text-[#8ea5a0] leading-relaxed">
+              Uji retensi Anda lewat <strong>Kuis Zen Focus</strong>: 3 soal pilihan ganda
+              dan 1 soal esai yang dinilai di server. Modul 03 baru disahkan setelah
+              Modul 02 (Nglakoni) terverifikasi dan kuis memenuhi ambang kelulusan.
+            </p>
             <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
               {onAudioAnswer ? (
                 <button
@@ -221,24 +159,15 @@ export function WorkspaceActiveState({
               ) : <div />}
 
               <button
-                type="submit"
-                disabled={submitting || !isMinCharMet}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-[#16282d] dark:bg-[#2d6a4f] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#2c3e43] dark:hover:bg-[#1b4332] transition-colors shadow-2xs disabled:opacity-50 cursor-pointer ml-auto"
+                type="button"
+                onClick={() => setIsQuizOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#16282d] dark:bg-[#2d6a4f] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#2c3e43] dark:hover:bg-[#1b4332] transition-colors shadow-2xs cursor-pointer ml-auto"
               >
-                {submitting ? (
-                  <>
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#cbead9]" />
-                    <span>Mengevaluasi Sintesis...</span>
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-3.5 w-3.5 text-[#cbead9]" />
-                    <span>Kirim Jawaban &amp; Selesaikan Modul</span>
-                  </>
-                )}
+                <Brain className="h-3.5 w-3.5 text-[#cbead9]" />
+                <span>Mulai Kuis Zen Focus</span>
               </button>
             </div>
-          </form>
+          </div>
         )}
       </div>
 
@@ -341,6 +270,21 @@ export function WorkspaceActiveState({
           <span className="font-semibold text-[#496457] dark:text-[#95d5b2]">Konsolidasi Sinaptik</span>
         </div>
       </div>
+
+      {isQuizOpen && (
+        <ZenFocusQuizModal
+          isOpen={isQuizOpen}
+          onClose={handleCloseQuiz}
+          topicId={topicId}
+          topicTitle={topicTitle}
+          onCompleted={(_score, _answer, passed) => {
+            if (passed) {
+              setSubmittedSuccess(true);
+              setQuizPassed(true);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }

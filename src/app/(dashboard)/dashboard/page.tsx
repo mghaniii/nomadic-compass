@@ -71,7 +71,6 @@ export default function DashboardPage() {
     isInitialLoading,
     refetch,
     submitReflection,
-    submitRecallAnswer,
     submitProof,
   } = useHorizonData(fallbackUserName);
 
@@ -319,12 +318,7 @@ export default function DashboardPage() {
           isOpen={isQuizOpen}
           onClose={() => setIsQuizOpen(false)}
           topicTitle={activeQuizItem.title}
-          onCompleted={(score, answerText) => {
-            const finalText =
-              answerText && answerText.trim().length > 0
-                ? answerText.trim()
-                : "Refleksi nalar mandiri";
-            submitRecallAnswer(activeQuizItem.id, finalText, score);
+          onCompleted={() => {
             refetch();
           }}
         />

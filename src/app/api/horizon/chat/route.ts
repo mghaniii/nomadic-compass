@@ -29,6 +29,10 @@ import {
 import type { ActiveTopicCandidate } from '@/lib/horizon/active-topic';
 import { logSocraticSync } from '@/lib/horizon/sync-log';
 import {
+  isMetadataOnlyReflection,
+  isZenQuizReflection,
+} from '@/lib/horizon/service';
+import {
   evaluateCircadianSchedule,
   getQuietHoursSoftReply,
 } from '@/lib/horizon/circadian-guard';
@@ -313,23 +317,43 @@ export async function GET(req: Request) {
       session.db
         .from('reflections')
         .select(
-          'id, difficulty_rating, confidence_rating, energy_level, created_at'
+          'id, reflection_notes, difficulty_rating, confidence_rating, energy_level, created_at'
         )
         .eq('topic_id', activeTopic.id)
         .eq('learner_id', session.learnerId)
         .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
+        .limit(20),
       session.db
         .from('recall_items')
-        .select('id, prompt, retention_estimate, status, next_review_at')
+        .select('id, prompt, retention_estimate, status, next_review_at, item_type')
         .eq('topic_id', activeTopic.id)
         .eq('learner_id', session.learnerId),
     ]);
 
     const evalRecord = evalRes.data;
     const mission = missionRes.data;
-    const reflection = reflectionRes.data;
+    const reflectionRows = (
+      Array.isArray(reflectionRes.data)
+        ? reflectionRes.data
+        : reflectionRes.data
+          ? [reflectionRes.data]
+          : []
+    ) as Array<{
+      id: string;
+      reflection_notes: string | null;
+      difficulty_rating: number | null;
+      confidence_rating: number | null;
+      energy_level: number | null;
+      created_at: string;
+    }>;
+    // Refleksi kuis/metadata sistem bukan refleksi belajar mandiri; jangan
+    // sampai membuka tahap Ngroso atau dianggap hasReflection.
+    const reflection =
+      reflectionRows.find(
+        (row) =>
+          !isZenQuizReflection(row.reflection_notes) &&
+          !isMetadataOnlyReflection(row.reflection_notes)
+      ) ?? null;
     const recallItems = recallRes.data;
 
     // 4. Extract subtopics from ai_modules Modul 01
@@ -475,7 +499,10 @@ export async function GET(req: Request) {
           ? 'ready'
           : 'locked';
 
-    const items = recallItems || [];
+    // Bank soal (item_type mcq/essay) tidak dihitung sebagai kartu recall.
+    const items = (recallItems || []).filter(
+      (item) => !item.item_type || item.item_type === 'quiz_pack'
+    );
     const avgRetention =
       items.length > 0
         ? Math.round(
@@ -495,7 +522,11 @@ export async function GET(req: Request) {
       (item) => item.next_review_at && item.next_review_at <= nowIso
     ).length;
 
-    const isNgrosoUnlocked = isNglakoniVerified || !!reflection;
+    // Tahap 03 (Ngroso) resmi terbuka hanya setelah Modul 02 (Nglakoni)
+    // terverifikasi. Kuis Zen Focus tetap bisa dikerjakan kapan saja sebagai
+    // latihan, tetapi tidak mengesahkan Modul 03 sebelum gate ini terpenuhi.
+    const isNgrosoUnlocked = isNglakoniVerified;
+    const hasReflection = isNgrosoUnlocked && !!reflection;
 
     const pedagogicalFlow = {
       ngerti: {
@@ -514,8 +545,8 @@ export async function GET(req: Request) {
       },
       ngroso: {
         isUnlocked: isNgrosoUnlocked,
-        hasReflection: !!reflection,
-        confidenceRating: reflection?.confidence_rating || null,
+        hasReflection,
+        confidenceRating: hasReflection ? reflection?.confidence_rating || null : null,
         retentionRate: avgRetention,
         activeRecallCount: items.length,
         dueReviewCount: dueReviews,
@@ -777,6 +808,9 @@ export async function POST(req: Request) {
     });
 
     const isCompleted = Boolean(dialogueResult.isCompleted);
+    // Giliran kuota-habis: pesan pembelajar tetap tersimpan, tapi balasannya
+    // bukan evaluasi — jangan polusi refleksi/CRM dengannya.
+    const isQuotaTurn = Boolean(dialogueResult.isQuotaExceeded);
 
     // 6. Simpan giliran dan enqueue kandidat secara atomik. Respons HTTP baru
     // dikirim setelah transaksi durable selesai; worker adalah otoritas kelulusan.
@@ -884,57 +918,61 @@ export async function POST(req: Request) {
       );
     }
 
-    // 7. Pencatatan ganda ke reflections dan CRM messages (best-effort)
-    try {
-      const sent = dialogueResult.sentiment;
-      const energy =
-        sent?.state === 'Tenang'
-          ? 5
-          : sent?.state === 'Lelah'
-            ? 2
-            : sent?.state === 'Overwhelmed'
+    // 7. Pencatatan ganda ke reflections dan CRM messages (best-effort).
+    // Dilewati untuk giliran kuota-habis: balasannya bukan evaluasi, jadi
+    // tidak boleh menulis refleksi belajar darinya.
+    if (!isQuotaTurn) {
+      try {
+        const sent = dialogueResult.sentiment;
+        const energy =
+          sent?.state === 'Tenang'
+            ? 5
+            : sent?.state === 'Lelah'
               ? 2
-              : 4;
-      const diff = sent?.cognitive_friction_detected ? 4 : 2;
-      const conf = Math.min(
-        5,
-        Math.max(1, Math.round(dialogueResult.score * 5))
-      );
-      const emotionTag = sent?.state
-        ? `[Emosi: ${sent.state}] [Calm: ${sent.calm_score}%] `
-        : '';
+              : sent?.state === 'Overwhelmed'
+                ? 2
+                : 4;
+        const diff = sent?.cognitive_friction_detected ? 4 : 2;
+        const conf = Math.min(
+          5,
+          Math.max(1, Math.round(dialogueResult.score * 5))
+        );
+        const emotionTag = sent?.state
+          ? `[Emosi: ${sent.state}] [Calm: ${sent.calm_score}%] `
+          : '';
 
-      await session.db.from('reflections').insert({
-        learner_id: session.learnerId,
-        topic_id: activeTopic.id,
-        reflection_notes: `${emotionTag}[Analisis Hermes Web]: ${dialogueResult.feedback}`,
-        difficulty_rating: diff,
-        confidence_rating: conf,
-        energy_level: energy,
-      });
-
-      // Cerminkan giliran ini ke percakapan CRM milik learner sendiri
-      // (identitas WhatsApp → kontak → percakapan). Blok sebelumnya menulis ke
-      // conversation terbaru milik akun, sehingga dialog seorang learner bisa
-      // mendarat di thread kontak lain.
-      const targetConversationId = await resolveLearnerConversationId(
-        session.db,
-        {
-          learnerId: session.learnerId,
-          accountId: session.accountId,
-        }
-      );
-
-      if (targetConversationId) {
-        await mirrorDialogTurn(session.db, {
-          accountId: session.accountId,
-          conversationId: targetConversationId,
-          learnerText: messageText,
-          hermesText: dialogueResult.hermesReply,
+        await session.db.from('reflections').insert({
+          learner_id: session.learnerId,
+          topic_id: activeTopic.id,
+          reflection_notes: `${emotionTag}[Analisis Hermes Web]: ${dialogueResult.feedback}`,
+          difficulty_rating: diff,
+          confidence_rating: conf,
+          energy_level: energy,
         });
+
+        // Cerminkan giliran ini ke percakapan CRM milik learner sendiri
+        // (identitas WhatsApp → kontak → percakapan). Blok sebelumnya menulis ke
+        // conversation terbaru milik akun, sehingga dialog seorang learner bisa
+        // mendarat di thread kontak lain.
+        const targetConversationId = await resolveLearnerConversationId(
+          session.db,
+          {
+            learnerId: session.learnerId,
+            accountId: session.accountId,
+          }
+        );
+
+        if (targetConversationId) {
+          await mirrorDialogTurn(session.db, {
+            accountId: session.accountId,
+            conversationId: targetConversationId,
+            learnerText: messageText,
+            hermesText: dialogueResult.hermesReply,
+          });
+        }
+      } catch (logErr) {
+        console.warn('[Socratic Chat] CRM sync note:', logErr);
       }
-    } catch (logErr) {
-      console.warn('[Socratic Chat] CRM sync note:', logErr);
     }
 
     return NextResponse.json({
@@ -955,6 +993,10 @@ export async function POST(req: Request) {
           jobId: persistedTurn.jobId || undefined,
           authoritative: Boolean(persistedTurn.isCompleted),
         },
+        // Kuota habis: dipakai UI untuk menandai balasan ini (bukan error —
+        // pembelajar tidak perlu "mengirim ulang", hanya menunggu reset).
+        quotaExceeded: isQuotaTurn || undefined,
+        quotaResetAt: dialogueResult.quotaResetAt,
         timestamp: new Date().toISOString(),
       },
     });

@@ -408,11 +408,13 @@ interface ActiveTopicState {
 interface SocraticDialogViewProps {
   initialTopicId?: string;
   initialRefContext?: string;
+  initialOpenQuiz?: boolean;
 }
 
 export function SocraticDialogView({
   initialTopicId,
   initialRefContext,
+  initialOpenQuiz = false,
 }: SocraticDialogViewProps = {}) {
   const [activePersona, setActivePersona] = useState<PersonaType>('sokratis');
   const [activeTopic, setActiveTopic] = useState<ActiveTopicState | null>(null);
@@ -432,7 +434,7 @@ export function SocraticDialogView({
   const [inputMessage, setInputMessage] = useState(initialRefContext ?? '');
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
+  const [isQuizModalOpen, setIsQuizModalOpen] = useState(initialOpenQuiz);
 
   // Executive Persona Dropdown Menu State
   const [isPersonaMenuOpen, setIsPersonaMenuOpen] = useState(false);
@@ -1911,14 +1913,14 @@ export function SocraticDialogView({
           onClose={() => setIsQuizModalOpen(false)}
           topicId={activeTopic?.id || selectedTopicId || undefined}
           topicTitle={activeTopic?.title}
-          onCompleted={async (score) => {
-            if (score >= 0.7) {
+          onCompleted={async (_score, _answer, passed) => {
+            if (passed) {
               toast.success(
                 'Retensi nalar tervalidasi! Modul 03 (Ngroso) paripurna.'
               );
             } else {
               toast.info(
-                'Refleksi nalar tersimpan. Pelajari kembali materi untuk memperkuat ingatan.'
+                'Hasil kuis tersimpan. Modul 03 baru disahkan bila Modul 02 (Nglakoni) terverifikasi dan skor memenuhi ambang.'
               );
             }
             await fetchHistory(activeTopic?.id || selectedTopicId || undefined);
