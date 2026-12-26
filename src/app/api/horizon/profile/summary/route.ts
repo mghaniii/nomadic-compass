@@ -1,6 +1,10 @@
 import { NextResponse } from 'next/server';
 import { learningSession, learningFailure } from '@/lib/nglakoni/server';
 import { calculateEbbinghausRetention } from '@/lib/horizon/ebbinghaus';
+import {
+  ensureSubtopicRecallCards,
+  computeRecallDue,
+} from '@/lib/horizon/active-recall-service';
 
 export async function GET(request: Request) {
   try {
@@ -25,12 +29,13 @@ export async function GET(request: Request) {
       db
         .from('recall_items')
         .select(
-          'last_reviewed_at, created_at, stability_hours, retention_estimate'
+          'id, topic_id, prompt, subtopic, item_type, last_reviewed_at, created_at, stability_hours, retention_estimate, next_review_at, last_review_source'
         )
-        .eq('learner_id', learnerId),
+        .eq('learner_id', learnerId)
+        .eq('item_type', 'quiz_pack'),
       db
         .from('topics')
-        .select('id, title, desired_outcome')
+        .select('id, title, desired_outcome, ai_modules')
         .eq('learner_id', learnerId)
         .eq('status', 'active')
         .order('last_activated_at', { ascending: false, nullsFirst: false })
@@ -56,19 +61,69 @@ export async function GET(request: Request) {
         .eq('learner_id', learnerId),
     ]);
 
-    // 1. Calculate Average Retention
-    let averageRetention = 85; // default fallback if no recall items yet
-    if (recallItemsRes.data && recallItemsRes.data.length > 0) {
-      const sumRetention = recallItemsRes.data.reduce((acc, item) => {
-        const decay = calculateEbbinghausRetention({
-          lastReviewedAt: item.last_reviewed_at,
-          createdAt: item.created_at,
-          stabilityHours: item.stability_hours,
-          baseRetention: item.retention_estimate,
+    // 1. Calculate Average Retention — hanya dari kartu Active Recall
+    // (item_type='quiz_pack'); bank soal (mcq/essay) tidak dihitung.
+    const activeTopicRow = activeTopicRes.data as
+      | { id: string; title?: string | null; ai_modules?: unknown }
+      | null;
+    let cardRows: Array<Record<string, unknown>> = (
+      (recallItemsRes.data ?? []) as Array<Record<string, unknown>>
+    ).filter((row) => (row.item_type ?? 'quiz_pack') === 'quiz_pack');
+    if (activeTopicRow?.id) {
+      const ensured = await ensureSubtopicRecallCards(db, learnerId, {
+        id: activeTopicRow.id,
+        title: activeTopicRow.title ?? undefined,
+        ai_modules: activeTopicRow.ai_modules,
+      });
+      const cardMap = new Map<string, Record<string, unknown>>();
+      for (const row of cardRows) cardMap.set(String(row.id), row);
+      for (const card of ensured) {
+        if (card.item_type && card.item_type !== 'quiz_pack') continue;
+        cardMap.set(String(card.id), {
+          ...(cardMap.get(String(card.id)) ?? {}),
+          ...card,
         });
+      }
+      cardRows = Array.from(cardMap.values());
+    }
+
+    let averageRetention = 0;
+    let dueReviewCount = 0;
+    if (cardRows.length > 0) {
+      const nowMs = Date.now();
+      const sumRetention = cardRows.reduce((acc, item) => {
+        const decay = calculateEbbinghausRetention({
+          lastReviewedAt:
+            typeof item.last_reviewed_at === 'string'
+              ? item.last_reviewed_at
+              : null,
+          createdAt:
+            typeof item.created_at === 'string' ? item.created_at : null,
+          stabilityHours:
+            typeof item.stability_hours === 'number'
+              ? item.stability_hours
+              : null,
+          baseRetention:
+            typeof item.retention_estimate === 'number'
+              ? item.retention_estimate
+              : null,
+          referenceNowMs: nowMs,
+        });
+        if (
+          computeRecallDue({
+            isPreserved: decay.isPreserved,
+            nextReviewAt:
+              typeof item.next_review_at === 'string'
+                ? item.next_review_at
+                : null,
+            nowMs,
+          })
+        ) {
+          dueReviewCount += 1;
+        }
         return acc + decay.retentionPercent;
       }, 0);
-      averageRetention = Math.round(sumRetention / recallItemsRes.data.length);
+      averageRetention = Math.round(sumRetention / cardRows.length);
     }
 
     // 2. Calculate Active Streak
@@ -143,6 +198,7 @@ export async function GET(request: Request) {
         stats: {
           verifiedProofs: proofsRes.count ?? 0,
           averageRetention,
+          dueReviewCount,
           streakDays,
           indexedDocuments: sources.length,
           indexedChunks: chunksCountRes.count ?? 0,

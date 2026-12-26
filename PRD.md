@@ -1382,6 +1382,18 @@ Learner identity comes from trusted context.
 Sejak FTR-20261225-02 kuis dilayani dari bank soal adaptif dan dinilai di server;
 skor tidak lagi diterima dari client. Lihat 7.3.1.
 
+### `start_zen_focus_quiz(topicId?, topicTitle?)`
+
+Revisi fitur (Fase 1, Chat Web `/inbox` saja): memulai kuis Zen Focus dari chat
+lewat native function calling (`requiredCapability: 'tools'`). Argumen
+divalidasi Zod, kepemilikan topik diverifikasi server dari `learnerId` sesi;
+tanpa `topicId` dipakai topik aktif chat (bukan topik terbaru DB). Hasil tool
+hanya memuat ringkasan aman untuk model — `attemptToken` dan kunci jawaban
+tidak pernah dikirim ke LLM, melainkan dikembalikan ke client lewat `data.quiz`
+untuk membuka modal kuis. Turn tool dicatat sebagai turn non-belajar
+(`non_scoring`, `turn_kind: 'tool_action'`) tanpa RPC Sokratis/refleksi/deep
+evaluation. Lihat 7.3.1.
+
 ### `search_neuroscience_hybrid(query)`
 
 Performs:
@@ -1552,6 +1564,18 @@ Constants must live in configuration.
 No scattered magic numbers.
 
 Implementasi bank soal, adaptive recall, dan penilaian kuis: lihat 7.3.1 (FTR-20261225-02).
+
+### Model Dua Lapisan — Active Recall per Subtopik vs Kuis Zen Focus
+
+Sejak revisi arsitektur Active Recall per subtopik, tabel `recall_items` menampung dua lapisan yang dipisahkan secara eksplisit:
+
+1. **Active Recall per Subtopik** — baris `item_type='quiz_pack'`, 1 kartu per subtopik Modul 01 pada tiap topik (`content_hash` deterministik via `hashSubtopicCard`). State per subtopik: `retention_estimate`, `stability_hours`, `last_reviewed_at`, `next_review_at`, `status`, `last_review_source`. Inilah sumber kebenaran metrik `activeRecallCount`, `retentionRate`, dan `dueReviewCount` di chat, dashboard, dan profile summary. Kartu dibuat lazy + idempotent via `ensureSubtopicRecallCards` (state awal: retensi 0.45, stabilitas 24 jam, status `fog`, review segera due). Quick review per subtopik lewat `POST /api/horizon/recall/active`: jawaban dinilai AI di server (fail-closed), state diperbarui dengan formula Ebbinghaus yang sama, dan `next_review_at` disusun pada ambang Terjaga (70%) via `calculateNextReviewAt`.
+
+2. **Kuis Zen Focus (4 soal: 3 MCQ + 1 esai)** — baris `item_type='mcq'`/`'essay'` (bank soal adaptif), dinilai sepenuhnya di server, mengesahkan Modul 03 lewat gate Modul 02. Bank soal **tidak pernah** dihitung sebagai kartu Active Recall / Memory Vault. Setiap soal diberi tag `subtopic` akurat dari generator; hasil attempt diagregasi per subtopik (`aggregateSubtopicUpdates`) dan memperbarui kartu terkait secara atomik di RPC `zen_quiz_finalize` (parameter baru `p_subtopics JSONB`), sehingga kuis dan Active Recall saling terhubung tanpa dicampur.
+
+Ambat: retensi Terjaga kuat ≥ 70% (`PRESERVED_THRESHOLD`), Memudar < 70%, Memory Fog < 60% (`MEMORY_FOG_THRESHOLD`). `postRetention = score ≥ 0.70 ? 1.0 : max(MIN_RETENTION_FLOOR, score)`; `postStability = calculateNextStability(...)`.
+
+Migrasi skema: `supabase/migrations/045_active_recall_subtopic.sql` (non-destruktif: `ADD COLUMN IF NOT EXISTS` + `DROP`/`CREATE FUNCTION` + `GRANT` eksekusi hanya `service_role`).
 
 ---
 
@@ -2247,6 +2271,18 @@ tightening, dan RPC.
   `attemptToken` HMAC bertanda tangan (TTL 2 jam; `ZEN_QUIZ_ATTEMPT_SECRET`,
   fallback `SUPABASE_SERVICE_ROLE_KEY` di non-production) berisi `attemptId`,
   `learnerId`, `topicId`, dan `itemIds`.
+- **Mulai kuis dari chat:** pesan dengan intent kuis (gate deterministik) boleh
+  memakai tool `start_zen_focus_quiz` (maks. 2 call/turn, default
+  `MAX_HERMES_TOOL_CALLS`); tanpa topik eksplisit kuis memakai topik aktif chat.
+  Bila provider tidak mendukung tool / model tidak memanggil tool / kuota habis,
+  chat jatuh ke jalur JSON Sokratis lama. Balasan konfirmasi punya fallback
+  deterministik; UI `/inbox` langsung membuka `ZenFocusQuizModal` dari
+  `data.quiz` tanpa GET ulang.
+- **Review jawaban pasca-submit:** response sukses POST `/api/horizon/recall`
+  menambahkan `mcqReview` (pilihan learner vs kunci, `isCorrect`, penjelasan)
+  dan `essayReview` (`keyPoints`, `feedback`, `keyStrengths`, `suggestions`).
+  Field review ini tidak pernah muncul di GET, `data.quiz` chat, maupun konteks
+  LLM — hanya setelah `attemptToken` valid + item milik learner + submit.
 
 #### Penilaian Server & Gate Modul 02
 
@@ -2288,6 +2324,15 @@ tightening, dan RPC.
 - `src/lib/ai/zen-quiz-generator.ts`
 - `src/components/horizon/zen-focus-quiz-modal.tsx`
 - `src/components/workspace/workspace-active-state.tsx`
+
+#### Active Recall per Subtopik & Update Kartu dari Kuis
+
+- **Pemisahan lapisan:** kartu Active Recall = baris `recall_items` `item_type='quiz_pack'` (1 per subtopik topik); bank soal kuis (`mcq`/`essay`) tidak pernah dianggap kartu dan tidak muncul di Memory Vault / metrik ngroso.
+- **Sinkronisasi kartu:** `ensureSubtopicRecallCards` dipanggil best-effort saat `startZenFocusQuiz`, `GET /api/horizon/chat` (topik aktif), `GET /api/horizon/recall/active`, dashboard, dan profile summary — 1 kartu per subtopik Modul 01, idempotent, tanpa backfill manual.
+- **Submit kuis memperbarui kartu subtopik:** `POST /api/horizon/recall` mengirim `p_subtopics JSONB` ke RPC `zen_quiz_finalize` (signature 9 argumen, migrasi `045_active_recall_subtopic.sql`). Setiap entri berisi `{ subtopic, contentHash, prompt, rubric, postStability, postRetention, nextReviewAt }`; RPC cocokkan kartu via `content_hash` atau `lower(subtopic)`, update atomik (`retention_estimate`, `stability_hours`, `status`, `last_reviewed_at`, `next_review_at`, `last_review_source='zen_quiz'`), atau insert kartu baru bila belum ada. Idempotensi `attempt_id` dipertahankan. Respons POST menambah field opsional `subtopicUpdates` (`{ subtopic, score, retention, retentionPercent, stabilityHours, status, statusCategory, nextReviewAt }`).
+- **Quick Active Recall per subtopik:** `GET/POST /api/horizon/recall/active?topicId=...` — GET daftar kartu tanpa rubric/kunci; POST `{ cardId, answer }` dievaluasi AI via `evaluateActiveRecallAnswer` (Zod strict, fail-closed 503 bila gagal/kuota/output invalid, state tidak berubah), lalu RPC `active_recall_review_finalize` update satu kartu + `recall_events`. Rate limit per learner; `learnerId` dari sesi untuk kuota.
+- **Jadwal review:** `next_review_at = now + stability_hours × ln(1 / 0.70)` (minimum 1 jam) lewat `calculateNextReviewDelayHours` / `calculateNextReviewAt` di `ebbinghaus.ts`, sehingga kartu baru segera due dan `dueReviewCount` bermakna.
+- **Berkas terkait tambahan:** `supabase/migrations/045_active_recall_subtopic.sql`, `src/lib/horizon/active-recall-service.ts`, `src/lib/horizon/active-recall-types.ts`, `src/lib/ai/active-recall-evaluator.ts`, `src/app/api/horizon/recall/active/route.ts`, `src/components/horizon/active-recall-modal.tsx`.
 
 ---
 
