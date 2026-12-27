@@ -1,5 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createServer, type Server } from 'node:net';
@@ -88,18 +94,23 @@ describe('readHermesConfig — parser YAML minimal', () => {
     expect(config!.externalSkillDirs).toEqual(['/opt/nomadic/skills']);
   });
 
-  it('membaca config asli repo tanpa error', () => {
-    process.env.HERMES_CONFIG_PATH = resolve(
-      __dirname,
-      '../../hermes-engine/.hermes-data/config.yaml'
-    );
-    const config = readHermesConfig();
-    expect(config).not.toBeNull();
-    expect(config!.providerName).toBe('atria');
-    expect(config!.model).toBe('Atria-Dawn-Preview');
-    expect(config!.providerBaseUrl).toBe('https://api.atria-asi.ai/v1');
-    expect(config!.externalSkillDirs).toContain('/opt/nomadic/skills');
-  });
+  const repoConfigPath = resolve(
+    __dirname,
+    '../../hermes-engine/.hermes-data/config.yaml'
+  );
+
+  it.skipIf(!existsSync(repoConfigPath))(
+    'membaca config asli repo tanpa error',
+    () => {
+      process.env.HERMES_CONFIG_PATH = repoConfigPath;
+      const config = readHermesConfig();
+      expect(config).not.toBeNull();
+      expect(config!.providerName).toBe('atria');
+      expect(config!.model).toBe('Atria-Dawn-Preview');
+      expect(config!.providerBaseUrl).toBe('https://api.atria-asi.ai/v1');
+      expect(config!.externalSkillDirs).toContain('/opt/nomadic/skills');
+    }
+  );
 
   it('tidak pernah mengembalikan isi key_env (hanya nama env var yang ada di config)', () => {
     process.env.HERMES_CONFIG_PATH = writeFixtureConfig(FIXTURE_CONFIG);

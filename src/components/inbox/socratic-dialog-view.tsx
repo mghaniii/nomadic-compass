@@ -596,8 +596,8 @@ export function SocraticDialogView({
             }
           }
         }
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         // Ignored
       }
       return;
@@ -671,8 +671,8 @@ export function SocraticDialogView({
           // Ignored
         }
       }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') return;
       console.warn('[Unified Memory] Sync note:', err);
       if (isMountedRef.current) {
         setTopicError('Gagal menyinkronkan memori dialog dengan server.');

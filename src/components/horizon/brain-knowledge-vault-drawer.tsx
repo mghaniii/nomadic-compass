@@ -55,7 +55,7 @@ interface BrainKnowledgeVaultDrawerProps {
 
 function cleanSpacedContent(text: string): string {
   if (!text) return "";
-  let res = text.replace(/(?<=\b[a-zA-Z0-9])\s+(?=[a-zA-Z0-9]\b)/g, "");
+  const res = text.replace(/(?<=\b[a-zA-Z0-9])\s+(?=[a-zA-Z0-9]\b)/g, "");
   return res.replace(/\s{2,}/g, " ").trim();
 }
 
