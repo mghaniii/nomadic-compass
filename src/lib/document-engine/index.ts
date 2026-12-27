@@ -1,16 +1,12 @@
 // FILE: src/lib/document-engine/index.ts
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { processPdfMerge, DocumentFile } from './merge';
 import { convertPdfToWord } from './pdfToWord';
 import { uploadMediaToMeta, downloadMediaFromMeta } from './meta-storage';
 
 
 // 1. INISIALISASI DATABASE & TIPE DATA
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL!;
-const supabaseKey = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!;
-const supabase = createClient(supabaseUrl, supabaseKey);
 
 export interface DocumentIntentData {
   action: string; // contoh: 'MERGE_PDF'
@@ -22,6 +18,28 @@ export class OrchestratorError extends Error {
     super(message);
     this.name = 'OrchestratorError';
   }
+}
+
+// Client Supabase dibuat lazy agar import modul ini (mis. saat `next build`
+// mengumpulkan data halaman) tidak melempar error bila env belum tersedia.
+// Error baru dilempar saat fungsi dokumen benar-benar dipanggil.
+let cachedSupabase: SupabaseClient | null = null;
+
+function getSupabase(): SupabaseClient {
+  if (cachedSupabase) return cachedSupabase;
+  const supabaseUrl =
+    process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
+  const supabaseKey =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.SUPABASE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  if (!supabaseUrl || !supabaseKey) {
+    throw new OrchestratorError(
+      'Konfigurasi Supabase belum lengkap: set NEXT_PUBLIC_SUPABASE_URL dan SUPABASE_SERVICE_ROLE_KEY.'
+    );
+  }
+  cachedSupabase = createClient(supabaseUrl, supabaseKey);
+  return cachedSupabase;
 }
 
 
@@ -37,7 +55,7 @@ export async function addDocumentToSession(
 ): Promise<void> {
   try {
     // A. Cek keranjang saat ini
-    const { data: session } = await supabase
+    const { data: session } = await getSupabase()
       .from('document_sessions')
       .select('files')
       .eq('phone_number', phoneNumber)
@@ -49,7 +67,7 @@ export async function addDocumentToSession(
     existingFiles.push({ media_id: mediaId, file_name: fileName });
 
     // C. Simpan/Timpa (Upsert) kembali ke database
-    const { error } = await supabase
+    const { error } = await getSupabase()
       .from('document_sessions')
       .upsert({ 
         phone_number: phoneNumber, 
@@ -74,7 +92,7 @@ export async function prepareDocumentAction(
   intentData: DocumentIntentData
 ): Promise<void> {
   try {
-    const { error } = await supabase
+    const { error } = await getSupabase()
       .from('document_sessions')
       .update({ 
         action_intent: intentData.action,
@@ -104,7 +122,7 @@ export async function executeDocumentAction(
   
   try {
     // A. Baca Niat dari Database
-    const { data: session, error } = await supabase
+    const { data: session, error } = await getSupabase()
       .from('document_sessions')
       .select('action_intent, pending_order, files')
       .eq('phone_number', phoneNumber)
@@ -161,7 +179,7 @@ export async function executeDocumentAction(
 
     const newMediaId = await uploadMediaToMeta(finalBuffer, hasilFileName, accessToken, phoneNumberId, mimeType);
     // D. MEMBERSIHKAN KERANJANG (Garbage Collection)
-    await supabase
+    await getSupabase()
       .from('document_sessions')
       .update({ files: [], pending_order: [], action_intent: null })
       .eq('phone_number', phoneNumber);
@@ -181,7 +199,7 @@ export async function executeDocumentAction(
  * Dipanggil saat pengguna menekan tombol " Batal"
  */
 export async function cancelDocumentAction(phoneNumber: string): Promise<void> {
-  await supabase
+  await getSupabase()
     .from('document_sessions')
     .update({ pending_order: [], action_intent: null })
     .eq('phone_number', phoneNumber);
