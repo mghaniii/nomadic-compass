@@ -77,6 +77,7 @@ interface LearningContextSidebarProps {
   onSelectPrompt?: (promptText: string) => void;
   onCollapse?: () => void;
   onOpenQuiz?: () => void;
+  onOpenActiveRecall?: () => void;
   className?: string;
 }
 
@@ -97,6 +98,7 @@ export function LearningContextSidebar({
   onSelectPrompt,
   onCollapse,
   onOpenQuiz,
+  onOpenActiveRecall,
   className,
 }: LearningContextSidebarProps) {
   const [isTopicDropdownOpen, setIsTopicDropdownOpen] = useState(false);
@@ -687,31 +689,54 @@ export function LearningContextSidebar({
                 {hasReflection
                   ? `Refleksi filosofis tercatat di Memory Vault. Retensi nalar: ${retentionRate}%.`
                   : ngrosoUnlocked
-                  ? `Active Recall & Spaced Review. ${activeRecallCount} kartu konsep dipantau retensinya.`
-                  : 'Kuis Zen Focus bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
+                  ? `Active Recall & Spaced Review. ${activeRecallCount} kartu subtopik dipantau retensinya.`
+                  : 'Active Recall per subtopik dan Kuis Zen Focus bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
               </p>
 
-              {onOpenQuiz && (
-                <div className="pt-1.5">
-                  <button
-                    type="button"
-                    onClick={onOpenQuiz}
-                    title="Buka Zen Focus Quiz kapan saja — tanpa syarat tahap sebelumnya"
-                    className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#2d6a4f] dark:bg-[#1f543d] hover:bg-[#1b4332] dark:hover:bg-[#2d6a4f] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
-                  >
-                    <div className="flex items-center gap-2">
-                      <div className="w-6 h-6 rounded-lg bg-white/15 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
-                        <Sparkles className="w-3.5 h-3.5 text-[#95d5b2]" />
+              {(onOpenActiveRecall || onOpenQuiz) && (
+                <div className="flex flex-col gap-1.5 pt-1.5">
+                  {onOpenActiveRecall && (
+                    <button
+                      type="button"
+                      onClick={onOpenActiveRecall}
+                      title="Latih memori per subtopik dengan menjelaskan konsep memakai bahasamu sendiri"
+                      className="w-full flex items-center justify-between p-2.5 rounded-xl border border-[#2d6a4f]/30 dark:border-[#52b788]/30 bg-white/70 dark:bg-[#142327]/70 hover:bg-white dark:hover:bg-[#1a2d32] text-[#1b4332] dark:text-[#d1fae5] transition-all duration-200 group"
+                    >
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-lg bg-[#2d6a4f]/10 dark:bg-[#52b788]/20 text-[#2d6a4f] dark:text-[#95d5b2] flex items-center justify-center shrink-0">
+                          <Layers className="w-3.5 h-3.5" />
+                        </div>
+                        <span className="text-xs font-bold">
+                          Active Recall Subtopik
+                        </span>
                       </div>
-                      <span className="text-xs font-bold text-[#fcf9f2]">
-                        {hasReflection ? 'Uji Ulang Retensi Zen' : 'Mulai Kuis Zen Focus'}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1 text-[10px] font-mono text-[#95d5b2] font-semibold">
-                      <span>4 Soal</span>
-                      <ArrowUpRight className="w-3.5 h-3.5 text-[#95d5b2] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
-                    </div>
-                  </button>
+                      <div className="flex items-center gap-1 text-[10px] font-mono font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
+                        <span>Per Subtopik</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                      </div>
+                    </button>
+                  )}
+                  {onOpenQuiz && (
+                    <button
+                      type="button"
+                      onClick={onOpenQuiz}
+                      title="Buka Kuis Zen Focus (4 soal: 3 pilihan ganda + 1 esai) untuk asesmen & pengesahan Modul 03"
+                      className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#2d6a4f] dark:bg-[#1f543d] hover:bg-[#1b4332] dark:hover:bg-[#2d6a4f] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
+                    >
+                      <div className="flex items-center gap-2">
+                        <div className="w-6 h-6 rounded-lg bg-white/15 text-white flex items-center justify-center shrink-0 group-hover:scale-105 transition-transform">
+                          <Sparkles className="w-3.5 h-3.5 text-[#95d5b2]" />
+                        </div>
+                        <span className="text-xs font-bold text-[#fcf9f2]">
+                          {hasReflection ? 'Uji Ulang Retensi Zen' : 'Mulai Kuis Zen Focus'}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1 text-[10px] font-mono text-[#95d5b2] font-semibold">
+                        <span>4 Soal</span>
+                        <ArrowUpRight className="w-3.5 h-3.5 text-[#95d5b2] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+                      </div>
+                    </button>
+                  )}
                 </div>
               )}
             </div>

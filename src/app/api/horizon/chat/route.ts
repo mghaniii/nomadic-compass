@@ -18,10 +18,11 @@ import {
 import {
   capDialogueHistory,
   isDialogueHistoryOverflow,
-  isSoftDialogueTurn,
+  isNonLearningDialogueTurn,
   MAX_DIALOGUE_TURNS,
   type DialogueTurnLike,
 } from '@/lib/horizon/dialogue-history';
+import { isZenQuizIntentMessage } from '@/lib/horizon/zen-quiz-intent';
 import {
   ACTIVE_TOPIC_COLUMNS,
   pickActiveTopic,
@@ -36,6 +37,12 @@ import {
   evaluateCircadianSchedule,
   getQuietHoursSoftReply,
 } from '@/lib/horizon/circadian-guard';
+import { sanitizeAiText } from '@/lib/ai/sanitize';
+import { calculateEbbinghausRetention } from '@/lib/horizon/ebbinghaus';
+import {
+  computeRecallDue,
+  ensureSubtopicRecallCards,
+} from '@/lib/horizon/active-recall-service';
 
 // Zod Schema for Socratic Chat Payload
 const chatPayloadSchema = z
@@ -80,6 +87,8 @@ interface DialogueHistoryItem {
   timestamp?: string;
   channel?: 'whatsapp' | 'web';
   soft_mode?: boolean;
+  non_scoring?: boolean;
+  turn_kind?: string;
 }
 
 interface TopicRecord {
@@ -120,58 +129,101 @@ function record(value: unknown): Record<string, unknown> {
  * di /inbox menimpa pesan dengan riwayat server dan balasan "waktunya tidur"
  * lenyap dari layar — bertentangan dengan teks soft reply "Pesanmu saya catat".
  */
-async function persistQuietHoursTurn(
+interface PersistNonLearningOptions {
+  softMode?: boolean;
+  nonScoring?: boolean;
+  turnKind?: string;
+  /**
+   * Aktifkan optimistic guard pada `dialogue_version` + retry sekali baca-append
+   * (dipakai turn tool agar tidak menimpa perubahan kanal lain). Mode quiet-hours
+   * lama tetap memakai jalur update sederhana.
+   */
+  optimisticGuard?: boolean;
+}
+
+async function persistNonLearningTurn(
   db: Awaited<ReturnType<typeof learningSession>>['db'],
   learnerId: string,
   topicId: string | undefined,
   message: string | undefined,
-  softReply: string
-): Promise<void> {
-  if (!topicId || !message || !message.trim()) return;
+  reply: string,
+  opts: PersistNonLearningOptions = {}
+): Promise<boolean> {
+  if (!topicId || !message || !message.trim()) return false;
 
-  const { data: evalRow } = await db
-    .from('module_evaluations')
-    .select('id, result')
-    .eq('topic_id', topicId)
-    .eq('learner_id', learnerId)
-    .order('updated_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
+  const attempts = opts.optimisticGuard ? 2 : 1;
 
-  if (!evalRow?.id) return;
+  for (let attemptIndex = 0; attemptIndex < attempts; attemptIndex++) {
+    const { data: evalRow } = await db
+      .from('module_evaluations')
+      .select('id, result, dialogue_version')
+      .eq('topic_id', topicId)
+      .eq('learner_id', learnerId)
+      .order('updated_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
 
-  const existingResult = record(evalRow.result);
-  const existingHistory = Array.isArray(existingResult.dialogue_history)
-    ? (existingResult.dialogue_history as DialogueTurnLike[])
-    : [];
-  const nowIso = new Date().toISOString();
-  const nextHistory = capDialogueHistory<DialogueTurnLike>([
-    ...existingHistory,
-    {
-      role: 'learner',
-      text: message.trim(),
-      timestamp: nowIso,
-      channel: 'web',
-      soft_mode: true,
-    },
-    {
-      role: 'hermes',
-      text: softReply,
-      timestamp: nowIso,
-      channel: 'web',
-      soft_mode: true,
-    },
-  ]);
+    if (!evalRow?.id) return false;
 
-  await db
-    .from('module_evaluations')
-    .update({
+    const existingResult = record(evalRow.result);
+    const existingHistory = Array.isArray(existingResult.dialogue_history)
+      ? (existingResult.dialogue_history as DialogueTurnLike[])
+      : [];
+    const nowIso = new Date().toISOString();
+    const extraFields: Partial<DialogueTurnLike> = {
+      soft_mode: opts.softMode === true,
+      ...(opts.nonScoring
+        ? { non_scoring: true, turn_kind: opts.turnKind || 'tool_action' }
+        : {}),
+    };
+    const nextHistory = capDialogueHistory<DialogueTurnLike>([
+      ...existingHistory,
+      {
+        role: 'learner',
+        text: message.trim(),
+        timestamp: nowIso,
+        channel: 'web',
+        ...extraFields,
+      },
+      {
+        role: 'hermes',
+        text: reply,
+        timestamp: nowIso,
+        channel: 'web',
+        ...extraFields,
+      },
+    ]);
+
+    const payload = {
       // Spread shallow: key `result` lain (score, covered_subtopics, dst.)
       // ikut terbawa, hanya dialogue_history yang diganti.
       result: { ...existingResult, dialogue_history: nextHistory },
       updated_at: nowIso,
-    })
-    .eq('id', evalRow.id);
+    };
+
+    if (!opts.optimisticGuard) {
+      await db
+        .from('module_evaluations')
+        .update(payload)
+        .eq('id', evalRow.id);
+      return true;
+    }
+
+    const expectedVersion = Number(evalRow.dialogue_version);
+    let query = db
+      .from('module_evaluations')
+      .update(payload)
+      .eq('id', evalRow.id);
+    if (Number.isFinite(expectedVersion)) {
+      query = query.eq('dialogue_version', expectedVersion);
+    }
+    const { data: updatedRows, error } = await query.select('id');
+    if (!error && Array.isArray(updatedRows) && updatedRows.length > 0) {
+      return true;
+    }
+  }
+
+  return false;
 }
 
 export async function GET(req: Request) {
@@ -292,6 +344,20 @@ export async function GET(req: Request) {
       });
     }
 
+    // Pastikan kartu Active Recall subtopik topik aktif ada (best-effort,
+    // idempotent). Kegagalan ensure tidak boleh menggagalkan GET.
+    if (activeTopic.id) {
+      try {
+        await ensureSubtopicRecallCards(session.db, session.learnerId, {
+          id: activeTopic.id,
+          title: activeTopic.title,
+          ai_modules: activeTopic.ai_modules,
+        });
+      } catch (ensureErr) {
+        console.warn('[horizon/chat] ensure active recall cards warning:', ensureErr);
+      }
+    }
+
     // 3. Fetch module_evaluations, missions, reflections, and recall_items in parallel
     // Pembacaan baris evaluasi memakai `updated_at DESC` (bukan `created_at`).
     // Alasannya: baris "hidup" ditandai oleh `updated_at` — `send-socratic:176`
@@ -325,7 +391,9 @@ export async function GET(req: Request) {
         .limit(20),
       session.db
         .from('recall_items')
-        .select('id, prompt, retention_estimate, status, next_review_at, item_type')
+        .select(
+          'id, prompt, retention_estimate, stability_hours, last_reviewed_at, created_at, subtopic, status, next_review_at, item_type'
+        )
         .eq('topic_id', activeTopic.id)
         .eq('learner_id', session.learnerId),
     ]);
@@ -399,7 +467,7 @@ export async function GET(req: Request) {
     let formattedMessages = rawHistory.map((h, idx) => ({
       id: `turn-${idx}-${h.timestamp || idx}`,
       role: h.role === 'learner' ? ('user' as const) : ('assistant' as const),
-      content: h.text,
+      content: h.role === 'learner' ? h.text : sanitizeAiText(h.text),
       persona: 'sokratis' as const,
       // Pass the stored channel through untouched. The previous fallback
       // (`h.channel || (h.role === 'learner' ? 'web' : 'web')`) was always
@@ -434,7 +502,7 @@ export async function GET(req: Request) {
         {
           id: 'msg-init',
           role: 'assistant' as const,
-          content: initialQuestion,
+          content: sanitizeAiText(initialQuestion),
           persona: 'sokratis' as const,
           channel: 'web' as const,
           softMode: false,
@@ -499,28 +567,36 @@ export async function GET(req: Request) {
           ? 'ready'
           : 'locked';
 
-    // Bank soal (item_type mcq/essay) tidak dihitung sebagai kartu recall.
-    const items = (recallItems || []).filter(
-      (item) => !item.item_type || item.item_type === 'quiz_pack'
-    );
+    // Hanya kartu subtopik (item_type='quiz_pack') yang dihitung sebagai
+    // Active Recall; bank soal (mcq/essay) tidak pernah masuk metrik ini.
+    const nowMs = Date.now();
+    const cards = (recallItems || [])
+      .filter((item) => (item.item_type ?? 'quiz_pack') === 'quiz_pack')
+      .map((item) => {
+        const decay = calculateEbbinghausRetention({
+          lastReviewedAt: item.last_reviewed_at,
+          createdAt: item.created_at,
+          stabilityHours: item.stability_hours,
+          baseRetention: item.retention_estimate,
+          referenceNowMs: nowMs,
+        });
+        return {
+          decay,
+          isDue: computeRecallDue({
+            isPreserved: decay.isPreserved,
+            nextReviewAt: item.next_review_at,
+            nowMs,
+          }),
+        };
+      });
     const avgRetention =
-      items.length > 0
+      cards.length > 0
         ? Math.round(
-            (items.reduce(
-              (acc, curr) => acc + (curr.retention_estimate || 0),
-              0
-            ) /
-              items.length) *
-              100
+            cards.reduce((acc, card) => acc + card.decay.retentionPercent, 0) /
+              cards.length
           )
-        : reflection
-          ? 85
-          : 0;
-
-    const nowIso = new Date().toISOString();
-    const dueReviews = items.filter(
-      (item) => item.next_review_at && item.next_review_at <= nowIso
-    ).length;
+        : 0;
+    const dueReviews = cards.filter((card) => card.isDue).length;
 
     // Tahap 03 (Ngroso) resmi terbuka hanya setelah Modul 02 (Nglakoni)
     // terverifikasi. Kuis Zen Focus tetap bisa dikerjakan kapan saja sebagai
@@ -548,7 +624,7 @@ export async function GET(req: Request) {
         hasReflection,
         confidenceRating: hasReflection ? reflection?.confidence_rating || null : null,
         retentionRate: avgRetention,
-        activeRecallCount: items.length,
+        activeRecallCount: cards.length,
         dueReviewCount: dueReviews,
       },
     };
@@ -658,12 +734,13 @@ export async function POST(req: Request) {
     if (circadianEval.isQuietHours) {
       const softReply = getQuietHoursSoftReply('web');
       try {
-        await persistQuietHoursTurn(
+        await persistNonLearningTurn(
           session.db,
           session.learnerId,
           topicId,
           message,
-          softReply
+          softReply,
+          { softMode: true }
         );
       } catch (err) {
         // Best-effort: kegagalan pencatatan tidak boleh menahan balasan DND.
@@ -707,6 +784,52 @@ export async function POST(req: Request) {
         },
         { status: 400 }
       );
+    }
+
+    // Gate intent kuis Zen Focus: hanya pesan yang cocok yang boleh mencoba
+    // jalur native function calling. Chat Sokratis normal tidak berubah.
+    const isQuizIntent = isZenQuizIntentMessage(message);
+    let learnerTopicsForTool: Array<{
+      id: string;
+      title: string;
+      status?: string | null;
+    }> = [];
+    if (isQuizIntent) {
+      try {
+        const { data: topicRows } = await session.db
+          .from('topics')
+          .select('id, title, status')
+          .eq('learner_id', session.learnerId)
+          .order('updated_at', { ascending: false })
+          .limit(50);
+        const rows = Array.isArray(topicRows)
+          ? topicRows
+          : topicRows
+            ? [topicRows]
+            : [];
+        learnerTopicsForTool = rows
+          .filter(
+            (t) =>
+              t &&
+              typeof t === 'object' &&
+              typeof (t as { id?: unknown }).id === 'string' &&
+              typeof (t as { title?: unknown }).title === 'string'
+          )
+          .slice(0, 50)
+          .map((t) => ({
+            id: String((t as { id: unknown }).id),
+            title: String((t as { title: unknown }).title),
+            status:
+              typeof (t as { status?: unknown }).status === 'string'
+                ? String((t as { status: string }).status)
+                : null,
+          }));
+      } catch (err) {
+        console.warn(
+          '[Socratic Chat] gagal memuat katalog topik untuk tool kuis:',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
     }
 
     // 4. Find or create module_evaluations record
@@ -755,7 +878,7 @@ export async function POST(req: Request) {
     });
 
     const turnCount = dialogueHistory.filter(
-      (t) => t.role === 'learner' && !isSoftDialogueTurn(t)
+      (t) => t.role === 'learner' && !isNonLearningDialogueTurn(t)
     ).length;
 
     // Sub-topik kurikulum dari ai_modules Modul 01
@@ -774,7 +897,7 @@ export async function POST(req: Request) {
     // perhitungan: mereka bukan giliran belajar dan tidak boleh menggeser
     // turnCount maupun prompt evaluator.
     const evaluatedHistory = dialogueHistory.filter(
-      (t) => !isSoftDialogueTurn(t)
+      (t) => !isNonLearningDialogueTurn(t)
     );
     const dialogueResult = await continueSocraticDialogue({
       topicTitle: activeTopic.title,
@@ -790,7 +913,76 @@ export async function POST(req: Request) {
       socraticSubtopics,
       learnerId: session.learnerId,
       supabaseClient: session.db,
+      zenFocusTool: isQuizIntent
+        ? {
+            enabled: true,
+            context: {
+              db: session.db,
+              learnerId: session.learnerId,
+              activeTopicId: activeTopic.id,
+              activeTopicTitle: activeTopic.title,
+            },
+            learnerTopics: learnerTopicsForTool,
+          }
+        : undefined,
     });
+
+    // Turn aksi tool (mulai kuis Zen Focus): non-belajar. Tidak lewat
+    // socratic_record_turn, tidak menulis refleksi, tidak enqueue deep
+    // evaluation, dan tidak menaikkan dialogue_version. Riwayat tetap
+    // ditambahkan best-effort dengan optimistic guard.
+    if (dialogueResult.isToolTurn || dialogueResult.quizStarted) {
+      try {
+        await persistNonLearningTurn(
+          session.db,
+          session.learnerId,
+          activeTopic.id,
+          messageText,
+          dialogueResult.hermesReply,
+          {
+            nonScoring: true,
+            turnKind: 'tool_action',
+            softMode: false,
+            optimisticGuard: true,
+          }
+        );
+      } catch (err) {
+        // Best-effort: kegagalan mencatat riwayat tidak boleh menggagalkan kuis.
+        console.warn(
+          '[Socratic Chat] tool turn tidak berhasil dicatat ke riwayat:',
+          err instanceof Error ? err.message : String(err)
+        );
+      }
+
+      return NextResponse.json({
+        success: true,
+        data: {
+          reply: dialogueResult.hermesReply,
+          persona,
+          provider: dialogueResult.provider,
+          score: 0,
+          isCompleted: false,
+          coveredSubtopics,
+          newlyCoveredSubtopics: [],
+          sentiment: dialogueResult.sentiment,
+          scoreIsProvisional: false,
+          evaluation: {
+            status: 'awaiting_answer',
+            dialogueVersion: Number(attempt?.dialogue_version || 0),
+            authoritative: false,
+          },
+          ...(dialogueResult.quizStarted
+            ? {
+                quiz: dialogueResult.quizStarted.publicQuiz,
+                toolAction: 'start_zen_focus_quiz',
+              }
+            : {}),
+          quotaExceeded: dialogueResult.isQuotaExceeded || undefined,
+          quotaResetAt: dialogueResult.quotaResetAt,
+          timestamp: new Date().toISOString(),
+        },
+      });
+    }
 
     const mergedCoveredSubtopics = [
       ...new Set([

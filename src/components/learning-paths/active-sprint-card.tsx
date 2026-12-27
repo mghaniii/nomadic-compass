@@ -474,7 +474,6 @@ export function ActiveSprintCard({ sprint, onAudioAnswer, onStartSocraticTest, o
       statusLabel: mod.statusLabel,
       durationLabel: mod.durationLabel,
       completedAt: evalData?.completedAt || pData?.completedAt || new Date().toISOString(),
-      xpAwarded: mod.moduleNumber === '01' ? 100 : 150,
       evaluationData: evalData
         ? {
             question: evalData.question,

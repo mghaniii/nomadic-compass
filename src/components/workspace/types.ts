@@ -56,7 +56,6 @@ export interface WorkspaceModuleData {
   status: 'completed' | 'active' | 'locked';
   statusLabel: string;
   completedAt?: string;
-  xpAwarded?: number;
   proofData?: WorkspaceProofData;
   evaluationData?: WorkspaceEvaluationData;
   retentionData?: WorkspaceRetentionData;

@@ -22,6 +22,10 @@ const ZenFocusQuizModal = dynamic(
   () => import("@/components/horizon/zen-focus-quiz-modal").then((m) => m.ZenFocusQuizModal),
   { ssr: false }
 );
+const ActiveRecallModal = dynamic(
+  () => import("@/components/horizon/active-recall-modal").then((m) => m.ActiveRecallModal),
+  { ssr: false }
+);
 const NglakoniProofModal = dynamic(
   () => import("@/components/horizon/nglakoni-proof-modal").then((m) => m.NglakoniProofModal),
   { ssr: false }
@@ -88,6 +92,7 @@ export default function DashboardPage() {
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isVaultDrawerOpen, setIsVaultDrawerOpen] = useState(false);
+  const [isActiveRecallOpen, setIsActiveRecallOpen] = useState(false);
   const [isRoutineInputOpen, setIsRoutineInputOpen] = useState(false);
   const [isRoutineResultOpen, setIsRoutineResultOpen] = useState(false);
   const [routineDraft, setRoutineDraft] = useState<CircadianRoutineDraft | null>(null);
@@ -303,7 +308,7 @@ export default function DashboardPage() {
         />
         <MemoryVaultCard
           vault={data.memoryVault}
-          onStartActiveRecall={() => setIsVaultDrawerOpen(true)}
+          onStartActiveRecall={() => setIsActiveRecallOpen(true)}
         />
         <NeuroscienceExplorationCard
           item={data.neuroscience}
@@ -318,6 +323,21 @@ export default function DashboardPage() {
           isOpen={isQuizOpen}
           onClose={() => setIsQuizOpen(false)}
           topicTitle={activeQuizItem.title}
+          onCompleted={() => {
+            refetch();
+          }}
+        />
+      )}
+
+      {isActiveRecallOpen && (
+        <ActiveRecallModal
+          isOpen={isActiveRecallOpen}
+          onClose={() => setIsActiveRecallOpen(false)}
+          topicId={
+            data.memoryVault.fadingItems[0]?.topicId ??
+            data.memoryVault.preservedItems[0]?.topicId ??
+            undefined
+          }
           onCompleted={() => {
             refetch();
           }}

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
 import { deriveProgress, imageType, PROOF_BUCKET, validateProofFile, type BoardContext, type ProofAttempt } from './domain';
+import { isGenuineReflection } from '@/lib/horizon/reflection-tags';
 
 export class LearningError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -256,28 +257,8 @@ export async function healTopicProgressSync(session: LearningSession, topicId?: 
       }
     }
 
-    // Pastikan catatan refleksi tersedia jika modul 01 telah selesai
-    if (wasPassed) {
-      const { data: refl } = await session.db
-        .from('reflections')
-        .select('id')
-        .eq('topic_id', topic.id)
-        .eq('learner_id', session.learnerId)
-        .maybeSingle();
-
-      if (!refl) {
-        await session.db
-          .from('reflections')
-          .insert({
-            learner_id: session.learnerId,
-            topic_id: topic.id,
-            reflection_notes: '[Refleksi Metadata] Refleksi materi dan persiapan eksekusi karya fisik.',
-            difficulty_rating: 3,
-            confidence_rating: 4,
-            energy_level: 4,
-          });
-      }
-    }
+    // Refleksi tidak pernah dibuat otomatis: tahap 02 harus ditulis pembelajar
+    // lewat form Refleksi Topik (heal hanya menyelaraskan hash/evaluasi).
   } catch (err) {
     console.warn('[nglakoni] healTopicProgressSync note:', err);
   }
@@ -307,9 +288,30 @@ export async function boardContext(session: LearningSession, topicId?: string): 
     }
   }
 
-  const progress = deriveProgress({ modulePassed, hasReflection: !!raw.reflection, proof: raw.proof ?? null, missionId: raw.mission?.id ?? null });
+  // Hanya refleksi yang benar-benar ditulis pembelajar yang memenuhi tahap 02.
+  // Catatan metadata/kuis (atau placeholder lama) tidak boleh dihitung.
+  type ReflectionRow = { id: string; reflection_notes: string };
+  let reflection: ReflectionRow | null =
+    raw.reflection && isGenuineReflection(raw.reflection.reflection_notes)
+      ? (raw.reflection as ReflectionRow)
+      : null;
+  if (!reflection && raw.topic?.id) {
+    const { data: reflectionRows } = await session.db
+      .from('reflections')
+      .select('id, reflection_notes')
+      .eq('topic_id', raw.topic.id)
+      .eq('learner_id', session.learnerId)
+      .order('created_at', { ascending: false })
+      .limit(20);
+    const genuine = ((reflectionRows ?? []) as ReflectionRow[]).find((row) =>
+      isGenuineReflection(row.reflection_notes)
+    );
+    if (genuine) reflection = genuine;
+  }
+
+  const progress = deriveProgress({ modulePassed, hasReflection: !!reflection, proof: raw.proof ?? null, missionId: raw.mission?.id ?? null });
   return { topic: raw.topic ?? null, mission: raw.mission ?? null, deal: raw.deal ?? null,
-    modulePassed, moduleAttempt, reflection: raw.reflection ?? null,
+    modulePassed, moduleAttempt, reflection,
     proof: raw.proof ? await preview(session, raw.proof) : null, ...progress };
 }
 
@@ -328,22 +330,88 @@ export async function submitStoredUpload(session: LearningSession, uploadId: str
 }
 
 export async function proofGallery(session: LearningSession, topicId?: string) {
-  let query = session.db.from('proof_attempts').select('*,missions!proof_attempts_mission_id_fkey!inner(id,title,topic_id,active_proof_id)').eq('learner_id', session.learnerId).order('created_at', { ascending: false }).limit(100);
-  if (topicId !== undefined) query = query.eq('missions.topic_id', uuid(topicId));
-  const { data, error } = await query;
-  if (error) throw new Error('Gallery lookup failed');
-  const { data: ledger, error: ledgerError } = await session.db.from('nglakoni_xp_ledger').select('proof_id,amount').eq('learner_id', session.learnerId);
-  if (ledgerError) throw new Error('XP lookup failed');
-  const items = data ?? [];
-  return {
-    gallery: await Promise.all(items.filter(p => p.status === 'verified' && p.verifier_version === 'nglakoni-v1' && p.storage_path && p.missions?.active_proof_id === p.id).map(async p => {
+  const scopedTopicId = topicId === undefined ? undefined : uuid(topicId, 'Topik');
+
+  // 1. Hanya bukti aktif per misi (missions.active_proof_id) yang boleh tampil.
+  let missionQuery = session.db
+    .from('missions')
+    .select('id,title,topic_id,active_proof_id')
+    .eq('learner_id', session.learnerId)
+    .not('active_proof_id', 'is', null);
+  if (scopedTopicId !== undefined) {
+    missionQuery = missionQuery.eq('topic_id', scopedTopicId);
+  }
+  const { data: missionRows, error: missionError } = await missionQuery;
+  if (missionError) throw new Error('Gallery lookup failed');
+
+  type GalleryMissionRow = {
+    id: string;
+    title: string;
+    topic_id: string;
+    active_proof_id: string | null;
+  };
+  const missionByProofId = new Map<string, GalleryMissionRow>();
+  for (const mission of (missionRows ?? []) as GalleryMissionRow[]) {
+    if (mission?.active_proof_id) {
+      missionByProofId.set(String(mission.active_proof_id), mission);
+    }
+  }
+  const activeProofIds = [...missionByProofId.keys()];
+
+  // 2. Filter status/versi/storage dilakukan di database (bukan setelah
+  //    `limit(100)`), supaya bukti terverifikasi lama tidak terpotong oleh
+  //    banyak percobaan yang gagal atau versi lama.
+  type GalleryProofRow = ProofAttempt & {
+    rubric_evaluation?: { observations?: string } | null;
+  };
+  let proofRows: GalleryProofRow[] = [];
+  if (activeProofIds.length > 0) {
+    const { data, error } = await session.db
+      .from('proof_attempts')
+      .select('*')
+      .eq('learner_id', session.learnerId)
+      .in('id', activeProofIds)
+      .eq('status', 'verified')
+      .eq('verifier_version', 'nglakoni-v1')
+      .not('storage_path', 'is', null)
+      .order('created_at', { ascending: false });
+    if (error) throw new Error('Gallery lookup failed');
+    proofRows = (data ?? []) as GalleryProofRow[];
+  }
+
+  // 3. Bukti lama: terverifikasi tetapi belum memakai provenance nglakoni-v1
+  //    (termasuk yang verifier_version masih NULL).
+  let legacyQuery = session.db
+    .from('proof_attempts')
+    .select('id,missions!proof_attempts_mission_id_fkey!inner(topic_id)')
+    .eq('learner_id', session.learnerId)
+    .eq('status', 'verified')
+    .or('verifier_version.is.null,verifier_version.neq.nglakoni-v1');
+  if (scopedTopicId !== undefined) {
+    legacyQuery = legacyQuery.eq('missions.topic_id', scopedTopicId);
+  }
+  const { data: legacyRows, error: legacyError } = await legacyQuery;
+  if (legacyError) throw new Error('Gallery lookup failed');
+  const legacyCount = (legacyRows ?? []).length;
+
+  const gallery = await Promise.all(
+    proofRows.map(async (p) => {
+      const mission = missionByProofId.get(String(p.id));
       const signed = await preview(session, p);
-      return { id: p.id, title: p.missions.title, category: 'sketch', categoryLabel: 'Bukti Karya',
-        xp: ledger?.find(x => x.proof_id === p.id)?.amount ?? 0, date: new Date(p.created_at).toLocaleDateString('id-ID'),
-        verifiedLabel: 'Terverifikasi', imageUrl: signed.previewUrl, insightText: p.rubric_evaluation?.observations ?? '' };
-    })),
-    legacyCount: items.filter(p => p.status === 'verified' && p.verifier_version !== 'nglakoni-v1').length,
-};
+      return {
+        id: p.id,
+        title: mission?.title ?? 'Karya Fisik Nglakoni',
+        category: 'sketch' as const,
+        categoryLabel: 'Bukti Karya',
+        date: new Date(p.created_at).toLocaleDateString('id-ID'),
+        verifiedLabel: 'Terverifikasi',
+        imageUrl: signed.previewUrl,
+        insightText: p.rubric_evaluation?.observations ?? '',
+      };
+    })
+  );
+
+  return { gallery, legacyCount };
 }
 
 export async function pauseOtherActiveTopics(session: LearningSession, exceptTopicId: string) {

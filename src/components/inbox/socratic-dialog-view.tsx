@@ -27,6 +27,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { createToast } from '@/components/ui/app-toast';
 import { cn } from '@/lib/utils';
+import { sanitizeAiText } from '@/lib/ai/sanitize';
+import type { PublicZenQuiz } from '@/lib/horizon/zen-quiz-types';
 import {
   LearningContextSidebar,
   type HermesStatusData,
@@ -38,6 +40,14 @@ const ZenFocusQuizModal = dynamic(
   () =>
     import('@/components/horizon/zen-focus-quiz-modal').then(
       (m) => m.ZenFocusQuizModal
+    ),
+  { ssr: false }
+);
+// Modal quick Active Recall per subtopik (latihan memori, bukan asesmen).
+const ActiveRecallModal = dynamic(
+  () =>
+    import('@/components/horizon/active-recall-modal').then(
+      (m) => m.ActiveRecallModal
     ),
   { ssr: false }
 );
@@ -435,6 +445,8 @@ export function SocraticDialogView({
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(initialOpenQuiz);
+  const [chatQuiz, setChatQuiz] = useState<PublicZenQuiz | null>(null);
+  const [isActiveRecallOpen, setIsActiveRecallOpen] = useState(false);
 
   // Executive Persona Dropdown Menu State
   const [isPersonaMenuOpen, setIsPersonaMenuOpen] = useState(false);
@@ -584,8 +596,8 @@ export function SocraticDialogView({
             }
           }
         }
-      } catch (err: any) {
-        if (err?.name === 'AbortError') return;
+      } catch (err: unknown) {
+        if (err instanceof Error && err.name === 'AbortError') return;
         // Ignored
       }
       return;
@@ -659,8 +671,8 @@ export function SocraticDialogView({
           // Ignored
         }
       }
-    } catch (err: any) {
-      if (err?.name === 'AbortError') return;
+    } catch (err: unknown) {
+      if (err instanceof Error && err.name === 'AbortError') return;
       console.warn('[Unified Memory] Sync note:', err);
       if (isMountedRef.current) {
         setTopicError('Gagal menyinkronkan memori dialog dengan server.');
@@ -1183,7 +1195,11 @@ export function SocraticDialogView({
         });
       }
 
-      if (!json.data?.softMode) {
+      if (json.data?.quiz) {
+        setChatQuiz(json.data.quiz as PublicZenQuiz);
+        setIsQuizModalOpen(true);
+        toast.success('Kuis Zen Focus siap dikerjakan.');
+      } else if (!json.data?.softMode) {
         if (json.data?.isCompleted) {
           toast.success(
             'Luar biasa! Evaluasi Sokratis tuntas dan Modul 02 kini terbuka!'
@@ -1477,6 +1493,9 @@ export function SocraticDialogView({
 
             {messages.map((msg) => {
               const isUser = msg.role === 'user';
+              const displayContent = isUser
+                ? msg.content
+                : sanitizeAiText(msg.content);
               const personaTheme =
                 PERSONA_THEME[msg.persona as PersonaType] ||
                 PERSONA_THEME.sokratis;
@@ -1529,7 +1548,7 @@ export function SocraticDialogView({
 
                     {/* Message Body with Clean Markdown Formatting */}
                     <SocraticMessageContent
-                      content={msg.content}
+                      content={displayContent}
                       isUser={isUser}
                     />
 
@@ -1546,7 +1565,7 @@ export function SocraticDialogView({
                         <div className="flex items-center gap-1.5 opacity-80 transition-opacity group-hover:opacity-100">
                           <button
                             type="button"
-                            onClick={() => handleCopy(msg.id, msg.content)}
+                            onClick={() => handleCopy(msg.id, displayContent)}
                             className="hover:bg-[#2d6a4f]/08 dark:hover:bg-white/06 flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#16282d]/70 transition-colors hover:text-[#2d6a4f] dark:text-[#8ea5a0] dark:hover:text-[#52b788]"
                           >
                             {copiedId === msg.id ? (
@@ -1563,7 +1582,7 @@ export function SocraticDialogView({
 
                           <button
                             type="button"
-                            onClick={() => handleSaveToReflection(msg.content)}
+                            onClick={() => handleSaveToReflection(displayContent)}
                             className="hover:bg-[#2d6a4f]/08 dark:hover:bg-white/06 flex hidden items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#16282d]/70 transition-colors hover:text-[#2d6a4f] sm:flex dark:text-[#8ea5a0] dark:hover:text-[#52b788]"
                           >
                             <BookMarked className="h-3 w-3" />
@@ -1897,7 +1916,13 @@ export function SocraticDialogView({
             score={activeTopic?.score}
             hermesStatus={hermesStatus}
             onCollapse={toggleCollapse}
-            onOpenQuiz={() => setIsQuizModalOpen(true)}
+            onOpenQuiz={() => {
+              setChatQuiz(null);
+              setIsQuizModalOpen(true);
+            }}
+            onOpenActiveRecall={() => {
+              setIsActiveRecallOpen(true);
+            }}
             onSelectPrompt={(promptText) => {
               setInputMessage(promptText);
               textareaRef.current?.focus();
@@ -1910,7 +1935,11 @@ export function SocraticDialogView({
       {isQuizModalOpen && (
         <ZenFocusQuizModal
           isOpen={isQuizModalOpen}
-          onClose={() => setIsQuizModalOpen(false)}
+          initialQuiz={chatQuiz}
+          onClose={() => {
+            setIsQuizModalOpen(false);
+            setChatQuiz(null);
+          }}
           topicId={activeTopic?.id || selectedTopicId || undefined}
           topicTitle={activeTopic?.title}
           onCompleted={async (_score, _answer, passed) => {
@@ -1923,6 +1952,20 @@ export function SocraticDialogView({
                 'Hasil kuis tersimpan. Modul 03 baru disahkan bila Modul 02 (Nglakoni) terverifikasi dan skor memenuhi ambang.'
               );
             }
+            await fetchHistory(activeTopic?.id || selectedTopicId || undefined);
+          }}
+        />
+      )}
+
+      {/* Quick Active Recall per Subtopik (latihan memori, PRD §4.6) */}
+      {isActiveRecallOpen && (
+        <ActiveRecallModal
+          isOpen={isActiveRecallOpen}
+          onClose={() => setIsActiveRecallOpen(false)}
+          topicId={activeTopic?.id || selectedTopicId || undefined}
+          topicTitle={activeTopic?.title}
+          onCompleted={async () => {
+            // Metrik ngroso (retensi subtopik) berubah setelah review.
             await fetchHistory(activeTopic?.id || selectedTopicId || undefined);
           }}
         />

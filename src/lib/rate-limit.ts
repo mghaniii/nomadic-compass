@@ -149,6 +149,10 @@ export const RATE_LIMITS = {
    *  namun cukup untuk membatasi kebocoran kuota free provider akibat
    *  klik-tombol berulang atau skrip. */
   curriculumBreakdown: { limit: 6, windowMs: 60_000 },
+  /** Quick Active Recall per subtopik: tiap request menilai satu jawaban
+   *  lewat AI. 20/menit per pembelajar cukup untuk sesi review, tetap
+   *  membatasi kuota free provider dari klik ganda/skrip. */
+  activeRecall: { limit: 20, windowMs: 60_000 },
 } as const;
 
 /** Test-only helper. Clears the in-memory state so unit tests don't

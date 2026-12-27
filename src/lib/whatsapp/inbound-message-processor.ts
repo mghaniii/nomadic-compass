@@ -37,6 +37,7 @@ import { capDialogueHistory } from '@/lib/horizon/dialogue-history';
 import { logSocraticSync } from '@/lib/horizon/sync-log';
 import type { LearningPathModule } from '@/lib/horizon/types';
 import { continueSocraticDialogue } from '@/lib/ai';
+import { sanitizeAiText } from '@/lib/ai/sanitize';
 import {
   evaluateCircadianSchedule,
   getQuietHoursSoftReply,
@@ -1092,7 +1093,8 @@ async function processMessage(
       aggregateType: 'conversation',
       aggregateId: conversation?.id ?? null,
       destination: 'whatsapp',
-      payload: { to: senderPhone, text, phoneNumberId },
+      // Teks balasan AI/WhatsApp dibersihkan dari em dash/en dash sebelum dikirim.
+      payload: { to: senderPhone, text: sanitizeAiText(text), phoneNumberId },
     }).catch((err) => {
       console.error('[inbound-processor] failed to enqueue reply:', err);
     });

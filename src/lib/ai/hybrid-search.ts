@@ -96,7 +96,7 @@ export class HybridSearchEngine {
           filter_learner_id: cleanLearnerId,
         };
 
-        let { data, error } = await supabase.rpc("match_knowledge_chunks", rpcParams);
+        const { data, error } = await supabase.rpc("match_knowledge_chunks", rpcParams);
 
         if (!error && Array.isArray(data) && data.length > 0) {
           for (const row of data) {
@@ -194,7 +194,7 @@ export class HybridSearchEngine {
           queryBuilder = queryBuilder.or(uniqueOrClauses.join(","));
         }
 
-        let { data: textData } = await queryBuilder;
+        const { data: textData } = await queryBuilder;
 
         if (Array.isArray(textData)) {
           for (const row of textData) {

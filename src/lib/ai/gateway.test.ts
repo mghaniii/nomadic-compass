@@ -237,4 +237,18 @@ describe("AiGateway (Multi-Provider Orchestrator A -> B -> C)", () => {
     expect(res.provider).toBe("groq");
     expect(mockGroqAdapter.transcribe).toHaveBeenCalledTimes(1);
   });
+
+  it("sanitizes em dash from provider content before returning it", async () => {
+    vi.mocked(mockCfAdapter.chat).mockResolvedValueOnce({
+      content: "Konsep utama — penjelasan singkat 2020–2025.",
+      provider: "cloudflare",
+      model: "@cf/zai-org/glm-4.7-flash",
+      latencyMs: 40,
+    });
+
+    const res = await gateway.chat(sampleOptions);
+
+    expect(res.content).toBe("Konsep utama - penjelasan singkat 2020-2025.");
+    expect(res.content).not.toMatch(/[\u2012-\u2015]/);
+  });
 });

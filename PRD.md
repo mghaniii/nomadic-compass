@@ -2,10 +2,10 @@
 
 ## Nomadic Compass: Personal Learning Command Center & Agentic Heutagogy System
 
-**Document Version:** 2.6.0 (Phase 1 Feature Expansion)  
-**Supersedes:** PRD v2.5.1  
+**Document Version:** 2.6.2 (Zen Focus Quiz Adaptive Bank & Modul 02 Gate Update)  
+**Supersedes:** PRD v2.6.1  
 **Architectural Revisions:** ARS-20260917-01-REV2 (Commercial Sales Deletion & Core Protection)  
-**Feature Revisions:** FTR-20261221-01 (Perencana Sirkadian, Cakrawala Batin Harian, Quiet-Hours Persistence)  
+**Feature Revisions:** FTR-20261221-01 (Perencana Sirkadian, Cakrawala Batin Harian, Quiet-Hours Persistence); FTR-20261225-01 (Kuota Token Per-Learner per Jendela 12 Jam WIB); FTR-20261225-02 (Bank Soal Adaptif Zen Focus Quiz, Penilaian Server, Gate Modul 02)  
 **Status:** Master Revised Specification — Phase 1 Execution Ready  
 **Target Event:** AI Agent Hackfest & Innovation Competition  
 **Codebase Baseline Strategy:** Refactoring existing `wacrm` Open-Source WhatsApp CRM Codebase  
@@ -1152,15 +1152,32 @@ Server-only.
 
 ### `recall_items`
 
+Bank soal Active Recall (FTR-20261225-02, migrasi `042_zen_quiz_bank.sql`).
+Tidak ada tabel baru: baris `item_type` `mcq`/`essay` menyimpan 1 baris = 1 soal,
+sedangkan baris lama tetap `quiz_pack` dan diabaikan oleh bank kuis baru.
+
 - prompt
-- rubric
+- rubric (server-only; JSON berisi opsi, `correctIndex`, penjelasan, atau rubrik esai & `sampleKeyPoints`)
+- item_type: `quiz_pack` (legacy) | `mcq` | `essay`
+- subtopic
+- content_hash (dedupe per learner + topic, unique index parsial)
+- source_refs
 - stability_hours
 - retention_estimate
 - next_review_at
 
+Policy client `recall_items` dicabut; akses hanya melalui server (`service_role`).
+
 ### `recall_events`
 
 Append-only recall history.
+
+Sejak FTR-20261225-02 menyimpan hasil per soal per attempt:
+
+- attempt_id
+- chosen_index
+- is_correct
+- recall_item_id, learner_id, user_answer, score, feedback, pre_retention, post_stability, evaluated_by_provider
 
 ### `missions`
 
@@ -1220,18 +1237,43 @@ Durable queue.
 
 Durable side-effect queue.
 
+### `user_token_windows`
+
+Kuota token per learner per jendela 12 jam WIB (FTR-20261225-01; migrasi
+`041_user_token_windows.sql`).
+
+- `learner_id` (FK `learners(id)`, ON DELETE CASCADE)
+- `window_start` — 00:00 atau 12:00 WIB sebagai `TIMESTAMPTZ`
+- `tokens_used`
+- `requests`
+- `updated_at`
+- PRIMARY KEY (`learner_id`, `window_start`)
+
+RLS aktif tanpa policy: hanya `service_role` yang mengakses lewat RPC
+`SECURITY DEFINER` (`user_token_window_start`, `consume_user_tokens`,
+`adjust_user_tokens`, `get_user_token_usage`). `PUBLIC`, `anon`, dan
+`authenticated` tidak boleh mengeksekusi RPC tersebut.
+
 ### `ai_usage_events`
 
 Track:
 
+- `learner_id`;
 - provider;
 - model;
 - capability;
-- duration;
-- usage;
-- status.
+- duration (`latency_ms`);
+- usage (`total_tokens`);
+- status: `success` | `fallback` | `failed` | `quota_exceeded`;
+- `error_details`;
+- `correlation_id`.
 
 No secrets/raw authorization data.
+
+Sejak FTR-20261225-01 tabel ini diisi best-effort oleh `AiGateway` untuk setiap
+panggilan yang membawa `learnerId` (termasuk learner yang dikecualikan dari
+kuota). `prompt_tokens`/`completion_tokens` belum dipisah dan tetap default 0;
+`total_tokens` terisi dari `usage.totalTokens` provider.
 
 ---
 
@@ -1336,6 +1378,21 @@ degraded mode.
 Creates Active Recall interaction.
 
 Learner identity comes from trusted context.
+
+Sejak FTR-20261225-02 kuis dilayani dari bank soal adaptif dan dinilai di server;
+skor tidak lagi diterima dari client. Lihat 7.3.1.
+
+### `start_zen_focus_quiz(topicId?, topicTitle?)`
+
+Revisi fitur (Fase 1, Chat Web `/inbox` saja): memulai kuis Zen Focus dari chat
+lewat native function calling (`requiredCapability: 'tools'`). Argumen
+divalidasi Zod, kepemilikan topik diverifikasi server dari `learnerId` sesi;
+tanpa `topicId` dipakai topik aktif chat (bukan topik terbaru DB). Hasil tool
+hanya memuat ringkasan aman untuk model — `attemptToken` dan kunci jawaban
+tidak pernah dikirim ke LLM, melainkan dikembalikan ke client lewat `data.quiz`
+untuk membuka modal kuis. Turn tool dicatat sebagai turn non-belajar
+(`non_scoring`, `turn_kind: 'tool_action'`) tanpa RPC Sokratis/refleksi/deep
+evaluation. Lihat 7.3.1.
 
 ### `search_neuroscience_hybrid(query)`
 
@@ -1506,6 +1563,20 @@ Constants must live in configuration.
 
 No scattered magic numbers.
 
+Implementasi bank soal, adaptive recall, dan penilaian kuis: lihat 7.3.1 (FTR-20261225-02).
+
+### Model Dua Lapisan — Active Recall per Subtopik vs Kuis Zen Focus
+
+Sejak revisi arsitektur Active Recall per subtopik, tabel `recall_items` menampung dua lapisan yang dipisahkan secara eksplisit:
+
+1. **Active Recall per Subtopik** — baris `item_type='quiz_pack'`, 1 kartu per subtopik Modul 01 pada tiap topik (`content_hash` deterministik via `hashSubtopicCard`). State per subtopik: `retention_estimate`, `stability_hours`, `last_reviewed_at`, `next_review_at`, `status`, `last_review_source`. Inilah sumber kebenaran metrik `activeRecallCount`, `retentionRate`, dan `dueReviewCount` di chat, dashboard, dan profile summary. Kartu dibuat lazy + idempotent via `ensureSubtopicRecallCards` (state awal: retensi 0.45, stabilitas 24 jam, status `fog`, review segera due). Quick review per subtopik lewat `POST /api/horizon/recall/active`: jawaban dinilai AI di server (fail-closed), state diperbarui dengan formula Ebbinghaus yang sama, dan `next_review_at` disusun pada ambang Terjaga (70%) via `calculateNextReviewAt`.
+
+2. **Kuis Zen Focus (4 soal: 3 MCQ + 1 esai)** — baris `item_type='mcq'`/`'essay'` (bank soal adaptif), dinilai sepenuhnya di server, mengesahkan Modul 03 lewat gate Modul 02. Bank soal **tidak pernah** dihitung sebagai kartu Active Recall / Memory Vault. Setiap soal diberi tag `subtopic` akurat dari generator; hasil attempt diagregasi per subtopik (`aggregateSubtopicUpdates`) dan memperbarui kartu terkait secara atomik di RPC `zen_quiz_finalize` (parameter baru `p_subtopics JSONB`), sehingga kuis dan Active Recall saling terhubung tanpa dicampur.
+
+Ambat: retensi Terjaga kuat ≥ 70% (`PRESERVED_THRESHOLD`), Memudar < 70%, Memory Fog < 60% (`MEMORY_FOG_THRESHOLD`). `postRetention = score ≥ 0.70 ? 1.0 : max(MIN_RETENTION_FLOOR, score)`; `postStability = calculateNextStability(...)`.
+
+Migrasi skema: `supabase/migrations/045_active_recall_subtopic.sql` (non-destruktif: `ADD COLUMN IF NOT EXISTS` + `DROP`/`CREATE FUNCTION` + `GRANT` eksekusi hanya `service_role`).
+
 ---
 
 ## 4.7 Hybrid Notification Scheduler
@@ -1596,6 +1667,75 @@ Graceful degradation
 ```
 
 Paid overage must not activate silently.
+
+---
+
+## 4.10.1 Per-Learner Token Quota (FTR-20261225-01)
+
+Lapisan kuota per pembelajar membatasi pemakaian token AI per JENDELA 12 JAM
+WIB:
+
+```text
+Jendela 1: 00:00 – 11:59 WIB
+Jendela 2: 12:00 – 23:59 WIB
+```
+
+Kuota direset otomatis pada 00:00 dan 12:00 WIB, bukan tengah malam UTC.
+Implementasi: `supabase/migrations/041_user_token_windows.sql`,
+`src/lib/ai/user-quota.ts`, dan integrasi di `src/lib/ai/gateway.ts`.
+
+### Configuration
+
+```text
+USER_TOKEN_LIMIT_HALF_DAY=30000
+QUOTA_EXEMPT_LEARNER_IDS=
+```
+
+- `USER_TOKEN_LIMIT_HALF_DAY` — batas token per learner per jendela 12 jam;
+  default kode 30.000 bila tidak diset atau tidak valid.
+- `QUOTA_EXEMPT_LEARNER_IDS` — daftar `learner_id` dipisah koma yang bebas
+  dari batas per-learner (misalnya pemilik project). Pemakaian learner yang
+  dikecualikan tetap dicatat di `ai_usage_events`.
+
+### Enforcement Flow
+
+Penegakan hanya aktif bila pemanggil mengirim `ChatCompletionOptions.learnerId`
+(saat ini chat Sokratis web `/api/horizon/chat` dan WhatsApp inbound processor):
+
+1. **Reserve sebelum provider dipanggil** — `consume_user_tokens` memesan
+   estimasi `options.maxTokens ?? 1200` token dari jendela aktif secara atomik
+   (upsert + row lock). Request bersamaan tidak dapat melampaui batas.
+2. **Kuota habis** — provider TIDAK dipanggil. Gateway mengembalikan respons
+   `isQuotaExceeded: true` beserta `quotaResetAt`, menulis audit
+   `ai_usage_events` berstatus `quota_exceeded` dengan token 0, dan tidak
+   menulis refleksi/CRM atau mengantrekan deep evaluation. HTTP route
+   mengembalikan `quotaExceeded` dan `quotaResetAt` pada payload sukses.
+3. **Panggilan sukses** — gateway menulis audit `ai_usage_events` berstatus
+   `success`, lalu settle dengan token aktual:
+   `adjust_user_tokens(delta = actual - reserved)` (delta negatif = refund).
+   Bila provider tidak melaporkan `usage.totalTokens`, reservasi dipertahankan.
+4. **Semua provider gagal** — reservasi dikembalikan penuh (settle ke 0) dan
+   audit berstatus `fallback`; request tidak memakan jatah learner.
+5. **Fail-open** — kegagalan database/RPC hanya di-log dan panggilan AI tetap
+   dilanjutkan. Pengaman biaya provider-level (§4.10 `QuotaGuard`) dan circuit
+   breaker tetap berlaku. Penulisan `ai_usage_events` bersifat best-effort.
+
+### Window & Data Semantics
+
+- `user_token_windows` dikunci per `(learner_id, window_start)`; `window_start`
+  adalah 00:00 atau 12:00 WIB dalam `TIMESTAMPTZ` dan dihitung di database
+  dengan `AT TIME ZONE 'Asia/Jakarta'`, tidak bergantung timezone sesi.
+- `get_user_token_usage` mengembalikan `tokens_used`, `requests`, dan
+  `window_start` untuk jendela aktif; `remaining = max(0, limit - tokens_used)`;
+  `resetAt = window_start + 12 jam`.
+- RPC kuota hanya dapat dieksekusi `service_role`; akses `PUBLIC`, `anon`, dan
+  `authenticated` dicabut.
+
+### Current Scope
+
+Phase 1 menerapkan kuota per-learner pada percakapan Sokratis (web dan
+WhatsApp). Fitur AI lain yang belum mengirim `learnerId` belum dibatasi oleh
+lapisan ini dan tetap dilindungi `QuotaGuard` provider-level.
 
 ---
 
@@ -2073,6 +2213,11 @@ No diagnosis.
 
 ## 7.3 Zen Focus Quiz Overlay
 
+> **UPDATE (FTR-20261225-02):** Kuis Zen Focus kini berupa bank soal adaptif
+> (3 pilihan ganda + 1 esai), dinilai penuh di server, memakai token attempt
+> bertanda tangan, dan mengesahkan Modul 03 hanya bila Modul 02 (Nglakoni)
+> sudah terverifikasi. Detail alur di 7.3.1.
+
 Features:
 
 - dim/blur background;
@@ -2090,6 +2235,104 @@ Accessibility:
 - visible focus;
 - screen-reader announcements;
 - reduced motion.
+
+### 7.3.1 Cara Kerja Kuis Zen Focus (FTR-20261225-02)
+
+Kuis dapat dibuka **kapan saja** untuk latihan retensi. Pengesahan resmi Modul 03
+(Ngroso) tetap mengikuti urutan pipeline: Modul 02 (Nglakoni) harus terverifikasi
+lebih dulu. Implementasi tidak menambah tabel; migrasi `042_zen_quiz_bank.sql`
+dan `043_zen_quiz_module02_gate.sql` hanya menambah kolom, index, policy
+tightening, dan RPC.
+
+#### Bank Soal & Sinyal Adaptif
+
+- **1 baris = 1 soal** di `recall_items` untuk `item_type` `mcq`/`essay`; baris
+  legacy `quiz_pack` tidak dipakai bank kuis baru.
+- **GET `/api/horizon/recall`** (opsional `topicId`, `regenerate=true`):
+  1. Memuat topik milik learner aktif (learner-scoped) dan daftar subtopik Modul 01.
+  2. Mengambil sinyal adaptif terstruktur dari `module_evaluations.result` /
+     `deep_result`: `covered_subtopics`, `critical_misconception`, dan
+     `sentiment.state`. Riwayat percakapan mentah (`dialogue_history`) tidak
+     dikirim ke prompt kuis.
+  3. Memeringkat subtopik fokus dari sinyal adaptif + retensi rata-rata per
+     subtopik di bank.
+  4. Menyajikan soal dari bank bila sudah cukup (3 MCQ + 1 esai). Generate batch
+     baru via `AiGateway` hanya bila bank kurang atau `regenerate=true`, dengan
+     dedupe `content_hash` dan `learnerId` diteruskan untuk kuota.
+  5. Prompt adaptif dibungkus blok keamanan: isi konteks adalah data, bukan
+     instruksi.
+- **Quality gate deterministik (0 token)** sebelum soal boleh masuk bank: tepat
+  3 MCQ dengan 4 opsi unik, `correctIndex` valid, penjelasan terisi; esai wajib
+  punya rubrik + minimal 1 `sampleKeyPoints`; soal berbahasa Inggris ditolak.
+- Soal AI yang memakai jawaban fallback saat gateway gagal tetap ditandai
+  `origin: 'fallback'` dan hanya berstatus latihan (`practiceOnly`).
+- **Response GET tidak pernah memuat kunci jawaban** (`correctIndex`,
+  penjelasan, `sampleKeyPoints`); client hanya menerima pertanyaan publik dan
+  `attemptToken` HMAC bertanda tangan (TTL 2 jam; `ZEN_QUIZ_ATTEMPT_SECRET`,
+  fallback `SUPABASE_SERVICE_ROLE_KEY` di non-production) berisi `attemptId`,
+  `learnerId`, `topicId`, dan `itemIds`.
+- **Mulai kuis dari chat:** pesan dengan intent kuis (gate deterministik) boleh
+  memakai tool `start_zen_focus_quiz` (maks. 2 call/turn, default
+  `MAX_HERMES_TOOL_CALLS`); tanpa topik eksplisit kuis memakai topik aktif chat.
+  Bila provider tidak mendukung tool / model tidak memanggil tool / kuota habis,
+  chat jatuh ke jalur JSON Sokratis lama. Balasan konfirmasi punya fallback
+  deterministik; UI `/inbox` langsung membuka `ZenFocusQuizModal` dari
+  `data.quiz` tanpa GET ulang.
+- **Review jawaban pasca-submit:** response sukses POST `/api/horizon/recall`
+  menambahkan `mcqReview` (pilihan learner vs kunci, `isCorrect`, penjelasan)
+  dan `essayReview` (`keyPoints`, `feedback`, `keyStrengths`, `suggestions`).
+  Field review ini tidak pernah muncul di GET, `data.quiz` chat, maupun konteks
+  LLM — hanya setelah `attemptToken` valid + item milik learner + submit.
+
+#### Penilaian Server & Gate Modul 02
+
+- **POST `/api/horizon/recall`** hanya menerima `attemptToken`, `mcqAnswers`,
+  dan `essayAnswer`. Token diverifikasi signature, ekspiry, kepemilikan
+  learner, dan keunikan item; soal dimuat ulang dari database berdasarkan ID.
+- **MCQ** dinilai deterministik di server (bobot 60%).
+- **Esai** dinilai Hermes via `AiGateway` (bobot 40%) dengan validasi output.
+  Bila AI/kuota tidak tersedia atau output tidak valid, evaluator **fail-closed**:
+  skor esai 0, `evaluationUnavailable=true`, tidak pernah memberi kelulusan
+  heuristik.
+- **Skor akhir** = `0.6 × mcqScore + 0.4 × essayScore`; ambang lulus
+  `ACTIVE_RECALL_CONFIG.PASSING_SCORE` (0.70).
+- **Gate pengesahan Modul 03** (`passed=true`) mensyaratkan seluruhnya:
+  esai dinilai AI, attempt bukan `origin: 'fallback'`, skor akhir ≥ 0.70, dan
+  Modul 02 terverifikasi (`missions.status='completed'` atau `proof_attempts`
+  `status='verified'` dengan `verifier_version='nglakoni-v1'` untuk topik
+  learner tersebut). Bila gate belum terpenuhi, attempt tetap tersimpan sebagai
+  latihan (`practiceOnly=true`) dan tidak mengubah Modul 03.
+- **Finalisasi atomik + idempotent** lewat RPC `zen_quiz_finalize`
+  (`service_role` only): memperbarui retensi/stabilitas tiap item, menulis
+  `recall_events` (dengan `attempt_id`, `chosen_index`, `is_correct`), dan
+  hanya saat `officialPassed=true`: menulis refleksi esai bertag
+  `[Refleksi Kuis Zen Focus]` serta mengubah Modul 03 di `topics.ai_modules`
+  menjadi `completed`. Retry `attempt_id` yang sama tidak menggandakan event.
+- **Celah legacy ditutup:** pengiriman `itemId` + `score` langsung dari client
+  ditolak `410 LEGACY_RECALL_DISABLED`; workspace Modul 03 dan dashboard memakai
+  modal kuis resmi.
+- **Refleksi kuis bukan refleksi belajar:** `GET /api/horizon/chat` menyaring
+  refleksi bertag kuis dan metadata saat menghitung `hasReflection`; tahap
+  Ngroso (`isNgrosoUnlocked`) hanya terbuka bila Modul 02 terverifikasi. Kuis
+  tetap dapat dibuka kapan saja dari sidebar.
+
+#### Berkas Terkait
+
+- `supabase/migrations/042_zen_quiz_bank.sql`, `043_zen_quiz_module02_gate.sql`
+- `src/app/api/horizon/recall/route.ts`, `src/app/api/horizon/chat/route.ts`
+- `src/lib/horizon/zen-quiz-bank.ts`, `zen-quiz-adaptive.ts`, `zen-quiz-attempt.ts`
+- `src/lib/ai/zen-quiz-generator.ts`
+- `src/components/horizon/zen-focus-quiz-modal.tsx`
+- `src/components/workspace/workspace-active-state.tsx`
+
+#### Active Recall per Subtopik & Update Kartu dari Kuis
+
+- **Pemisahan lapisan:** kartu Active Recall = baris `recall_items` `item_type='quiz_pack'` (1 per subtopik topik); bank soal kuis (`mcq`/`essay`) tidak pernah dianggap kartu dan tidak muncul di Memory Vault / metrik ngroso.
+- **Sinkronisasi kartu:** `ensureSubtopicRecallCards` dipanggil best-effort saat `startZenFocusQuiz`, `GET /api/horizon/chat` (topik aktif), `GET /api/horizon/recall/active`, dashboard, dan profile summary — 1 kartu per subtopik Modul 01, idempotent, tanpa backfill manual.
+- **Submit kuis memperbarui kartu subtopik:** `POST /api/horizon/recall` mengirim `p_subtopics JSONB` ke RPC `zen_quiz_finalize` (signature 9 argumen, migrasi `045_active_recall_subtopic.sql`). Setiap entri berisi `{ subtopic, contentHash, prompt, rubric, postStability, postRetention, nextReviewAt }`; RPC cocokkan kartu via `content_hash` atau `lower(subtopic)`, update atomik (`retention_estimate`, `stability_hours`, `status`, `last_reviewed_at`, `next_review_at`, `last_review_source='zen_quiz'`), atau insert kartu baru bila belum ada. Idempotensi `attempt_id` dipertahankan. Respons POST menambah field opsional `subtopicUpdates` (`{ subtopic, score, retention, retentionPercent, stabilityHours, status, statusCategory, nextReviewAt }`).
+- **Quick Active Recall per subtopik:** `GET/POST /api/horizon/recall/active?topicId=...` — GET daftar kartu tanpa rubric/kunci; POST `{ cardId, answer }` dievaluasi AI via `evaluateActiveRecallAnswer` (Zod strict, fail-closed 503 bila gagal/kuota/output invalid, state tidak berubah), lalu RPC `active_recall_review_finalize` update satu kartu + `recall_events`. Rate limit per learner; `learnerId` dari sesi untuk kuota.
+- **Jadwal review:** `next_review_at = now + stability_hours × ln(1 / 0.70)` (minimum 1 jam) lewat `calculateNextReviewDelayHours` / `calculateNextReviewAt` di `ebbinghaus.ts`, sehingga kartu baru segera due dan `dueReviewCount` bermakna.
+- **Berkas terkait tambahan:** `supabase/migrations/045_active_recall_subtopic.sql`, `src/lib/horizon/active-recall-service.ts`, `src/lib/horizon/active-recall-types.ts`, `src/lib/ai/active-recall-evaluator.ts`, `src/app/api/horizon/recall/active/route.ts`, `src/components/horizon/active-recall-modal.tsx`.
 
 ---
 
@@ -2553,6 +2796,18 @@ Never:
 ```text
 Vision → text-only fake fallback
 ```
+
+### Per-Learner Token Quota Tests
+
+Test:
+
+- reserve di bawah batas berhasil, reserve yang melampaui batas ditolak;
+- `window_start` mengikuti batas 00:00/12:00 WIB, bukan UTC;
+- settle menyesuaikan token aktual dan mendukung delta negatif (refund);
+- kuota habis tidak memanggil provider dan tidak menulis refleksi/CRM;
+- learner di `QUOTA_EXEMPT_LEARNER_IDS` tidak dibatasi tetapi tetap diaudit;
+- kegagalan database/RPC bersifat fail-open dan tidak memblokir chat;
+- `ai_usage_events` mencatat status `success`, `fallback`, dan `quota_exceeded`.
 
 ---
 
@@ -3089,6 +3344,15 @@ Phase 1 is complete only when:
 - incompatible modality fallback rejected;
 - no silent paid fallback.
 
+### Per-Learner Token Quota
+
+- kuota token 12 jam WIB ditegakkan atomik di database;
+- kuota habis tidak memanggil provider dan tidak mengotori refleksi/CRM;
+- learner yang dikecualikan tetap dicatat di `ai_usage_events`;
+- `ai_usage_events` terisi untuk status `success`, `fallback`, dan
+  `quota_exceeded`;
+- kegagalan database bersifat fail-open dan tidak memblokir chat.
+
 ### Embeddings
 
 - Azure OpenAI configured;
@@ -3288,7 +3552,7 @@ Hermes adalah kompas yang membantu learner menentukan langkah berikutnya.
 
 ---
 
-_Document Version 2.6.0 — Master Hardened Specification._
+_Document Version 2.6.1 — Master Hardened Specification._
 
 _Phase 1 Architecture Locked._
 
@@ -3309,5 +3573,9 @@ _Cakrawala Batin = maks 1×/hari, berbasis kondisi (FTR-20261221-01)._
 _Perencana Sirkadian = fail-closed, zona biologis di atas preferensi AI (FTR-20261221-01)._
 
 _Quiet-Hours = pertukaran tercatat, bukan giliran belajar (FTR-20261221-01)._
+
+_Kuota Token Per-Learner = jendela 12 jam WIB, fail-open, RPC service-role only (FTR-20261225-01)._
+
+_Zen Focus Quiz = bank soal adaptif, penilaian server, gate Modul 02 untuk pengesahan Modul 03 (FTR-20261225-02)._
 
 _Human Learner = Purpose._

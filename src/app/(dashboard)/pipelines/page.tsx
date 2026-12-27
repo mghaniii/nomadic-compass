@@ -5,6 +5,13 @@ import { connection } from 'next/server';
 import { ArrowLeft, Compass, RefreshCw } from 'lucide-react';
 import { MobileSidebarTrigger } from '@/components/layout/mobile-sidebar-trigger';
 import { PipelinesClientView } from '@/components/pipelines/pipelines-client-view';
+import { PipelinesWorkspaceSkeleton } from '@/components/pipelines/pipelines-page-skeleton';
+import {
+  boardContext,
+  learningSession,
+  LearningError,
+  proofGallery,
+} from '@/lib/nglakoni/server';
 
 export const metadata: Metadata = {
   title: 'Papan Aksi Nyata (Nglakoni Board) | Nomadic Compass',
@@ -56,7 +63,7 @@ export default function PipelinesPage({
         </p>
       </header>
 
-      <Suspense fallback={null}>
+      <Suspense fallback={<PipelinesWorkspaceSkeleton />}>
         <PipelinesTopic searchParams={searchParams} />
       </Suspense>
     </div>
@@ -70,5 +77,50 @@ async function PipelinesTopic({
 }) {
   await connection();
   const params = searchParams ? await searchParams : {};
-  return <PipelinesClientView initialTopicId={params?.topicId} />;
+  const topicId = params?.topicId;
+
+  // Ambil data awal papan langsung di Server Component supaya konten sudah
+  // terkirim bersama HTML pertama (tanpa waterfall fetch di browser).
+  // Bila gagal (mis. sesi belum siap), biarkan null — komponen client akan
+  // memuat ulang lewat API seperti sebelumnya.
+  let initialContext: Awaited<ReturnType<typeof boardContext>> | null = null;
+  let initialGallery: Awaited<ReturnType<typeof proofGallery>> | null = null;
+
+  try {
+    const session = await learningSession();
+
+    if (topicId !== undefined) {
+      const [context, gallery] = await Promise.all([
+        boardContext(session, topicId),
+        proofGallery(session, topicId),
+      ]);
+      initialContext = context;
+      initialGallery = gallery;
+    } else {
+      const context = await boardContext(session);
+      initialContext = context;
+      // Galeri harus mengikuti topik yang sama dengan workspace. Bila URL
+      // tidak menyebut topicId, pakai topik aktif hasil resolve server
+      // (bukan seluruh topik milik learner).
+      const galleryTopicId = context.topic?.id;
+      initialGallery = galleryTopicId
+        ? await proofGallery(session, galleryTopicId)
+        : { gallery: [], legacyCount: 0 };
+    }
+  } catch (error) {
+    if (!(error instanceof LearningError) || error.status >= 500) {
+      console.warn(
+        '[pipelines] initial server prefetch skipped:',
+        error instanceof Error ? error.message : error
+      );
+    }
+  }
+
+  return (
+    <PipelinesClientView
+      initialTopicId={topicId}
+      initialContext={initialContext}
+      initialGallery={initialGallery}
+    />
+  );
 }

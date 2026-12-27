@@ -1,7 +1,16 @@
 import { aiGateway } from './gateway';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import type { ChatMessage } from './types';
+import type { AiResponse, ChatMessage } from './types';
 import { hybridSearchEngine } from './hybrid-search';
+import { sanitizeAiText } from './sanitize';
+import {
+  getHermesToolDefinitions,
+  getMaxHermesToolCalls,
+  runHermesToolCalls,
+  type ToolContext,
+  type ZenQuizStartedArtifact,
+} from './tools';
+import { sanitizeSignalLabel } from '@/lib/horizon/zen-quiz-adaptive';
 
 // ---------------------------------------------------------------------------
 // Kamus Sub-Topik Wajib per Topik Belajar
@@ -275,7 +284,7 @@ Format Keluaran (Wajib JSON murni tanpa pembungkus Markdown):
       score,
       confidence,
       critical_misconception,
-      feedback,
+      feedback: sanitizeAiText(feedback),
       provider: response.provider,
       model: response.model,
     };
@@ -340,6 +349,12 @@ export interface SocraticDialogueTurn {
   timestamp: string;
 }
 
+export interface ZenFocusToolInput {
+  enabled: boolean;
+  context: ToolContext;
+  learnerTopics: Array<{ id: string; title: string; status?: string | null }>;
+}
+
 export interface SocraticDialogueInput {
   topicTitle: string;
   history: SocraticDialogueTurn[];
@@ -369,6 +384,11 @@ export interface SocraticDialogueInput {
   learnerId?: string | null;
   /** Client database Supabase untuk pencarian dokumen */
   supabaseClient?: SupabaseClient;
+  /**
+   * Jalur tool Zen Focus Quiz. Default nonaktif agar pemanggil lama
+   * (termasuk WhatsApp) tidak berubah perilakunya.
+   */
+  zenFocusTool?: ZenFocusToolInput;
 }
 
 export interface SocraticDialogueResult {
@@ -389,6 +409,292 @@ export interface SocraticDialogueResult {
   isQuotaExceeded?: boolean;
   /** ISO instan reset kuota berikutnya (jendela 12 jam WIB) */
   quotaResetAt?: string;
+  /** Artifact kuis dari tool start_zen_focus_quiz (hanya untuk route, bukan LLM) */
+  quizStarted?: ZenQuizStartedArtifact;
+  /** True bila giliran ini ditangani lewat jalur tool (bukan giliran belajar) */
+  isToolTurn?: boolean;
+}
+
+type ZenToolPassOutcome =
+  | { kind: 'handled'; result: SocraticDialogueResult }
+  | { kind: 'fallback'; prefetchedResponse?: AiResponse };
+
+function stripJsonFence(raw: string): string {
+  let clean = (raw || '').trim();
+  if (clean.startsWith('```')) {
+    clean = clean
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/```\s*$/, '')
+      .trim();
+  }
+  return clean;
+}
+
+function parseConfirmationReply(content: string): string | null {
+  if (!content) return null;
+  try {
+    const parsed = JSON.parse(stripJsonFence(content));
+    if (parsed && typeof parsed === 'object') {
+      const reply = (parsed as Record<string, unknown>).hermesReply;
+      if (typeof reply === 'string' && reply.trim()) return reply.trim();
+    }
+  } catch {
+    // JSON rusak/gagal diparse → pakai fallback deterministik
+  }
+  return null;
+}
+
+function buildZenFocusToolDirective(zenFocusTool: ZenFocusToolInput): string {
+  const activeId =
+    sanitizeSignalLabel(zenFocusTool.context.activeTopicId || '') ||
+    '(tidak ada)';
+  const activeTitle =
+    sanitizeSignalLabel(zenFocusTool.context.activeTopicTitle || '') ||
+    '(tidak ada)';
+  const catalogLines = (zenFocusTool.learnerTopics || [])
+    .filter(
+      (t) =>
+        t &&
+        typeof t.id === 'string' &&
+        t.id.length > 0 &&
+        typeof t.title === 'string'
+    )
+    .slice(0, 50)
+    .map(
+      (t) =>
+        `- ${sanitizeSignalLabel(t.id)} | ${sanitizeSignalLabel(t.title) || '(tanpa judul)'} | ${
+          sanitizeSignalLabel(t.status || '') || 'unknown'
+        }`
+    );
+  const catalogText =
+    catalogLines.length > 0 ? catalogLines.join('\n') : '(tidak ada topik)';
+
+  return `
+
+=== ALAT KUIS ZEN FOCUS ===
+Pada giliran ini instrumen function calling aktif. Tersedia tool: start_zen_focus_quiz.
+
+Topik aktif saat ini:
+- activeTopicId: ${activeId}
+- judul: ${activeTitle}
+
+Katalog topik milik pembelajar (id | judul | status):
+${catalogText}
+
+Aturan pemanggilan tool:
+1. Panggil start_zen_focus_quiz saat pembelajar meminta kuis, uji pemahaman, tes pemahaman, latihan soal, atau Zen Focus.
+2. Jika pembelajar TIDAK menyebut topik (mis. "buatkan kuis"), panggil tool dengan topicId = activeTopicId di atas.
+3. Jika pembelajar menyebut topik lain, HANYA gunakan topicId dari katalog di atas. JANGAN mengarang ID.
+4. Jika topik yang disebut tidak ada di katalog, jangan panggil tool; minta pembelajar memilih topik dari daftar.
+5. Jangan pernah meminta, menyebutkan, atau mengarang attemptToken, kunci jawaban, atau rubrik internal.
+6. Setelah tool berhasil, sampaikan singkat bahwa kuis sudah siap dikerjakan di jendela kuis (3 pilihan ganda + 1 esai). Jangan menilai jawaban pembelajar pada giliran ini — giliran ini bukan penilaian.
+7. Jika tool mengembalikan error, sampaikan pesan error dengan ramah dan sarankan langkah berikutnya.`;
+}
+
+function buildDeterministicZenToolReply(args: {
+  quizStarted?: ZenQuizStartedArtifact;
+  toolResultMessages: ChatMessage[];
+}): string {
+  if (args.quizStarted) {
+    const title =
+      sanitizeSignalLabel(args.quizStarted.publicQuiz.topicTitle) || 'topik ini';
+    const base = `Kuis Zen Focus untuk topik "${title}" sudah siap: 3 soal pilihan ganda dan 1 soal esai. Silakan kerjakan di jendela kuis.`;
+    return args.quizStarted.isFallback
+      ? `${base} Catatan: ini kuis latihan karena bank soal AI sedang terbatas.`
+      : base;
+  }
+
+  let reason = '';
+  for (const msg of args.toolResultMessages) {
+    if (typeof msg.content !== 'string') continue;
+    try {
+      const parsed = JSON.parse(msg.content) as Record<string, unknown>;
+      if (parsed && parsed.ok === false) {
+        if (typeof parsed.message === 'string' && parsed.message.trim()) {
+          reason = parsed.message.trim();
+          break;
+        }
+      }
+    } catch {
+      // abaikan hasil tool yang bukan JSON
+    }
+  }
+  return reason
+    ? `Maaf, kuis belum dapat disiapkan. ${reason}`
+    : 'Maaf, kuis belum dapat disiapkan. Silakan pilih topik dari daftar lalu coba lagi.';
+}
+
+async function runZenFocusToolPass(args: {
+  zenFocusTool: ZenFocusToolInput;
+  systemPrompt: string;
+  formattedHistory: string;
+  trimmed: string;
+  persona: SocraticPersona;
+  topicTitle: string;
+  learnerId?: string | null;
+}): Promise<ZenToolPassOutcome> {
+  const {
+    zenFocusTool,
+    systemPrompt,
+    formattedHistory,
+    trimmed,
+    persona,
+    topicTitle,
+    learnerId,
+  } = args;
+
+  const toolSystemPrompt = `${systemPrompt}${buildZenFocusToolDirective(zenFocusTool)}`;
+  const baseMessages: ChatMessage[] = [
+    { role: 'system', content: toolSystemPrompt },
+    {
+      role: 'user',
+      content: `Riwayat Dialog Sebelumnya:\n${formattedHistory || '(Belum ada riwayat)'}\n\nPermintaan Terbaru Pembelajar:\n<learner_request>\n${trimmed}\n</learner_request>`,
+    },
+  ];
+
+  let toolResponse: AiResponse;
+  try {
+    toolResponse = await aiGateway.chat({
+      messages: baseMessages,
+      temperature: 0.3,
+      tools: getHermesToolDefinitions(),
+      requiredCapability: 'tools',
+      preferredProvider: 'xkiro',
+      learnerId,
+      maxTokens: 700,
+    });
+  } catch (error) {
+    console.warn(
+      '[socratic-evaluator] zen quiz tool pass failed, falling back to JSON path:',
+      error instanceof Error ? error.message : String(error)
+    );
+    return { kind: 'fallback' };
+  }
+
+  if (toolResponse.isQuotaExceeded || toolResponse.isGracefulFallback) {
+    return { kind: 'fallback' };
+  }
+
+  const toolCalls = Array.isArray(toolResponse.toolCalls)
+    ? toolResponse.toolCalls
+    : [];
+
+  if (toolCalls.length === 0) {
+    // Model mungkin membalas dengan JSON Sokratis biasa. Bila JSON-nya valid,
+    // pakai respons yang sama agar tidak memanggil provider dua kali.
+    try {
+      const parsed = JSON.parse(stripJsonFence(toolResponse.content || ''));
+      if (
+        parsed &&
+        typeof parsed === 'object' &&
+        typeof (parsed as Record<string, unknown>).hermesReply === 'string'
+      ) {
+        return { kind: 'fallback', prefetchedResponse: toolResponse };
+      }
+    } catch {
+      // bukan JSON valid → jalur JSON Sokratis lama dipanggil ulang
+    }
+    return { kind: 'fallback' };
+  }
+
+  let run;
+  try {
+    run = await runHermesToolCalls(
+      toolCalls,
+      zenFocusTool.context,
+      getMaxHermesToolCalls()
+    );
+  } catch (error) {
+    console.warn(
+      '[socratic-evaluator] zen quiz tool execution failed:',
+      error instanceof Error ? error.message : String(error)
+    );
+    return { kind: 'fallback' };
+  }
+
+  const { processedCalls, toolMessages: toolResultMessages, quizStarted } = run;
+
+  const confirmationMessages: ChatMessage[] = [
+    ...baseMessages,
+    {
+      role: 'assistant',
+      content: toolResponse.content || '',
+      tool_calls: processedCalls,
+    },
+    ...toolResultMessages,
+    {
+      role: 'user',
+      content:
+        'Sampaikan balasan akhir kepada pembelajar dalam Bahasa Indonesia sesuai persona aktif ' +
+        'berdasarkan hasil tool di atas. Jangan menyebut token, kunci jawaban, atau detail internal. ' +
+        'Kembalikan HANYA JSON valid: {"hermesReply": string, "feedback": string}',
+    },
+  ];
+
+  let reply: string | null = null;
+  let provider: string | undefined = toolResponse.provider;
+  let model: string | undefined = toolResponse.model;
+
+  try {
+    const confirm = await aiGateway.chat({
+      messages: confirmationMessages,
+      temperature: 0.3,
+      maxTokens: 500,
+      timeoutMs: 10_000,
+      responseFormat: { type: 'json_object' },
+      requiredCapability: 'json',
+      preferredProvider: 'xkiro',
+      learnerId,
+    });
+    if (!confirm.isQuotaExceeded && !confirm.isGracefulFallback) {
+      reply = parseConfirmationReply(confirm.content);
+      if (reply) {
+        provider = confirm.provider;
+        model = confirm.model;
+      }
+    }
+  } catch (error) {
+    console.warn(
+      '[socratic-evaluator] zen quiz confirmation call failed, using deterministic reply:',
+      error instanceof Error ? error.message : String(error)
+    );
+  }
+
+  if (!reply) {
+    reply = buildDeterministicZenToolReply({
+      quizStarted,
+      toolResultMessages,
+    });
+  }
+
+  const safeTitle =
+    sanitizeSignalLabel(quizStarted?.publicQuiz.topicTitle || '') ||
+    sanitizeSignalLabel(topicTitle) ||
+    'topik ini';
+
+  return {
+    kind: 'handled',
+    result: {
+      isCompleted: false,
+      score: 0,
+      hermesReply: sanitizeAiText(reply),
+      feedback: quizStarted
+        ? `Kuis Zen Focus untuk topik "${safeTitle}" disiapkan lewat tool start_zen_focus_quiz.`
+        : 'Permintaan kuis Zen Focus belum berhasil disiapkan.',
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      persona,
+      provider,
+      model,
+      sentiment: {
+        state: 'Tenang',
+        calm_score: 80,
+        cognitive_friction_detected: false,
+      },
+      ...(quizStarted ? { quizStarted } : {}),
+      isToolTurn: true,
+    },
+  };
 }
 
 export async function continueSocraticDialogue(
@@ -398,6 +704,10 @@ export async function continueSocraticDialogue(
   const persona: SocraticPersona = input.persona || 'sokratis';
   const isTagOnlyStart = Boolean(input.isTagOnlyStart);
   const trimmed = latestAnswer.trim();
+  const zenFocusTool =
+    input.zenFocusTool?.enabled && input.zenFocusTool.context
+      ? input.zenFocusTool
+      : null;
 
   // Ambil daftar sub-topik:
   // 1. Prioritas: dari DB (socraticSubtopics) — hasil AI breakdown, spesifik per topik
@@ -422,7 +732,15 @@ export async function continueSocraticDialogue(
   // bukan evaluasi pemahaman. Input ringkas ("jelaskan", "apa itu DB?") sah
   // sebagai pemicu kuliah dan tidak boleh dihukum.
   const wordCount = trimmed.split(/\s+/).filter(w => w.length > 0).length;
-  if (persona !== 'lecture' && !isTagOnlyStart && (trimmed.length < 10 || wordCount < 3)) {
+  // Gate tool kuis aktif: perintah singkat seperti "kuis React" harus sampai ke
+  // model agar bisa memanggil tool. Bila model tidak memanggil tool, jalur JSON
+  // lama tetap menjalankan pre-check normalnya sendiri.
+  if (
+    persona !== 'lecture' &&
+    !isTagOnlyStart &&
+    !zenFocusTool &&
+    (trimmed.length < 10 || wordCount < 3)
+  ) {
     const lastHermesQuestion = [...(history || [])]
       .reverse()
       .find(h => h.role === 'hermes')?.text || 'pertanyaan sebelumnya';
@@ -447,7 +765,7 @@ export async function continueSocraticDialogue(
     return {
       isCompleted: false,
       score: 0.1,
-      hermesReply: shortReprimand,
+      hermesReply: sanitizeAiText(shortReprimand),
       feedback: 'Jawaban terlalu singkat. Hermes meminta elaborasi lebih lanjut.',
       critical_misconception: false,
       newlyCoveredSubtopics: [],
@@ -654,6 +972,24 @@ Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
   }
 }`;
 
+  // Jalur tool Zen Focus (opsional, default mati untuk pemanggil lama).
+  let legacyPrefetchedResponse: AiResponse | undefined;
+  if (zenFocusTool) {
+    const toolOutcome = await runZenFocusToolPass({
+      zenFocusTool,
+      systemPrompt,
+      formattedHistory,
+      trimmed,
+      persona,
+      topicTitle,
+      learnerId: input.learnerId,
+    });
+    if (toolOutcome.kind === 'handled') {
+      return toolOutcome.result;
+    }
+    legacyPrefetchedResponse = toolOutcome.prefetchedResponse;
+  }
+
   const messages: ChatMessage[] = [
     { role: 'system', content: systemPrompt },
   ];
@@ -683,21 +1019,24 @@ Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
   });
 
   try {
-    const response = await aiGateway.chat({
-      messages,
-      temperature: 0.3,
-      responseFormat: { type: 'json_object' },
-      requiredCapability: 'json',
-      preferredProvider: 'xkiro',
-      learnerId: input.learnerId,
-    });
+    const response =
+      legacyPrefetchedResponse ??
+      (await aiGateway.chat({
+        messages,
+        temperature: 0.3,
+        responseFormat: { type: 'json_object' },
+        requiredCapability: 'json',
+        preferredProvider: 'xkiro',
+        learnerId: input.learnerId,
+      }));
 
     if (response.isQuotaExceeded) {
       return {
         isCompleted: false,
         score: 0.3,
-        hermesReply:
-          'Kuota AI kamu untuk periode ini sudah habis. Jawabanmu tetap saya catat, dan seluruh progres belajarmu tersimpan aman — silakan coba lagi setelah kuota ter-reset.',
+        hermesReply: sanitizeAiText(
+          'Kuota AI kamu untuk periode ini sudah habis. Jawabanmu tetap saya catat, dan seluruh progres belajarmu tersimpan aman — silakan coba lagi setelah kuota ter-reset.'
+        ),
         feedback: 'Kuota pembelajar tercapai (jendela 12 jam). Tidak ada keputusan kelulusan yang dibuat.',
         critical_misconception: false,
         newlyCoveredSubtopics: [],
@@ -830,8 +1169,8 @@ Kembalikan HANYA JSON valid (tanpa pembungkus Markdown):
     return {
       isCompleted: forceFail ? false : isCompleted,
       score,
-      hermesReply,
-      feedback,
+      hermesReply: sanitizeAiText(hermesReply),
+      feedback: sanitizeAiText(feedback),
       critical_misconception: forceFail || Boolean(parsed.critical_misconception),
       newlyCoveredSubtopics: newlyCovered,
       persona,

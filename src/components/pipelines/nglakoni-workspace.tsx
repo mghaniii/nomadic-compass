@@ -28,7 +28,10 @@ import {
 import { NglakoniExecutionFlow } from './nglakoni-execution-flow';
 import { NglakoniPrincipleWidget } from './nglakoni-principle-widget';
 import { NglakoniProofUploader } from './nglakoni-proof-uploader';
-import { NglakoniActionGallery } from './nglakoni-action-gallery';
+import {
+  NglakoniActionGallery,
+  type ProofGalleryPayload,
+} from './nglakoni-action-gallery';
 import type { BoardContext } from '@/lib/nglakoni/domain';
 
 export async function learningRequest<T>(
@@ -56,12 +59,18 @@ export function NglakoniWorkspace({
   topicId,
   compact = false,
   emptyState,
+  initialContext = null,
+  initialGallery = null,
 }: {
   topicId?: string;
   compact?: boolean;
   emptyState?: ReactNode;
+  /** Snapshot dari Server Component: konten tampil seketika saat hydration. */
+  initialContext?: BoardContext | null;
+  /** Snapshot galeri dari Server Component untuk menghindari fetch awal. */
+  initialGallery?: ProofGalleryPayload | null;
 }) {
-  const [context, setContext] = useState<BoardContext | null>(null);
+  const [context, setContext] = useState<BoardContext | null>(initialContext);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState('');
@@ -587,8 +596,9 @@ export function NglakoniWorkspace({
             <NglakoniPrincipleWidget activeMissionTitle={topic.title} />
 
             <NglakoniActionGallery
-              key={`${topic.id}:${context.proof?.status}:${context.proof?.id}`}
               topicId={topic.id}
+              initialData={initialGallery}
+              refreshToken={`${context.proof?.status ?? 'none'}:${context.proof?.id ?? 'none'}`}
             />
           </div>
         )}

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   capDialogueHistory,
   isDialogueHistoryOverflow,
+  isNonLearningDialogueTurn,
   isSoftDialogueTurn,
   MAX_DIALOGUE_TURNS,
   type DialogueTurnLike,
@@ -21,6 +22,17 @@ describe('isSoftDialogueTurn', () => {
   it('tidak menganggap giliran biasa sebagai soft-mode', () => {
     expect(isSoftDialogueTurn(turn('learner'))).toBe(false);
     expect(isSoftDialogueTurn(turn('hermes', { soft_mode: false }))).toBe(false);
+  });
+
+  it('menganggap turn tool non_scoring sebagai non-belajar', () => {
+    expect(
+      isNonLearningDialogueTurn(
+        turn('learner', { non_scoring: true, turn_kind: 'tool_action' })
+      )
+    ).toBe(true);
+    expect(isNonLearningDialogueTurn(turn('learner', { soft_mode: true }))).toBe(true);
+    expect(isNonLearningDialogueTurn(turn('learner'))).toBe(false);
+    expect(isNonLearningDialogueTurn(null)).toBe(false);
   });
 
   it('tahan terhadap masukan kosong/aneh', () => {

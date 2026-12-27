@@ -72,11 +72,13 @@ export interface RecallVaultItem {
   prompt?: string;
   rubric?: string;
   topicId?: string | null;
+  isDue: boolean;
 }
 
 export interface MemoryVaultSummary {
   preservedCount: number;
   fadingCount: number;
+  dueReviewCount: number;
   preservedItems: RecallVaultItem[];
   fadingItems: RecallVaultItem[];
   quickSessionDuration: string;
