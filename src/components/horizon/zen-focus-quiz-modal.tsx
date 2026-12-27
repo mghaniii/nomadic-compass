@@ -224,10 +224,10 @@ export function ZenFocusQuizModal({
         role="dialog"
         aria-modal="true"
         aria-label="Kuis Zen Focus Active Recall"
-        className="relative z-10 w-full max-w-2xl rounded-3xl border border-[#2d6a4f]/20 dark:border-white/10 bg-white dark:bg-[#101c1e] p-6 sm:p-8 shadow-2xl animate-in zoom-in-95 duration-200 text-[#16282d] dark:text-[#e5ede9]"
+        className="relative z-10 w-full max-w-2xl max-h-[85vh] rounded-3xl border border-[#2d6a4f]/20 dark:border-white/10 bg-white dark:bg-[#101c1e] shadow-2xl animate-in zoom-in-95 duration-200 text-[#16282d] dark:text-[#e5ede9] flex flex-col overflow-y-auto"
       >
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[#16282d]/08 dark:border-white/10 pb-4">
+        <div className="flex items-center justify-between border-b border-[#16282d]/08 dark:border-white/10 pt-6 sm:pt-8 pb-6 sm:pb-8">
           <div className="flex items-center gap-3">
             <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 text-[#2d6a4f] dark:text-[#95d5b2] border border-[#2d6a4f]/20 dark:border-[#2d6a4f]/40">
               <Brain className="h-5 w-5" />
@@ -307,7 +307,7 @@ export function ZenFocusQuizModal({
 
         {/* Active Quiz Content */}
         {!loading && !fetchError && quizData && (
-          <div className="mt-5 space-y-6">
+          <div className="p-6 sm:p-8 min-h-0 flex-1 space-y-6">
             {/* Step Navigation Pill Indicator */}
             {!isResultStep && (
               <div className="flex items-center justify-between">
