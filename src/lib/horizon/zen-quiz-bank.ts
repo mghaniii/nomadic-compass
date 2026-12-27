@@ -20,9 +20,14 @@ export interface EssayBankRubric {
   version?: number;
 }
 
-export function hashQuizItem(itemType: 'mcq' | 'essay', question: string): string {
+export function hashQuizItem(
+  itemType: 'mcq' | 'essay',
+  question: string,
+  scope?: string
+): string {
   const normalized = question.replace(/\s+/g, ' ').trim().toLowerCase();
-  return createHash('sha256').update(`${itemType}:${normalized}`).digest('hex');
+  const prefix = scope ? `${itemType}:${scope}:` : `${itemType}:`;
+  return createHash('sha256').update(`${prefix}${normalized}`).digest('hex');
 }
 
 /** Label subtopik yang rapi: spasi dirapatkan + trim (kapitalisasi dipertahankan). */

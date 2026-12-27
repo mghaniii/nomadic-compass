@@ -50,7 +50,11 @@ interface BrainKnowledgeVaultDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   vault?: MemoryVaultSummary;
-  onStartRecallQuiz?: (item: { id: string; title: string }) => void;
+  onStartRecallQuiz?: (item: {
+    id: string;
+    title: string;
+    topicId?: string | null;
+  }) => void;
 }
 
 function cleanSpacedContent(text: string): string {
@@ -475,13 +479,17 @@ export const BrainKnowledgeVaultDrawer = memo(function BrainKnowledgeVaultDrawer
   const handleSelectTopic = useCallback(
     (item: { id: string; conceptTitle: string; topicId?: string | null }) => {
       if (onStartRecallQuiz) {
-        onStartRecallQuiz({ id: item.id, title: cleanVaultConceptTitle(item.conceptTitle) });
+        onStartRecallQuiz({
+          id: item.id,
+          title: cleanVaultConceptTitle(item.conceptTitle),
+          topicId: item.topicId ?? null,
+        });
         return;
       }
       // Settings drawer tidak menerima callback modal dari dashboard/inbox.
-      // Arahkan ke /inbox dan minta modal kuis terbuka otomatis (kapan saja, tanpa syarat).
+      // Arahkan ke /inbox dan minta modal kuis Active Recall terbuka otomatis (kapan saja, tanpa syarat).
       onClose();
-      const params = new URLSearchParams({ openQuiz: "1" });
+      const params = new URLSearchParams({ openQuiz: "1", mode: "active-recall" });
       if (item.topicId) params.set("topicId", item.topicId);
       router.push(`/inbox?${params.toString()}`);
     },
@@ -824,11 +832,11 @@ export const BrainKnowledgeVaultDrawer = memo(function BrainKnowledgeVaultDrawer
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 bg-[#fef3c7]/70 text-[#92400e] border border-[#fde68a] px-2.5 py-1 rounded-md text-xs font-semibold">
                 <CloudFog className="w-3.5 h-3.5 text-[#92400e]" />
-                <span>Materi Memudar ({fadingCount} Topik Perlu Penyelamatan)</span>
+                <span>Perlu Active Recall ({fadingCount} Topik Memudar)</span>
               </div>
               <p className="text-[11.5px] text-[#6b7c80] leading-relaxed pl-0.5">
-                Menampilkan semua materi berstatus memudar (retensi{" "}
-                <span className="font-semibold text-[#c85a32]">R &lt; 70%</span>). Materi dengan{" "}
+                Daftar materi yang perlu di-Active Recall: retensi{" "}
+                <span className="font-semibold text-[#c85a32]">R &lt; 70%</span>. Materi dengan{" "}
                 <span className="font-semibold text-[#c85a32]">R &lt; 60%</span> berada di zona
                 Memory Fog.
               </p>
@@ -906,10 +914,10 @@ export const BrainKnowledgeVaultDrawer = memo(function BrainKnowledgeVaultDrawer
                         type="button"
                         onClick={() => handleSelectTopic(item)}
                         className="w-full bg-[#16282d] hover:bg-[#253d44] active:bg-[#16282d] text-white text-xs py-2 px-2.5 rounded-lg font-semibold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                        title="Buka Kuis Zen Focus (3 MCQ + 1 Esai) di Web"
+                        title="Buka Kuis Active Recall (1 MCQ per subtopik + 1 Esai) di Web"
                       >
                         <Brain className="w-3.5 h-3.5 text-[#cbead9] shrink-0" />
-                        <span>Kuis Zen Focus</span>
+                        <span>Mulai Active Recall</span>
                       </button>
 
                       <button

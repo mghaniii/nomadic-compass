@@ -697,6 +697,22 @@ async function runZenFocusToolPass(args: {
   };
 }
 
+/**
+ * Ambil bagian pertanyaan dari pesan Hermes terakhir untuk dikutip di teguran
+ * jawaban pendek. Mengutip seluruh pesan (yang bisa berisi penjelasan panjang)
+ * membuat balasan terasa mengulang materi yang sama.
+ */
+function extractQuestionTail(text: string): string {
+  const trimmed = (text || '').trim();
+  if (!trimmed) return 'pertanyaan sebelumnya';
+  const paragraphs = trimmed
+    .split(/\n\s*\n/)
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const tail = paragraphs[paragraphs.length - 1] || trimmed;
+  return tail.length > 400 ? `${tail.slice(0, 400).trimEnd()}…` : tail;
+}
+
 export async function continueSocraticDialogue(
   input: SocraticDialogueInput
 ): Promise<SocraticDialogueResult> {
@@ -731,7 +747,9 @@ export async function continueSocraticDialogue(
   // PENGECUALIAN: Mode lecture adalah mode tanya-jawab/penjelasan materi,
   // bukan evaluasi pemahaman. Input ringkas ("jelaskan", "apa itu DB?") sah
   // sebagai pemicu kuliah dan tidak boleh dihukum.
-  const wordCount = trimmed.split(/\s+/).filter(w => w.length > 0).length;
+  // Catatan: jawaban satu kata yang bermakna (mis. "componentDidMount") harus
+  // lolos ke evaluator AI — karena itu syarat jumlah kata (wordCount) tidak
+  // dipakai lagi; cukup ambang panjang karakter untuk menolak input kosong.
   // Gate tool kuis aktif: perintah singkat seperti "kuis React" harus sampai ke
   // model agar bisa memanggil tool. Bila model tidak memanggil tool, jalur JSON
   // lama tetap menjalankan pre-check normalnya sendiri.
@@ -739,11 +757,11 @@ export async function continueSocraticDialogue(
     persona !== 'lecture' &&
     !isTagOnlyStart &&
     !zenFocusTool &&
-    (trimmed.length < 10 || wordCount < 3)
+    trimmed.length < 10
   ) {
-    const lastHermesQuestion = [...(history || [])]
-      .reverse()
-      .find(h => h.role === 'hermes')?.text || 'pertanyaan sebelumnya';
+    const lastHermesQuestion = extractQuestionTail(
+      [...(history || [])].reverse().find(h => h.role === 'hermes')?.text || ''
+    );
 
     let shortReprimand = '';
     if (persona === 'sarkas') {

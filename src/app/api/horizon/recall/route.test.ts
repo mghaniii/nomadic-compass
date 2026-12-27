@@ -263,6 +263,7 @@ describe('GET /api/horizon/recall', () => {
         },
       },
       isFallback: false,
+      usedFallbackThisRequest: false,
     });
 
     const res = await GET(
@@ -278,6 +279,8 @@ describe('GET /api/horizon/recall', () => {
       topicId,
       topicTitle: 'React Dasar',
       attemptToken: 'signed-token',
+      isFallback: false,
+      usedFallbackThisRequest: false,
     });
     expect(body.questions.mcqs).toHaveLength(3);
     const serialized = JSON.stringify(body);
@@ -294,8 +297,92 @@ describe('GET /api/horizon/recall', () => {
       expect.objectContaining({
         learnerId,
         topicId,
-        fallbackToLatest: true,
+        mode: 'zen',
+        fallbackToLatest: false,
         forceRegenerate: true,
+      })
+    );
+  });
+
+  it('meneruskan mode=active-recall ke startZenFocusQuiz', async () => {
+    mocks.startQuiz.mockResolvedValue({
+      publicQuiz: {
+        topicId,
+        topicTitle: 'React Dasar',
+        attemptToken: 'signed-token',
+        mode: 'active-recall',
+        retentionEstimate: 0.5,
+        questions: {
+          mcqs: [
+            { id: 'm1', question: 'Q1', options: ['A', 'B', 'C', 'D'] },
+            { id: 'm2', question: 'Q2', options: ['A', 'B', 'C', 'D'] },
+            { id: 'm3', question: 'Q3', options: ['A', 'B', 'C', 'D'] },
+            { id: 'm4', question: 'Q4', options: ['A', 'B', 'C', 'D'] },
+            { id: 'm5', question: 'Q5', options: ['A', 'B', 'C', 'D'] },
+          ],
+          essay: { id: 'e1', question: 'Essay', rubric: 'Rubrik' },
+        },
+        adaptive: {
+          focusSubtopics: [],
+          coveredSubtopics: [],
+          criticalMisconception: false,
+          sentimentState: null,
+        },
+      },
+      isFallback: false,
+    });
+
+    const res = await GET(
+      new Request(
+        `http://localhost/api/horizon/recall?topicId=${topicId}&mode=active-recall`
+      )
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.mode).toBe('active-recall');
+    expect(body.questions.mcqs).toHaveLength(5);
+    expect(mocks.startQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({
+        learnerId,
+        topicId,
+        mode: 'active-recall',
+        fallbackToLatest: false,
+      })
+    );
+  });
+
+  it('tanpa topicId: fallbackToLatest true agar resolver topik aktif yang dipakai', async () => {
+    mocks.startQuiz.mockResolvedValue({
+      publicQuiz: {
+        topicId,
+        topicTitle: 'Topik Aktif',
+        attemptToken: 'signed-token',
+        mode: 'active-recall',
+        retentionEstimate: 0.5,
+        questions: {
+          mcqs: [{ id: 'm1', question: 'Q1', options: ['A', 'B', 'C', 'D'] }],
+          essay: { id: 'e1', question: 'Essay', rubric: 'Rubrik' },
+        },
+        adaptive: {
+          focusSubtopics: [],
+          coveredSubtopics: [],
+          criticalMisconception: false,
+          sentimentState: null,
+        },
+      },
+      isFallback: false,
+    });
+
+    const res = await GET(
+      new Request('http://localhost/api/horizon/recall?mode=active-recall')
+    );
+    expect(res.status).toBe(200);
+    expect(mocks.startQuiz).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topicId: null,
+        fallbackToLatest: true,
+        mode: 'active-recall',
       })
     );
   });
@@ -341,7 +428,7 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
         body: JSON.stringify({
           attemptToken: token,
           mcqAnswers: [0, 0, -1],
-          essayAnswer: 'Jawaban esai saya.',
+          essayAnswers: ['Jawaban esai saya.'],
         }),
       })
     );
@@ -398,7 +485,7 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
         body: JSON.stringify({
           attemptToken: 'token-palsu',
           mcqAnswers: [0, 0, 0],
-          essayAnswer: 'Jawaban.',
+          essayAnswers: ['Jawaban.'],
         }),
       })
     );
@@ -426,7 +513,7 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
         body: JSON.stringify({
           attemptToken: token,
           mcqAnswers: [0, 0, 0],
-          essayAnswer: 'Jawaban.',
+          essayAnswers: ['Jawaban.'],
         }),
       })
     );
@@ -452,7 +539,7 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
         body: JSON.stringify({
           attemptToken: token,
           mcqAnswers: [0, 0, -1],
-          essayAnswer: 'Jawaban esai saya.',
+          essayAnswers: ['Jawaban esai saya.'],
         }),
       })
     );
@@ -519,7 +606,7 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
         body: JSON.stringify({
           attemptToken: token,
           mcqAnswers: [0, 1, -1],
-          essayAnswer: 'Jawaban esai saya.',
+          essayAnswers: ['Jawaban esai saya.'],
         }),
       })
     );
@@ -530,6 +617,80 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
     const subtopics = rpcArgs.p_subtopics as Array<Record<string, unknown>>;
     expect(subtopics).toHaveLength(1);
     expect(subtopics[0].subtopic).toBe('Konsep Umum');
+  });
+
+  it('mode active-recall: 5 MCQ + 1 esai dinilai dinamis (mcqScore = benar/5, totalMcqs = 5)', async () => {
+    const activeRows = [
+      mcqRow('m1', 'Soal satu', 0),
+      mcqRow('m2', 'Soal dua', 1),
+      mcqRow('m3', 'Soal tiga', 2),
+      mcqRow('m4', 'Soal empat', 0),
+      mcqRow('m5', 'Soal lima', 1),
+      essayRow('e1', 'Esai satu'),
+    ];
+    db = makeDb({ rows: activeRows });
+    mocks.db.mockReturnValue(db);
+    const token = createZenQuizAttemptToken({
+      attemptId: '11111111-1111-4111-8111-111111111111',
+      learnerId,
+      topicId,
+      itemIds: ['m1', 'm2', 'm3', 'm4', 'm5', 'e1'],
+    });
+
+    const res = await POST(
+      new Request('http://localhost/api/horizon/recall', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          attemptToken: token,
+          mcqAnswers: [0, 1, 0, 0, 3], // benar: m1, m2, m4 → 3 dari 5
+          essayAnswers: ['Jawaban esai saya.'],
+        }),
+      })
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.totalMcqs).toBe(5);
+    expect(body.mcqCorrectCount).toBe(3);
+    expect(body.mcqScore).toBeCloseTo(3 / 5, 5);
+    expect(body.finalScore).toBeCloseTo(0.36 + 0.32, 5);
+    expect(body.mcqReview).toHaveLength(5);
+  });
+
+  it('menolak jumlah mcqAnswers yang tidak sama dengan jumlah MCQ di attempt', async () => {
+    const activeRows = [
+      mcqRow('m1', 'Soal satu', 0),
+      mcqRow('m2', 'Soal dua', 1),
+      mcqRow('m3', 'Soal tiga', 2),
+      mcqRow('m4', 'Soal empat', 0),
+      mcqRow('m5', 'Soal lima', 1),
+      essayRow('e1', 'Esai satu'),
+    ];
+    db = makeDb({ rows: activeRows });
+    mocks.db.mockReturnValue(db);
+    const token = createZenQuizAttemptToken({
+      attemptId: '11111111-1111-4111-8111-111111111111',
+      learnerId,
+      topicId,
+      itemIds: ['m1', 'm2', 'm3', 'm4', 'm5', 'e1'],
+    });
+
+    const res = await POST(
+      new Request('http://localhost/api/horizon/recall', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          attemptToken: token,
+          mcqAnswers: [0, 1, 2],
+          essayAnswers: ['Jawaban esai saya.'],
+        }),
+      })
+    );
+    const body = await res.json();
+    expect(res.status).toBe(400);
+    expect(body.success).toBe(false);
   });
 
   it('attempt practiceOnly tetap mengirim p_subtopics (retensi tetap terbarui)', async () => {
@@ -549,7 +710,7 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
         body: JSON.stringify({
           attemptToken: token,
           mcqAnswers: [0, 0, -1],
-          essayAnswer: 'Jawaban esai saya.',
+          essayAnswers: ['Jawaban esai saya.'],
         }),
       })
     );

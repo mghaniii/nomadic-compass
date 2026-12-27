@@ -10,7 +10,12 @@ export const metadata: Metadata = {
 };
 
 interface InboxPageProps {
-  searchParams?: Promise<{ topicId?: string; refContext?: string; openQuiz?: string }>;
+  searchParams?: Promise<{
+    topicId?: string;
+    refContext?: string;
+    openQuiz?: string;
+    mode?: string;
+  }>;
 }
 
 export default function InboxPage({ searchParams }: InboxPageProps) {
@@ -32,6 +37,7 @@ async function InboxWithParams({ searchParams }: InboxPageProps) {
       initialTopicId={params?.topicId}
       initialRefContext={params?.refContext}
       initialOpenQuiz={params?.openQuiz === "1"}
+      initialQuizMode={params?.mode === "active-recall" ? "active-recall" : "zen"}
     />
   );
 }

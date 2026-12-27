@@ -4,7 +4,6 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Sparkles,
-  RotateCcw,
   Copy,
   Check,
   Zap,
@@ -23,12 +22,19 @@ import {
   Smartphone,
   Menu,
   Moon,
+  PanelRightClose,
+  PanelRightOpen,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { createToast } from '@/components/ui/app-toast';
 import { cn } from '@/lib/utils';
 import { sanitizeAiText } from '@/lib/ai/sanitize';
-import type { PublicZenQuiz } from '@/lib/horizon/zen-quiz-types';
+import type { PublicZenQuiz, ZenQuizMode } from '@/lib/horizon/zen-quiz-types';
+import type { MemoryVaultSummary } from '@/lib/horizon/types';
+import type {
+  ActiveRecallCardListResponse,
+  ActiveRecallCardPublic,
+} from '@/lib/horizon/active-recall-types';
 import {
   LearningContextSidebar,
   type HermesStatusData,
@@ -43,14 +49,48 @@ const ZenFocusQuizModal = dynamic(
     ),
   { ssr: false }
 );
-// Modal quick Active Recall per subtopik (latihan memori, bukan asesmen).
-const ActiveRecallModal = dynamic(
+const BrainKnowledgeVaultDrawer = dynamic(
   () =>
-    import('@/components/horizon/active-recall-modal').then(
-      (m) => m.ActiveRecallModal
+    import('@/components/horizon/brain-knowledge-vault-drawer').then(
+      (m) => m.BrainKnowledgeVaultDrawer
     ),
   { ssr: false }
 );
+
+function mapCardsToVaultSummary(
+  data: Pick<ActiveRecallCardListResponse, 'cards' | 'topicId'> & {
+    counts?: { due?: number };
+  }
+): MemoryVaultSummary {
+  const toItem = (
+    card: ActiveRecallCardPublic,
+    category: 'preserved' | 'fading'
+  ) => ({
+    id: card.id,
+    conceptTitle: card.subtopic || card.prompt,
+    retentionPercent: card.retentionPercent,
+    category,
+    topicId: data.topicId ?? null,
+    isDue: card.isDue,
+  });
+  const preservedItems = data.cards
+    .filter((card) => card.isPreserved)
+    .sort((a, b) => b.retentionPercent - a.retentionPercent)
+    .map((card) => toItem(card, 'preserved'));
+  const fadingItems = data.cards
+    .filter((card) => !card.isPreserved)
+    .sort((a, b) => a.retentionPercent - b.retentionPercent)
+    .map((card) => toItem(card, 'fading'));
+  return {
+    preservedCount: preservedItems.length,
+    fadingCount: fadingItems.length,
+    dueReviewCount:
+      data.counts?.due ?? data.cards.filter((card) => card.isDue).length,
+    preservedItems,
+    fadingItems,
+    quickSessionDuration: fadingItems.length > 0 ? '~3 mnt' : 'Siap dimulai',
+  };
+}
 
 // Di halaman inbox, notifikasi tampil di kanan atas agar tidak menutupi
 // area composer di bagian bawah layar.
@@ -419,12 +459,14 @@ interface SocraticDialogViewProps {
   initialTopicId?: string;
   initialRefContext?: string;
   initialOpenQuiz?: boolean;
+  initialQuizMode?: ZenQuizMode;
 }
 
 export function SocraticDialogView({
   initialTopicId,
   initialRefContext,
   initialOpenQuiz = false,
+  initialQuizMode = 'zen',
 }: SocraticDialogViewProps = {}) {
   const [activePersona, setActivePersona] = useState<PersonaType>('sokratis');
   const [activeTopic, setActiveTopic] = useState<ActiveTopicState | null>(null);
@@ -445,8 +487,10 @@ export function SocraticDialogView({
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [isQuizModalOpen, setIsQuizModalOpen] = useState(initialOpenQuiz);
+  const [quizMode, setQuizMode] = useState<ZenQuizMode>(initialQuizMode);
   const [chatQuiz, setChatQuiz] = useState<PublicZenQuiz | null>(null);
-  const [isActiveRecallOpen, setIsActiveRecallOpen] = useState(false);
+  const [isVaultDrawerOpen, setIsVaultDrawerOpen] = useState(false);
+  const [vault, setVault] = useState<MemoryVaultSummary | undefined>(undefined);
 
   // Executive Persona Dropdown Menu State
   const [isPersonaMenuOpen, setIsPersonaMenuOpen] = useState(false);
@@ -680,6 +724,31 @@ export function SocraticDialogView({
     }
   };
 
+  const refreshVault = async (targetTopicId?: string) => {
+    const resolvedTopicId = targetTopicId ?? selectedTopicId;
+    if (!resolvedTopicId) {
+      setVault(undefined);
+      return;
+    }
+    try {
+      const res = await fetch(
+        `/api/horizon/recall/active?topicId=${encodeURIComponent(resolvedTopicId)}`,
+        { cache: 'no-store' }
+      );
+      if (!res.ok) {
+        if (isMountedRef.current) setVault(undefined);
+        return;
+      }
+      const json = await res.json();
+      if (!isMountedRef.current) return;
+      if (json?.success && Array.isArray(json.cards)) {
+        setVault(mapCardsToVaultSummary(json));
+      }
+    } catch {
+      // Brankas memori bersifat pelengkap; kegagalan jaringan tidak memblokir dialog.
+    }
+  };
+
   const handleSwitchTopic = async (topicId: string) => {
     setIsSwitchingTopic(true);
     setTopicError(null);
@@ -800,6 +869,7 @@ export function SocraticDialogView({
     // Mulai fetch dengan topicId yang sudah ditetapkan dan pasang AbortController
     const abortController = new AbortController();
     void fetchHistory(selectedTopicId ?? undefined, abortController.signal);
+    void refreshVault(selectedTopicId ?? undefined);
 
     // Background sync interval — hanya jalan jika ada topicId aktif, tidak sedang transisi, dan mounted
     const timer = setInterval(() => {
@@ -894,15 +964,18 @@ export function SocraticDialogView({
   }, []);
 
   const toggleCollapse = () => {
-    setIsCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('wacrm:socratic:sidebar-collapsed', String(next));
-      } catch {
-        // Ignored
-      }
-      return next;
-    });
+    const next = !isCollapsed;
+    setIsCollapsed(next);
+    try {
+      localStorage.setItem('wacrm:socratic:sidebar-collapsed', String(next));
+    } catch {
+      // Ignored
+    }
+    toast.info(
+      next
+        ? 'Bilah dialektika diciutkan — mode layar luas aktif'
+        : 'Panel dialektika diperluas'
+    );
   };
 
   const expandSidebar = () => {
@@ -1242,18 +1315,6 @@ export function SocraticDialogView({
     }
   };
 
-  const handleResetDialog = () => {
-    setMessages(INITIAL_MESSAGES);
-    try {
-      // Hapus hanya cache topik yang aktif saat ini
-      const cacheKey = getMessagesKey(activeTopic?.id ?? selectedTopicId);
-      if (cacheKey) localStorage.removeItem(cacheKey);
-    } catch {
-      // Ignored
-    }
-    toast.info('Sesi dialektika telah disegarkan ke topik baru.');
-  };
-
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-[#fcf9f2] transition-colors duration-200 dark:bg-[#0c1416]">
       {/* Center Conversational Stage */}
@@ -1300,9 +1361,6 @@ export function SocraticDialogView({
                     {PERSONA_CONFIG[activePersona].label}
                   </span>
                 </div>
-                <span className="py-0.2 rounded bg-[#2d6a4f]/10 px-1.5 font-mono text-[9px] font-bold text-[#2d6a4f] dark:bg-[#2d6a4f]/30 dark:text-[#95d5b2]">
-                  {PERSONA_CONFIG[activePersona].badge}
-                </span>
                 <ChevronDown
                   className={cn(
                     'h-3.5 w-3.5 text-[#16282d]/50 transition-transform duration-200 dark:text-[#8ea5a0]',
@@ -1363,16 +1421,6 @@ export function SocraticDialogView({
                                 <span className="truncate text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
                                   {cfg.label}
                                 </span>
-                                <span
-                                  className={cn(
-                                    'py-0.2 shrink-0 rounded px-1.5 font-mono text-[9px] font-bold uppercase',
-                                    isSelected
-                                      ? 'bg-[#2d6a4f] text-white'
-                                      : 'bg-[#16282d]/06 text-[#16282d]/50 dark:bg-white/10 dark:text-[#8ea5a0]'
-                                  )}
-                                >
-                                  {cfg.badge}
-                                </span>
                               </div>
                               <p className="font-sans text-[10px] font-medium text-[#2d6a4f] dark:text-[#52b788]">
                                 {cfg.tagline}
@@ -1406,15 +1454,30 @@ export function SocraticDialogView({
               </span>
             </div>
 
+            {/* Notebook-Style Collapse/Expand Button */}
             <button
               type="button"
-              disabled={isLoading}
-              onClick={handleResetDialog}
-              title="Mulai Topik Baru (Segarkan Sesi)"
-              className="hover:bg-[#16282d]/05 dark:hover:bg-white/06 border-[#16282d]/08 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-[#16282d]/60 transition-colors hover:text-[#16282d] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:text-[#94a8a4] dark:hover:text-[#e5ede9]"
+              onClick={toggleCollapse}
+              title={
+                isCollapsed
+                  ? 'Buka Panel Konteks Belajar'
+                  : 'Ciutkan ke Bilah Ikon (Layar Luas)'
+              }
+              className={cn(
+                'flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors',
+                isCollapsed
+                  ? 'border-[#2d6a4f] bg-[#2d6a4f] text-white hover:bg-[#1b4332]'
+                  : 'border-[#16282d]/08 text-[#16282d]/60 hover:bg-[#16282d]/05 hover:text-[#16282d] dark:border-white/10 dark:text-[#94a8a4] dark:hover:bg-white/06 dark:hover:text-[#e5ede9]'
+              )}
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden text-[11px] sm:inline">Topik Baru</span>
+              {isCollapsed ? (
+                <PanelRightOpen className="h-3.5 w-3.5" />
+              ) : (
+                <PanelRightClose className="h-3.5 w-3.5" />
+              )}
+              <span className="hidden text-[11px] sm:inline">
+                {isCollapsed ? 'Buka Konteks' : 'Layar Luas'}
+              </span>
             </button>
 
             {/* Zen Mode: Hide Navbar Button */}
@@ -1673,8 +1736,8 @@ export function SocraticDialogView({
                     : isSwitchingTopic
                       ? 'Beralih topik...'
                       : isLoading
-                        ? 'Hermes sedang merenungkan balasan...'
-                        : 'Tanyakan konsep rumit, minta analogi, atau ketik /santai, /sarkas, /kuliah (Enter kirim)...'
+                        ? 'Sedang merenungkan balasan...'
+                        : 'Diskusi dengan Nomadic Compass'
                 }
                 className="max-h-32 w-full resize-none overflow-y-auto border-0 bg-transparent px-1 py-0.5 text-xs leading-relaxed text-[#16282d] placeholder:text-[#16282d]/40 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:text-[#e5ede9] dark:placeholder:text-[#8ea5a0]/50"
               />
@@ -1916,12 +1979,17 @@ export function SocraticDialogView({
             score={activeTopic?.score}
             hermesStatus={hermesStatus}
             onCollapse={toggleCollapse}
+            vault={vault}
+            onOpenVault={() => setIsVaultDrawerOpen(true)}
             onOpenQuiz={() => {
               setChatQuiz(null);
+              setQuizMode('zen');
               setIsQuizModalOpen(true);
             }}
             onOpenActiveRecall={() => {
-              setIsActiveRecallOpen(true);
+              setChatQuiz(null);
+              setQuizMode('active-recall');
+              setIsQuizModalOpen(true);
             }}
             onSelectPrompt={(promptText) => {
               setInputMessage(promptText);
@@ -1931,14 +1999,16 @@ export function SocraticDialogView({
         </div>
       )}
 
-      {/* Zen Focus Active Recall Quiz Modal (PRD §7.3 & Modul 03) */}
+      {/* Kuis Modul 03: mode zen (3 MCQ + esai) atau active-recall (N MCQ + esai) */}
       {isQuizModalOpen && (
         <ZenFocusQuizModal
           isOpen={isQuizModalOpen}
+          mode={quizMode}
           initialQuiz={chatQuiz}
           onClose={() => {
             setIsQuizModalOpen(false);
             setChatQuiz(null);
+            setQuizMode('zen');
           }}
           topicId={activeTopic?.id || selectedTopicId || undefined}
           topicTitle={activeTopic?.title}
@@ -1952,21 +2022,23 @@ export function SocraticDialogView({
                 'Hasil kuis tersimpan. Modul 03 baru disahkan bila Modul 02 (Nglakoni) terverifikasi dan skor memenuhi ambang.'
               );
             }
-            await fetchHistory(activeTopic?.id || selectedTopicId || undefined);
+            const targetTopicId = activeTopic?.id || selectedTopicId || undefined;
+            await fetchHistory(targetTopicId);
+            await refreshVault(targetTopicId);
           }}
         />
       )}
 
-      {/* Quick Active Recall per Subtopik (latihan memori, PRD §4.6) */}
-      {isActiveRecallOpen && (
-        <ActiveRecallModal
-          isOpen={isActiveRecallOpen}
-          onClose={() => setIsActiveRecallOpen(false)}
-          topicId={activeTopic?.id || selectedTopicId || undefined}
-          topicTitle={activeTopic?.title}
-          onCompleted={async () => {
-            // Metrik ngroso (retensi subtopik) berubah setelah review.
-            await fetchHistory(activeTopic?.id || selectedTopicId || undefined);
+      {isVaultDrawerOpen && (
+        <BrainKnowledgeVaultDrawer
+          isOpen={isVaultDrawerOpen}
+          onClose={() => setIsVaultDrawerOpen(false)}
+          vault={vault}
+          onStartRecallQuiz={() => {
+            setIsVaultDrawerOpen(false);
+            setChatQuiz(null);
+            setQuizMode('active-recall');
+            setIsQuizModalOpen(true);
           }}
         />
       )}

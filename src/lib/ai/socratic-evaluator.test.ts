@@ -191,6 +191,67 @@ describe('continueSocraticDialogue', () => {
     expect(prompt).not.toContain('PERTANYAAN_PALING_AWAL');
   });
 
+  it('jawaban satu kata bermakna (mis. "componentDidMount") lolos ke evaluator AI', async () => {
+    const chatSpy = vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
+      content: JSON.stringify({
+        isCompleted: false,
+        score: 0.6,
+        hermesReply: 'Tepat, componentDidMount dipanggil sekali saat komponen muncul. Kenapa bukan componentDidUpdate?',
+        feedback: 'Istilah benar, alasan belum dijelaskan.',
+        critical_misconception: false,
+        newlyCoveredSubtopics: [],
+        sentiment: { state: 'Tenang', calm_score: 75, cognitive_friction_detected: false },
+      }),
+      provider: 'groq',
+      model: 'llama-3.3-70b-versatile',
+      latencyMs: 100,
+    });
+
+    const result = await continueSocraticDialogue({
+      topicTitle: 'React Dasar',
+      history: [
+        {
+          role: 'hermes',
+          text: 'Lifecycle mana yang cocok untuk mengambil data sekali saat halaman dibuka? Dan kenapa bukan yang lain?',
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      latestAnswer: 'componentDidMount',
+      turnCount: 1,
+      persona: 'sokratis',
+    });
+
+    expect(chatSpy).toHaveBeenCalled();
+    expect(result.hermesReply).not.toContain('terlalu singkat');
+    expect(result.sentiment?.state).not.toBe('Stuck');
+    expect(result.score).toBe(0.6);
+  });
+
+  it('teguran jawaban pendek hanya mengutip paragraf pertanyaan terakhir, bukan seluruh pesan Hermes', async () => {
+    const result = await continueSocraticDialogue({
+      topicTitle: 'React Dasar',
+      history: [
+        {
+          role: 'hermes',
+          text: [
+            'PENJELASAN_PANJANG: Sebelum ada hooks, React memakai class component dengan lifecycle methods.',
+            'Analogi pintu toko: pagi dibuka, siang pelanggan datang, sore ditutup.',
+            'Nah, sekarang coba jawab: lifecycle mana yang cocok untuk mengambil data sekali saat halaman dibuka?',
+          ].join('\n\n'),
+          timestamp: new Date().toISOString(),
+        },
+      ],
+      latestAnswer: 'ya gitu',
+      turnCount: 1,
+      persona: 'sokratis',
+    });
+
+    expect(result.hermesReply).toContain('terlalu singkat');
+    expect(result.hermesReply).toContain('lifecycle mana yang cocok untuk mengambil data sekali saat halaman dibuka?');
+    expect(result.hermesReply).not.toContain('PENJELASAN_PANJANG');
+    expect(result.hermesReply).not.toContain('Analogi pintu toko');
+  });
+
   it('Turn 1: returns friendly warm follow-up question when learner answers foundation question', async () => {
     vi.spyOn(aiGateway, 'chat').mockResolvedValueOnce({
       content: JSON.stringify({

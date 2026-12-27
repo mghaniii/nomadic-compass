@@ -2,10 +2,10 @@
 
 ## Nomadic Compass: Personal Learning Command Center & Agentic Heutagogy System
 
-**Document Version:** 2.6.2 (Zen Focus Quiz Adaptive Bank & Modul 02 Gate Update)  
-**Supersedes:** PRD v2.6.1  
+**Document Version:** 2.6.3 (Dua Mode Kuis: Zen Focus 3 MCQ vs Active Recall N MCQ + Pemulihan UI Brankas Memori)  
+**Supersedes:** PRD v2.6.2  
 **Architectural Revisions:** ARS-20260917-01-REV2 (Commercial Sales Deletion & Core Protection)  
-**Feature Revisions:** FTR-20261221-01 (Perencana Sirkadian, Cakrawala Batin Harian, Quiet-Hours Persistence); FTR-20261225-01 (Kuota Token Per-Learner per Jendela 12 Jam WIB); FTR-20261225-02 (Bank Soal Adaptif Zen Focus Quiz, Penilaian Server, Gate Modul 02)  
+**Feature Revisions:** FTR-20261221-01 (Perencana Sirkadian, Cakrawala Batin Harian, Quiet-Hours Persistence); FTR-20261225-01 (Kuota Token Per-Learner per Jendela 12 Jam WIB); FTR-20261225-02 (Bank Soal Adaptif Zen Focus Quiz, Penilaian Server, Gate Modul 02); FTR-20261227-01 (Mode Kuis Active Recall N MCQ per Subtopik, Pemulihan Brankas Memori & Toggle Sidebar, Upload Dokumen)  
 **Status:** Master Revised Specification — Phase 1 Execution Ready  
 **Target Event:** AI Agent Hackfest & Innovation Competition  
 **Codebase Baseline Strategy:** Refactoring existing `wacrm` Open-Source WhatsApp CRM Codebase  
@@ -1571,7 +1571,11 @@ Sejak revisi arsitektur Active Recall per subtopik, tabel `recall_items` menampu
 
 1. **Active Recall per Subtopik** — baris `item_type='quiz_pack'`, 1 kartu per subtopik Modul 01 pada tiap topik (`content_hash` deterministik via `hashSubtopicCard`). State per subtopik: `retention_estimate`, `stability_hours`, `last_reviewed_at`, `next_review_at`, `status`, `last_review_source`. Inilah sumber kebenaran metrik `activeRecallCount`, `retentionRate`, dan `dueReviewCount` di chat, dashboard, dan profile summary. Kartu dibuat lazy + idempotent via `ensureSubtopicRecallCards` (state awal: retensi 0.45, stabilitas 24 jam, status `fog`, review segera due). Quick review per subtopik lewat `POST /api/horizon/recall/active`: jawaban dinilai AI di server (fail-closed), state diperbarui dengan formula Ebbinghaus yang sama, dan `next_review_at` disusun pada ambang Terjaga (70%) via `calculateNextReviewAt`.
 
-2. **Kuis Zen Focus (4 soal: 3 MCQ + 1 esai)** — baris `item_type='mcq'`/`'essay'` (bank soal adaptif), dinilai sepenuhnya di server, mengesahkan Modul 03 lewat gate Modul 02. Bank soal **tidak pernah** dihitung sebagai kartu Active Recall / Memory Vault. Setiap soal diberi tag `subtopic` akurat dari generator; hasil attempt diagregasi per subtopik (`aggregateSubtopicUpdates`) dan memperbarui kartu terkait secara atomik di RPC `zen_quiz_finalize` (parameter baru `p_subtopics JSONB`), sehingga kuis dan Active Recall saling terhubung tanpa dicampur.
+2. **Kuis Modul 03 — dua mode dari satu mesin kuis** — baris `item_type='mcq'`/`'essay'` (bank soal adaptif), dinilai sepenuhnya di server, mengesahkan Modul 03 lewat gate Modul 02. Bank soal **tidak pernah** dihitung sebagai kartu Active Recall / Memory Vault. Setiap soal diberi tag `subtopic` akurat dari generator; hasil attempt diagregasi per subtopik (`aggregateSubtopicUpdates`) dan memperbarui kartu terkait secara atomik di RPC `zen_quiz_finalize` (parameter baru `p_subtopics JSONB`), sehingga kuis dan Active Recall saling terhubung tanpa dicampur.
+   - **Mode `zen` (default, tombol "Mulai Kuis Zen Focus"):** 3 MCQ + 1 esai.
+   - **Mode `active-recall` (tombol "Mulai Active Recall" di bilah kanan Brankas Pengetahuan, sidebar Inbox, & workspace):** 1 MCQ per subtopik resmi Modul 01 topik (N = jumlah subtopik, maks 12; fallback 3 bila topik tanpa subtopik) + 1 esai. Direalisasikan lewat parameter `mode=active-recall` pada `GET /api/horizon/recall`; bila `topicId` disebutkan eksplisit, `GET` menolak (`TOPIC_NOT_FOUND`) alih-alih berpindah ke topik lain, dan bila tidak disebutkan resolver memakai topik berstatus `active` terakhir diaktifkan (bukan `created_at` terbaru yang belum diaktifkan); prompt generator memakai daftar `targetSubtopics` per batch (maks 6 subtopik/panggilan) dan validator menuntut tepat N MCQ dengan setiap subtopik terwakili satu soal; pada quality gate penyimpanan bank, cakupan `requireEachSubtopic` divalidasi **per batch** (hanya subtopik pada batch itu), bukan terhadap seluruh subtopik topik, agar topik > 6 subtopik dan bank parsial tidak ditolak; daftar subtopik di-dedupe menurut kunci normalisasi; bila seluruh panggilan AI/gate gagal, `startZenFocusQuiz` mengisi kekurangan bank dengan soal fallback deterministik (`origin='fallback'`) agar kuis tetap dapat dibuka (tidak melempar `QUIZ_BANK_UNAVAILABLE` dengan syarat penulisan `recall_items` berhasil). Untuk ketahanan router FreeLLMAPI: `FreeLlmApiAdapter` **tidak** mengirim `response_format=json_object` (banyak upstream gratis menolaknya; JSON dijaga prompt + parser + quality gate), timeout generate dinaikkan ke 40 detik agar router sempat mencoba upstream berikutnya, dan `GET /api/horizon/recall` mengembalikan `usedFallbackThisRequest` (hanya true bila fallback benar-benar baru dipakai pada request itu, bukan karena bank berisi soal fallback lama) sehingga modal hanya menampilkan pemberitahuan saat memang ada kegagalan AI/kuota saat itu. Di dashboard, tombol "Mulai Active Recall" pada widget **Brankas Memori — Retensi & Interval Recall** membuka bilah kanan **Brankas Pengetahuan** (`BrainKnowledgeVaultDrawer`) yang menampilkan daftar **Perlu Active Recall** (materi memudar, R < 70%); tombol "Mulai Active Recall" per item di bilah kanan itu yang meluncurkan kuis mode `active-recall`.
+   - **Pemisahan bank soal per mode (FTR-20261227-01, tanpa migrasi):** baris `mcq`/`essay` ditandai di kolom JSONB `source_refs` dengan `quiz_mode:active-recall` atau `quiz_mode:zen`; `fetchBankItems` memfilter sesuai mode sehingga soal Zen Focus tidak sama dengan soal Active Recall (dan sebaliknya). Baris lama tanpa tag tetap dianggap bank Zen Focus agar kompatibel mundur. Hash `content_hash` soal Active Recall memakai scope `active-recall` agar tidak bertabrakan dengan unique index bank Zen/legacy; hash Zen tidak berubah. Kartu retensi `quiz_pack` tetap satu (tidak dipisah) agar metrik retensi tidak terpecah.
+   - **Modal free-text per subtopik dinonaktifkan dari UI** (endpoint `POST /api/horizon/recall/active` dan evaluatornya dibiarkan dormant untuk kompatibilitas data; kartu subtopik tetap diperbarui oleh kedua mode kuis).
 
 Ambat: retensi Terjaga kuat ≥ 70% (`PRESERVED_THRESHOLD`), Memudar < 70%, Memory Fog < 60% (`MEMORY_FOG_THRESHOLD`). `postRetention = score ≥ 0.70 ? 1.0 : max(MIN_RETENTION_FLOOR, score)`; `postStability = calculateNextStability(...)`.
 
@@ -2217,6 +2221,13 @@ No diagnosis.
 > (3 pilihan ganda + 1 esai), dinilai penuh di server, memakai token attempt
 > bertanda tangan, dan mengesahkan Modul 03 hanya bila Modul 02 (Nglakoni)
 > sudah terverifikasi. Detail alur di 7.3.1.
+>
+> **UPDATE (FTR-20261227-01):** Modal kuis melayani dua mode berbeda:
+> `mode=zen` (default) = 3 MCQ + 1 esai, dan `mode=active-recall` = 1 MCQ per
+> subtopik topik (N, maks 12) + 1 esai. Tombol "Mulai Active Recall" (Brankas
+> Memori dashboard/sidebar & workspace) membuka mode `active-recall`; tombol
+> "Mulai Kuis Zen Focus" membuka mode `zen`. Modal free-text per subtopik
+> dinonaktifkan dari UI (endpoint/evaluator dormant).
 
 Features:
 
@@ -2248,7 +2259,7 @@ tightening, dan RPC.
 
 - **1 baris = 1 soal** di `recall_items` untuk `item_type` `mcq`/`essay`; baris
   legacy `quiz_pack` tidak dipakai bank kuis baru.
-- **GET `/api/horizon/recall`** (opsional `topicId`, `regenerate=true`):
+- **GET `/api/horizon/recall`** (opsional `topicId`, `regenerate=true`, `mode=zen|active-recall`):
   1. Memuat topik milik learner aktif (learner-scoped) dan daftar subtopik Modul 01.
   2. Mengambil sinyal adaptif terstruktur dari `module_evaluations.result` /
      `deep_result`: `covered_subtopics`, `critical_misconception`, dan
@@ -2256,14 +2267,23 @@ tightening, dan RPC.
      dikirim ke prompt kuis.
   3. Memeringkat subtopik fokus dari sinyal adaptif + retensi rata-rata per
      subtopik di bank.
-  4. Menyajikan soal dari bank bila sudah cukup (3 MCQ + 1 esai). Generate batch
-     baru via `AiGateway` hanya bila bank kurang atau `regenerate=true`, dengan
-     dedupe `content_hash` dan `learnerId` diteruskan untuk kuota.
+  4. Menyajikan soal dari bank sesuai mode:
+     - `mode=zen` (default): 3 MCQ + 1 esai (diversifikasi lintas subtopik fokus).
+     - `mode=active-recall`: 1 MCQ per subtopik resmi topik (N = jumlah subtopik,
+       maks 12; fallback 3 bila topik tanpa subtopik) + 1 esai. Generator menerima
+       `targetSubtopics` (batch maks 6 subtopik/panggilan) untuk subtopik yang
+       belum punya MCQ di bank.
+     Generate batch baru via `AiGateway` hanya bila bank kurang atau
+     `regenerate=true`, dengan dedupe `content_hash` dan `learnerId` diteruskan
+     untuk kuota. Respons memuat `mode`.
   5. Prompt adaptif dibungkus blok keamanan: isi konteks adalah data, bukan
      instruksi.
-- **Quality gate deterministik (0 token)** sebelum soal boleh masuk bank: tepat
-  3 MCQ dengan 4 opsi unik, `correctIndex` valid, penjelasan terisi; esai wajib
-  punya rubrik + minimal 1 `sampleKeyPoints`; soal berbahasa Inggris ditolak.
+- **Quality gate deterministik (0 token)** sebelum soal boleh masuk bank:
+  - mode `zen`: tepat 3 MCQ;
+  - mode `active-recall`: tepat N MCQ dan setiap subtopik target wajib terwakili
+    oleh satu MCQ (`requireEachSubtopic`).
+  Setiap MCQ wajib 4 opsi unik, `correctIndex` valid, penjelasan terisi; esai
+  wajib punya rubrik + minimal 1 `sampleKeyPoints`; soal berbahasa Inggris ditolak.
 - Soal AI yang memakai jawaban fallback saat gateway gagal tetap ditandai
   `origin: 'fallback'` dan hanya berstatus latihan (`practiceOnly`).
 - **Response GET tidak pernah memuat kunci jawaban** (`correctIndex`,
@@ -2289,7 +2309,11 @@ tightening, dan RPC.
 - **POST `/api/horizon/recall`** hanya menerima `attemptToken`, `mcqAnswers`,
   dan `essayAnswer`. Token diverifikasi signature, ekspiry, kepemilikan
   learner, dan keunikan item; soal dimuat ulang dari database berdasarkan ID.
-- **MCQ** dinilai deterministik di server (bobot 60%).
+- **Struktur attempt** menerima 1–12 MCQ + tepat 1 esai (sesuai mode); jumlah
+  `mcqAnswers` wajib sama dengan jumlah MCQ pada `attemptToken`.
+- **MCQ** dinilai deterministik di server (bobot 60%): `mcqScore = benar / N`
+  (N = jumlah MCQ attempt; 3 untuk mode `zen`, jumlah subtopik untuk mode
+  `active-recall`), dan respons memuat `totalMcqs = N`.
 - **Esai** dinilai Hermes via `AiGateway` (bobot 40%) dengan validasi output.
   Bila AI/kuota tidak tersedia atau output tidak valid, evaluator **fail-closed**:
   skor esai 0, `evaluationUnavailable=true`, tidak pernah memberi kelulusan
@@ -2330,7 +2354,8 @@ tightening, dan RPC.
 - **Pemisahan lapisan:** kartu Active Recall = baris `recall_items` `item_type='quiz_pack'` (1 per subtopik topik); bank soal kuis (`mcq`/`essay`) tidak pernah dianggap kartu dan tidak muncul di Memory Vault / metrik ngroso.
 - **Sinkronisasi kartu:** `ensureSubtopicRecallCards` dipanggil best-effort saat `startZenFocusQuiz`, `GET /api/horizon/chat` (topik aktif), `GET /api/horizon/recall/active`, dashboard, dan profile summary — 1 kartu per subtopik Modul 01, idempotent, tanpa backfill manual.
 - **Submit kuis memperbarui kartu subtopik:** `POST /api/horizon/recall` mengirim `p_subtopics JSONB` ke RPC `zen_quiz_finalize` (signature 9 argumen, migrasi `045_active_recall_subtopic.sql`). Setiap entri berisi `{ subtopic, contentHash, prompt, rubric, postStability, postRetention, nextReviewAt }`; RPC cocokkan kartu via `content_hash` atau `lower(subtopic)`, update atomik (`retention_estimate`, `stability_hours`, `status`, `last_reviewed_at`, `next_review_at`, `last_review_source='zen_quiz'`), atau insert kartu baru bila belum ada. Idempotensi `attempt_id` dipertahankan. Respons POST menambah field opsional `subtopicUpdates` (`{ subtopic, score, retention, retentionPercent, stabilityHours, status, statusCategory, nextReviewAt }`).
-- **Quick Active Recall per subtopik:** `GET/POST /api/horizon/recall/active?topicId=...` — GET daftar kartu tanpa rubric/kunci; POST `{ cardId, answer }` dievaluasi AI via `evaluateActiveRecallAnswer` (Zod strict, fail-closed 503 bila gagal/kuota/output invalid, state tidak berubah), lalu RPC `active_recall_review_finalize` update satu kartu + `recall_events`. Rate limit per learner; `learnerId` dari sesi untuk kuota.
+- **Quick Active Recall per subtopik (dormant di UI):** `GET/POST /api/horizon/recall/active?topicId=...` — GET daftar kartu tanpa rubric/kunci; POST `{ cardId, answer }` dievaluasi AI via `evaluateActiveRecallAnswer` (Zod strict, fail-closed 503 bila gagal/kuota/output invalid, state tidak berubah), lalu RPC `active_recall_review_finalize` update satu kartu + `recall_events`. Rate limit per learner; `learnerId` dari sesi untuk kuota. Sejak FTR-20261227-01, modal free-text per subtopik tidak lagi ditampilkan di UI; GET tetap dipakai sidebar Inbox untuk kartu Brankas Memori, dan POST/evaluator dibiarkan dormant.
+- **Pintu masuk UI (FTR-20261227-01):** layout dashboard **tidak diubah** (grid widget 2 kolom dan banner atas tetap). Alur harapan pemilik produk: (1) Profile → "Brankas Pengetahuan" / "Kelola Brankas" untuk mengunggah dokumen catatan & materi (`BrainKnowledgeVaultDrawer`); (2) dashboard menampilkan widget `MemoryVaultCard` (Brankas Memori — Retensi & Interval Recall); (3) tombol "Mulai Active Recall" pada widget tersebut **membuka bilah kanan** `BrainKnowledgeVaultDrawer` yang menampilkan informasi materi yang perlu Active Recall (bagian "Perlu Active Recall" / materi memudar, `retention < 70%`). Tombol "Mulai Active Recall" pada tiap item di bilah kanan membuka `ZenFocusQuizModal mode="active-recall"` (dari Settings diarahkan ke `/inbox?openQuiz=1&mode=active-recall`), sedangkan tombol "Mulai Kuis Zen Focus" di sidebar Inbox/workspace membuka `mode="zen"`. Sidebar kanan Inbox juga menampilkan `MemoryVaultCard` + tombol "Brankas Pengetahuan" + tombol toggle sidebar (`PanelRightClose`/`PanelRightOpen`) di navbar. **Konsistensi topik bilah kanan dashboard:** tombol "Mulai Active Recall" pada tiap item "Perlu Active Recall" di `BrainKnowledgeVaultDrawer` meneruskan `topic_id` kartu tersebut (`onStartRecallQuiz({ id, title, topicId })`); `topicId` modal kuis mengikuti item yang diklik, fallback ke `data.activeTopicId` dari `/api/horizon/dashboard`, dan **tidak pernah** mengambil `fadingItems[0].topicId` yang dapat berasal dari topik lama. Modal `ActiveRecallModal` tidak lagi dirender.
 - **Jadwal review:** `next_review_at = now + stability_hours × ln(1 / 0.70)` (minimum 1 jam) lewat `calculateNextReviewDelayHours` / `calculateNextReviewAt` di `ebbinghaus.ts`, sehingga kartu baru segera due dan `dueReviewCount` bermakna.
 - **Berkas terkait tambahan:** `supabase/migrations/045_active_recall_subtopic.sql`, `src/lib/horizon/active-recall-service.ts`, `src/lib/horizon/active-recall-types.ts`, `src/lib/ai/active-recall-evaluator.ts`, `src/app/api/horizon/recall/active/route.ts`, `src/components/horizon/active-recall-modal.tsx`.
 
@@ -2515,8 +2540,11 @@ Antarmuka `/inbox` dilengkapi panel pendamping belajar interaktif di sisi kanan 
      - Estimasi token dan kesehatan gateway.
 5. **Daftar Periksa Subtopik (Subtopics Checklist):**
    - Menampilkan daftar materi spesifik dalam topik aktif beserta status ketuntasan pembahasannya.
-6. **Pintasan Zen Focus Quiz:**
-   - Tombol pemicu cepat untuk meluncurkan *Zen Focus Quiz Modal* guna menguji retensi ingatan seketika (*active recall*).
+6. **Pintasan Kuis (dua mode, FTR-20261227-01):**
+   - Tombol **Mulai Active Recall** (1 MCQ per subtopik + 1 esai, maks 12 MCQ) — meluncurkan `ZenFocusQuizModal` mode `active-recall`.
+   - Tombol **Mulai Kuis Zen Focus** (3 MCQ + 1 esai) — meluncurkan `ZenFocusQuizModal` mode `zen`.
+   - Kartu **Brankas Memori** (`MemoryVaultCard`) + tombol **Brankas Pengetahuan** (unggah dokumen/PDF) di sidebar kanan Inbox; toggle sidebar kanan (`PanelRightClose`/`PanelRightOpen`, label "Layar Luas"/"Buka Konteks") dikembalikan di navbar.
+   - Di dashboard, tombol **Mulai Active Recall** pada widget Brankas Memori membuka bilah kanan **Brankas Pengetahuan** (drawer `BrainKnowledgeVaultDrawer`) yang memuat daftar materi **Perlu Active Recall** (`R < 70%`) dan tombol mulai kuis Active Recall per item; unggah dokumen dilakukan dari Profile → Brankas Pengetahuan / "Kelola Brankas".
 
 ---
 

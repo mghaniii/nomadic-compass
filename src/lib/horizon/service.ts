@@ -191,6 +191,7 @@ export function getDefaultHorizonDashboardData(userName = 'Pembelajar'): Horizon
 
   return {
     learner,
+    activeTopicId: null,
     manifestation,
     compass,
     pipeline,
@@ -1009,6 +1010,7 @@ export async function getHorizonDashboardData(
     return {
       ...fallback,
       learner,
+      activeTopicId: activeTopic?.id ?? null,
       memoryVault,
       compass,
       pipeline,
