@@ -22,7 +22,7 @@ import {
   MAX_DIALOGUE_TURNS,
   type DialogueTurnLike,
 } from '@/lib/horizon/dialogue-history';
-import { isZenQuizIntentMessage } from '@/lib/horizon/zen-quiz-intent';
+import { classifyIntent } from '@/lib/horizon/zen-quiz-intent';
 import {
   ACTIVE_TOPIC_COLUMNS,
   pickActiveTopic,
@@ -788,7 +788,10 @@ export async function POST(req: Request) {
 
     // Gate intent kuis Zen Focus: hanya pesan yang cocok yang boleh mencoba
     // jalur native function calling. Chat Sokratis normal tidak berubah.
-    const isQuizIntent = isZenQuizIntentMessage(message);
+    const classification = await classifyIntent(message ?? '', {
+      learnerId: session.learnerId,
+    });
+    const isQuizIntent = classification.intent === 'quiz';
     let learnerTopicsForTool: Array<{
       id: string;
       title: string;

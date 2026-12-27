@@ -255,46 +255,46 @@ export function buildFallbackQuiz(
   const variant = fallbackVariationIndex(requestNonce);
 
   const scenarioFrames = [
-    'Dalam konteks subtopik "{sub}" pada topik "{title}", manakah pernyataan yang paling akurat menggambarkan prinsip dasarnya?',
-    'Berdasarkan topik "{title}", jika diberi kasus tentang "{sub}", pernyataan mana yang paling tepat secara konseptual?',
-    'Pada subtopik "{sub}" yang termasuk dalam "{title}", bagian mana yang paling menjadi inti pemahaman?',
+    'Dalam topik "{title}", tentang subtopik "{sub}", manakah yang paling benar?',
+    'Tentang "{sub}" di dalam "{title}", pernyataan mana yang paling tepat?',
+    'Bahkan pada "{sub}" yang termasuk "{title}", apa yang paling penting dipahami?',
   ];
 
   const optionFrames = [
     [
-      'Prinsip pada {sub} bertumpu pada hubungan kausal yang dapat diverifikasi secara empiris.',
-      'Prinsip pada {sub} hanya berlaku pada sistem komputasi berkecepatan tinggi tanpa dependensi eksternal.',
-      'Prinsip pada {sub} menggantikan seluruh kebutuhan validasi logis dengan aproksimasi acak.',
-      'Prinsip pada {sub} semata-mata bersifat konseptual dan tidak berdampak pada implementasi.',
+      '{sub} berhubungan dengan hal-hal yang bisa dibuktikan.',
+      '{sub} hanya untuk komputer cepat tanpa bantuan luar.',
+      '{sub} mengganti validasi logis dengan tebakan.',
+      '{sub} hanya teori dan tidak ada dampak nyata.',
     ],
     [
-      '{sub} mengacu pada mekanisme yang dapat diuji dan divalidasi melalui bukti nyata.',
-      '{sub} bersifat abstrak murni tanpa konsekuensi pada implementasi yang nyata.',
-      '{sub} hanya relevan dalam lingkungan komputasi dengan kecepatan ekstrim.',
-      '{sub} dapat diabaikan karena modern framework mengatasi semuanya secara otomatis.',
+      '{sub} adalah hal yang bisa diuji dan dibuktikan.',
+      '{sub} tidak ada dampak nyata.',
+      '{sub} hanya untuk komputer super cepat.',
+      '{sub} bisa diabaikan karena framework menangani semuanya.',
     ],
     [
-      'Inti dari {sub} adalah sinkes antara bukti empiris dan model mental yang telah teruji.',
-      '{sub} adalah sekadar hafalan definisi tanpa perlu diuji dalam skenario nyata.',
-      '{sub} harus dihindari dari eksperimen untuk mencegah kegagalan awal.',
-      '{sub} bergantung pada asumsi tanpa observasi metrik sistem berkala.',
+      '{sub} adalah gabungan bukti nyata dan pemahaman yang teruji.',
+      '{sub} hanya hafalan definisi tanpa diuji nyata.',
+      '{sub} harus dihindari agar tidak gagal awal.',
+      '{sub} bergantung pada asumsi tanpa lihat data sistem.',
     ],
   ];
 
   const essayFrames = [
-    `Jelaskan secara ringkas bagaimana Anda menerapkan konsep "${topicTitle}" dalam skenario nyata, dan kendala konseptual apa yang paling menantang yang berhasil Anda atasi!`,
-    `Refleksikan implementasi konsep "${topicTitle}" dalam dunia nyata: jelaskan alur kerja konkret, tantangan yang dihadapi, dan bagaimana Anda mengatasi kendala tersebut.`,
-    `Bagaimana konsep "${topicTitle}" dapat diterapkan dalam skenario praktis? Uraikan langkah-langkah implementasi dan risiko yang perlu diantisipasi.`,
-    `Mengapa pemahaman konsep "${topicTitle}" penting dalam implementasi nyata? Berikan contoh kasus dan refleksi pengalaman Anda.`,
-    `Jelaskan penerapan konsep "${topicTitle}" dalam studi kasus nyata, termasuk tantangan teknis dan solusi yang Anda terapkan.`,
+    `Bagaimana Anda menggunakan konsep "${topicTitle}" dalam kehidupan sehari-hari? Jelaskan tantangannya dan cara mengatasinya!`,
+    `Ceritakan bagaimana Anda menerapkan konsep "${topicTitle}" di dunia nyata. Jelaskan langkah-langkahnya dan masalah yang dihadapi!`,
+    `Mengapa konsep "${topicTitle}" penting dalam praktik? Berikan contoh kasus dan pengalaman Anda!`,
+    `Jelaskan bagaimana konsep "${topicTitle}" digunakan dalam kasus nyata, termasuk tantangan dan solusinya!`,
+    `Dalam kehidupan nyata, bagaimana konsep "${topicTitle}" membantu menyelesaikan masalah? Jelaskan langkah-langkah dan hasil yang Anda capai!`,
   ];
 
   const essayRubric =
-    'Jawaban harus memuat: (1) Penjelasan analogi atau alur kerja konkret penerapan konsep, (2) Identifikasi masalah atau tantangan nyata, dan (3) Refleksi bagaimana pemahaman mendalam memecahkan tantangan tersebut.';
+    'Jawaban harus memuat: (1) Penjelasan dengan contoh penerapan konsep, (2) Masalah atau tantangan yang dihadapi, dan (3) Cara mengatasi tantangan tersebut.';
   const essayKeyPoints = [
-    `Menghubungkan konsep teoritis dengan implementasi konkret di dunia nyata`,
-    `Mengidentifikasi titik rawan kesalahan (situasi sulit / konsep yang salah)`,
-    `Refleksi pemahaman mandiri tanpa membuka teks contekan`,
+    `Menghubungkan teori dengan praktek di dunia nyata`,
+    `Mengidentifikasi masalah atau kesalahan umum`,
+    `Refleksi pemahaman sendiri tanpa membuka catatan`,
   ];
 
   if (normalizedTargets.length > 0) {
@@ -312,7 +312,7 @@ export function buildFallbackQuiz(
       })),
       essays: Array.from({ length: essayCount }, (_, i) => ({
         id: `essay-fb-${i + 1}-${Date.now()}`,
-        question: essayFrames[(variant + i) % 5].replace('{title}', topicTitle),
+        question: essayFrames[(variant + i) % essayFrames.length].replace('{title}', topicTitle),
         rubric: essayRubric,
         sampleKeyPoints: [...essayKeyPoints],
         subtopic: normalizedTargets[i % normalizedTargets.length] || allowed[0] || topicTitle,
@@ -373,7 +373,7 @@ export function buildFallbackQuiz(
     ],
     essays: Array.from({ length: essayCount }, (_, i) => ({
       id: `essay-fb-${i + 1}-${Date.now()}`,
-      question: essayFrames[(variant + i) % 5].replace('{title}', topicTitle),
+      question: essayFrames[(variant + i) % essayFrames.length].replace('{title}', topicTitle),
       rubric: essayRubric,
       sampleKeyPoints: [...essayKeyPoints],
       subtopic: primarySubtopic,

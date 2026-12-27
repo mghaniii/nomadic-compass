@@ -14,10 +14,10 @@ vi.mock('./gateway', () => ({
   },
 }));
 
-function validAiQuizResponse() {
+function validAiQuizResponse(mcqCount: number = 5, essayCount: number = 5, subtopics?: string[]) {
   return {
     content: JSON.stringify({
-      mcqs: [0, 1, 2].map((idx) => ({
+      mcqs: Array.from({ length: mcqCount }, (_, idx) => ({
         id: `mcq-${idx + 1}`,
         question: `Manakah prinsip konseptual yang tepat untuk kasus nomor ${idx + 1}?`,
         options: [
@@ -28,13 +28,14 @@ function validAiQuizResponse() {
         ],
         correctIndex: idx,
         explanation: 'Prinsip kausalitas teruji menjadi dasar pemahaman konseptual.',
+        ...(subtopics ? { subtopic: subtopics[idx % subtopics.length] } : {}),
       })),
-      essays: [{
-        id: 'essay-1',
-        question: 'Jelaskan bagaimana Anda menerapkan konsep tersebut pada kasus nyata?',
+      essays: Array.from({ length: essayCount }, (_, idx) => ({
+        id: `essay-${idx + 1}`,
+        question: `Jelaskan bagaimana Anda menerapkan konsep tersebut pada kasus nyata ${idx + 1}?`,
         rubric: 'Memuat contoh konkret, mekanisme, dan refleksi singkat.',
         sampleKeyPoints: ['Contoh konkret', 'Refleksi mekanisme'],
-      }],
+      })),
     }),
   };
 }
@@ -68,7 +69,7 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
   });
 
   it('accepts valid AI output and includes bounded adaptive context + learnerId', async () => {
-    chatMock.mockResolvedValue(validAiQuizResponse());
+    chatMock.mockResolvedValue(validAiQuizResponse(2, 5, ['Event Bus', 'Idempotency']));
 
     const quiz = await generateZenQuiz(
       'Arsitektur Event-Driven',
@@ -76,6 +77,7 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
       'Misi',
       {
         learnerId: 'learner-1',
+        targetSubtopics: ['Event Bus', 'Idempotency'],
         adaptive: {
           signals: {
             coveredSubtopics: ['Event Bus'],
@@ -242,7 +244,7 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
 
   it('mode active-recall: output AI kurang dari N subtopik ditolak → fallback N MCQ + 1 esai', async () => {
     const targets = ['Sub A', 'Sub B', 'Sub C', 'Sub D', 'Sub E'];
-    chatMock.mockResolvedValue(validAiQuizResponse());
+    chatMock.mockResolvedValue(validAiQuizResponse(1, 1));
 
     const quiz = await generateZenQuiz('Topik', targets, 'Misi', {
       targetSubtopics: targets,
