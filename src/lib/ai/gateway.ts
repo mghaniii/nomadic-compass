@@ -24,6 +24,7 @@ import {
 } from "./providers";
 import { CircuitBreaker, globalCircuitBreaker } from "./circuit-breaker";
 import { QuotaGuard, globalQuotaGuard } from "./quota-guard";
+import { sanitizeAiText } from "./sanitize";
 import {
   getUserTokenLimit,
   isLearnerQuotaExempt,
@@ -196,7 +197,12 @@ export class AiGateway {
           }
         }
 
-        return response;
+        // Bersihkan tanda pisah tipografis (em dash/en dash) yang sering
+        // disisipkan LLM sebelum konten keluar ke chat, WhatsApp, atau JSON.
+        return {
+          ...response,
+          content: sanitizeAiText(response.content),
+        };
       } catch (err: unknown) {
         const message = err instanceof Error ? err.message : String(err);
         console.warn(`[AI Gateway Failover] Provider ${provider} failed: ${message}`);

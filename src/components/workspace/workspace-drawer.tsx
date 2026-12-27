@@ -128,11 +128,6 @@ export function WorkspaceDrawer({
                 ? 'Karya Terverifikasi 3-Layer'
                 : 'Retensi Terkonsolidasi'}
             </span>
-            <span className="text-[11px] text-[#73787a] dark:text-[#8ea5a0]">•</span>
-            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#ee8b6d] bg-[#fdf2e9] dark:bg-[#422218]/40 px-2 py-0.5 rounded-md border border-[#ee8b6d]/30 whitespace-nowrap">
-              <Sparkles className="h-3 w-3" />
-              +{moduleData.xpAwarded || (modNum === '01' ? 100 : 150)} XP
-            </span>
           </div>
 
           {/* Row 4: Main Module Title */}

@@ -31,21 +31,37 @@ function fakeAdminSummary() {
         };
       }
       if (table === 'recall_items') {
-        return {
-          select: () => ({
-            eq: async () => ({
-              data: [
-                {
-                  last_reviewed_at: new Date().toISOString(),
-                  created_at: new Date().toISOString(),
-                  stability_hours: 48,
-                  retention_estimate: 0.9,
-                },
-              ],
-              error: null,
-            }),
-          }),
+        const cards: Array<Record<string, unknown>> = [
+          {
+            id: 'card-existing',
+            topic_id: 'topic-1',
+            prompt: 'Active Recall: Server Components',
+            subtopic: 'Server Components',
+            item_type: 'quiz_pack',
+            last_reviewed_at: new Date().toISOString(),
+            created_at: new Date().toISOString(),
+            stability_hours: 48,
+            retention_estimate: 0.9,
+          },
+        ];
+        const chain: Record<string, unknown> = {};
+        chain.select = () => chain;
+        chain.eq = () => chain;
+        chain.then = (
+          resolve: (value: unknown) => unknown,
+          reject?: (error: unknown) => unknown
+        ) => Promise.resolve({ data: cards, error: null }).then(resolve, reject);
+        chain.insert = (rows: Array<Record<string, unknown>>) => {
+          const created = rows.map((row, idx) => {
+            const stored = { ...row, id: `card-new-${idx}` };
+            cards.push(stored);
+            return stored;
+          });
+          return {
+            select: () => Promise.resolve({ data: created, error: null }),
+          };
         };
+        return chain;
       }
       if (table === 'topics') {
         return {
@@ -59,6 +75,12 @@ function fakeAdminSummary() {
                         id: 'topic-1',
                         title: 'Arsitektur Next.js 16',
                         desired_outcome: 'Membuat server-first app',
+                        ai_modules: [
+                          {
+                            moduleNumber: '01',
+                            subtopics: ['Server Components'],
+                          },
+                        ],
                       },
                       error: null,
                     }),

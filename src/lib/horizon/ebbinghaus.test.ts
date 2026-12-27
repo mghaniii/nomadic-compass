@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   ACTIVE_RECALL_CONFIG,
   calculateEbbinghausRetention,
+  calculateNextReviewAt,
+  calculateNextReviewDelayHours,
   calculateNextStability,
 } from './ebbinghaus';
 
@@ -97,5 +99,51 @@ describe('Ebbinghaus Decay Engine (PRD §4.6 Heuristic)', () => {
     const failedReview = calculateNextStability(158.4, 0.45, false);
     expect(failedReview).toBeLessThan(158.4);
     expect(failedReview).toBeGreaterThanOrEqual(ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS);
+  });
+
+  it('calculates next review delay at the 70% preserved threshold (D9)', () => {
+    // t = S * ln(1/0.70): 72h -> ~25.68 jam; 158.4h -> ~56.5 jam
+    expect(calculateNextReviewDelayHours(72)).toBeCloseTo(
+      72 * Math.log(1 / ACTIVE_RECALL_CONFIG.PRESERVED_THRESHOLD),
+      1
+    );
+    expect(calculateNextReviewDelayHours(72)).toBeGreaterThan(25);
+    expect(calculateNextReviewDelayHours(72)).toBeLessThan(26);
+    expect(calculateNextReviewDelayHours(158.4)).toBeCloseTo(
+      158.4 * Math.log(1 / ACTIVE_RECALL_CONFIG.PRESERVED_THRESHOLD),
+      1
+    );
+  });
+
+  it('enforces minimum 1 hour delay for tiny/invalid stability values', () => {
+    expect(calculateNextReviewDelayHours(0.1)).toBe(1);
+    expect(calculateNextReviewDelayHours(null)).toBe(
+      calculateNextReviewDelayHours(ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS)
+    );
+  });
+
+  it('returns nextReviewAt as a future ISO timestamp derived from stability', () => {
+    const nowMs = Date.now();
+    const iso = calculateNextReviewAt(72, nowMs);
+    const parsed = new Date(iso);
+    expect(parsed.getTime()).toBeGreaterThan(nowMs);
+    const deltaHours = (parsed.getTime() - nowMs) / (1000 * 60 * 60);
+    expect(deltaHours).toBeCloseTo(
+      calculateNextReviewDelayHours(72),
+      1
+    );
+  });
+
+  it('sanity: at nextReviewAt the predicted retention touches the preserved threshold', () => {
+    const stability = 72;
+    const delayHours = calculateNextReviewDelayHours(stability);
+    const atSchedule = calculateEbbinghausRetention({
+      lastReviewedAt: new Date(Date.now() - delayHours * ONE_HOUR_MS).toISOString(),
+      stabilityHours: stability,
+      baseRetention: 1.0,
+    });
+    // Retensi tepat di sekitar ambang 70% (±1 poin persen).
+    expect(atSchedule.retentionPercent).toBeGreaterThanOrEqual(69);
+    expect(atSchedule.retentionPercent).toBeLessThanOrEqual(71);
   });
 });

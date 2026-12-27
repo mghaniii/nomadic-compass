@@ -41,7 +41,7 @@ export function WorkspaceCompletedState({
   activeTab = 'dialog',
   onNextModule,
 }: WorkspaceCompletedStateProps) {
-  const { proofData, evaluationData, retentionData, completedAt, xpAwarded, moduleNumber } = moduleData;
+  const { proofData, evaluationData, retentionData, completedAt, moduleNumber } = moduleData;
   const qaLog = proofData?.socraticQaLog;
   const [lightboxOpen, setLightboxOpen] = useState(false);
 
@@ -502,7 +502,7 @@ export function WorkspaceCompletedState({
               <div className="ml-11 sm:ml-14 rounded-xl bg-[#cbead9]/25 dark:bg-[#1b4332]/25 border border-[#cbead9] dark:border-white/10 p-3.5 text-xs flex items-center gap-3">
                 <ShieldCheck className="h-5 w-5 text-[#496457] dark:text-[#95d5b2] shrink-0" />
                 <p className="text-[11px] text-[#16282d] dark:text-[#e5ede9] leading-relaxed">
-                  Karya fisik nyata dan pembelaan penalaran telah disahkan 100%. Poin XP Nglakoni (+150 XP) telah dicairkan ke profil belajar Anda.
+                  Karya fisik nyata dan pembelaan penalaran telah disahkan 100% melalui verifikasi 3 lapis.
                 </p>
               </div>
             </div>

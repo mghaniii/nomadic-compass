@@ -26,16 +26,21 @@ vi.mock('@/lib/ai/socratic-evaluator', () => ({
   getSubtopicsForTopic: () => ['Konsep inti'],
 }));
 
-import { POST } from './route';
+import { GET, POST } from './route';
+import { calculateEbbinghausRetention } from '@/lib/horizon/ebbinghaus';
 
 const topicId = '550e8400-e29b-41d4-a716-446655440000';
 
 function queryChain(data: unknown) {
-  const chain: Record<string, ReturnType<typeof vi.fn>> = {};
+  const chain: Record<string, unknown> = {};
   for (const method of ['select', 'eq', 'order', 'limit']) {
     chain[method] = vi.fn(() => chain);
   }
   chain.maybeSingle = vi.fn().mockResolvedValue({ data, error: null });
+  chain.then = (
+    resolve: (value: unknown) => unknown,
+    reject?: (error: unknown) => unknown
+  ) => Promise.resolve({ data, error: null }).then(resolve, reject);
   return chain;
 }
 
@@ -82,11 +87,21 @@ function sessionWithRpc(
     active_start_time: '07:00:00',
     scheduler_mode: 'adhoc',
   };
-  // Jalur quiet-hours memperbarui baris evaluasi langsung (bukan via RPC).
-  const evaluationUpdate = vi.fn<(payload: Record<string, unknown>) => { eq: unknown }>(
-    () => ({
-      eq: vi.fn().mockResolvedValue({ error: null }),
-    })
+  // Jalur quiet-hours & turn tool memperbarui baris evaluasi langsung (bukan via RPC).
+  const updateChain = () => {
+    const chain: Record<string, unknown> = {};
+    chain.eq = vi.fn(() => chain);
+    chain.select = vi.fn(() =>
+      Promise.resolve({ data: [{ id: 'attempt-1' }], error: null })
+    );
+    chain.then = (
+      resolve: (value: unknown) => unknown,
+      reject?: (error: unknown) => unknown
+    ) => Promise.resolve({ error: null }).then(resolve, reject);
+    return chain;
+  };
+  const evaluationUpdate = vi.fn<(payload: Record<string, unknown>) => unknown>(
+    () => updateChain()
   );
   const from = vi.fn((table: string) => {
     if (table === 'topics') return queryChain(topic);
@@ -111,17 +126,36 @@ function sessionWithRpc(
   };
 }
 
-function request() {
+function request(message = 'JavaScript mengatur interaksi di browser.') {
   return new Request('https://app.test/api/horizon/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       topicId,
-      message: 'JavaScript mengatur interaksi di browser.',
+      message,
       persona: 'sokratis',
     }),
   });
 }
+
+const quizArtifact = {
+  toolName: 'start_zen_focus_quiz' as const,
+  isFallback: false,
+  publicQuiz: {
+    topicId,
+    topicTitle: 'JavaScript Dasar',
+    attemptToken: 'signed-attempt-token',
+    retentionEstimate: 0.5,
+    questions: {
+      mcqs: [
+        { id: 'm1', question: 'Q1', options: ['A', 'B', 'C', 'D'] },
+        { id: 'm2', question: 'Q2', options: ['A', 'B', 'C', 'D'] },
+        { id: 'm3', question: 'Q3', options: ['A', 'B', 'C', 'D'] },
+      ],
+      essay: { id: 'e1', question: 'Essay', rubric: 'Rubrik' },
+    },
+  },
+};
 
 describe('POST /api/horizon/chat durable evaluation', () => {
   beforeEach(() => {
@@ -438,5 +472,377 @@ describe('POST /api/horizon/chat durable evaluation', () => {
     // 2 learner turn biasa: turn-1 lama + pesan yang baru saja dikirim.
     // Giliran 'Saya masih bingung, malam ini.' (soft) tidak terhitung.
     expect(evaluatorArg.turnCount).toBe(2);
+  });
+});
+
+describe('POST /api/horizon/chat — mulai kuis Zen Focus dari chat', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.rateLimit.mockReturnValue({ success: true });
+    process.env.HERMES_WORKER_ENABLED = 'true';
+  });
+
+  it('tool turn sukses: data.quiz dikirim, tanpa RPC/reflections, riwayat non_scoring', async () => {
+    mocks.dialogue.mockResolvedValue({
+      isCompleted: false,
+      score: 0,
+      hermesReply: 'Kuis JavaScript Dasar sudah siap di jendela kuis.',
+      feedback: 'Kuis disiapkan.',
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      provider: 'groq',
+      model: 'test',
+      sentiment: { state: 'Tenang', calm_score: 80, cognitive_friction_detected: false },
+      isToolTurn: true,
+      quizStarted: quizArtifact,
+    });
+    const rpc = vi.fn();
+    const session = sessionWithRpc(rpc);
+    mocks.session.mockResolvedValueOnce(session);
+
+    const response = await POST(request('Buatkan kuis'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.quiz).toMatchObject({
+      topicId,
+      topicTitle: 'JavaScript Dasar',
+      attemptToken: 'signed-attempt-token',
+    });
+    expect(body.data.quiz.questions.mcqs).toHaveLength(3);
+    expect(body.data.quiz.questions.essay).toBeTruthy();
+    expect(body.data.toolAction).toBe('start_zen_focus_quiz');
+    expect(JSON.stringify(body.data.quiz)).not.toContain('correctIndex');
+    expect(JSON.stringify(body.data.quiz)).not.toContain('sampleKeyPoints');
+
+    expect(rpc).not.toHaveBeenCalled();
+    expect(session.reflectionInsert).not.toHaveBeenCalled();
+
+    const dialogueArg = mocks.dialogue.mock.calls[0][0] as {
+      zenFocusTool?: {
+        enabled: boolean;
+        context: { activeTopicId: string; learnerId: string };
+        learnerTopics: Array<{ id: string; title: string }>;
+      };
+    };
+    expect(dialogueArg.zenFocusTool?.enabled).toBe(true);
+    expect(dialogueArg.zenFocusTool?.context.activeTopicId).toBe(topicId);
+    expect(dialogueArg.zenFocusTool?.context.learnerId).toBe('learner-1');
+    expect(
+      dialogueArg.zenFocusTool?.learnerTopics.some((t) => t.id === topicId)
+    ).toBe(true);
+
+    expect(session.evaluationUpdate).toHaveBeenCalledTimes(1);
+    const updatePayload = session.evaluationUpdate.mock.calls[0][0] as Record<
+      string,
+      unknown
+    >;
+    expect(Object.keys(updatePayload).sort()).toEqual(['result', 'updated_at']);
+    const history = (updatePayload.result as { dialogue_history: Array<Record<string, unknown>> })
+      .dialogue_history;
+    expect(history).toHaveLength(2);
+    expect(history[0]).toMatchObject({
+      role: 'learner',
+      non_scoring: true,
+      turn_kind: 'tool_action',
+      soft_mode: false,
+      text: 'Buatkan kuis',
+    });
+    expect(history[1]).toMatchObject({
+      role: 'hermes',
+      non_scoring: true,
+      turn_kind: 'tool_action',
+      soft_mode: false,
+    });
+  });
+
+  it('race optimistic guard: update riwayat gagal tidak menggagalkan response kuis', async () => {
+    mocks.dialogue.mockResolvedValue({
+      isCompleted: false,
+      score: 0,
+      hermesReply: 'Kuis siap.',
+      feedback: 'Kuis disiapkan.',
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      provider: 'groq',
+      model: 'test',
+      isToolTurn: true,
+      quizStarted: quizArtifact,
+    });
+    const rpc = vi.fn();
+    const session = sessionWithRpc(rpc);
+    const baseFrom = session.db.from as (table: string) => Record<string, unknown>;
+    let updateAttempts = 0;
+    (session.db as { from: unknown }).from = (table: string) => {
+      const chain = baseFrom(table);
+      if (table === 'module_evaluations') {
+        chain.update = vi.fn(() => {
+          updateAttempts += 1;
+          const updateChain: Record<string, unknown> = {};
+          updateChain.eq = vi.fn(() => updateChain);
+          updateChain.select = vi.fn(() =>
+            Promise.resolve({ data: [], error: null })
+          );
+          updateChain.then = (
+            resolve: (value: unknown) => unknown,
+            reject?: (error: unknown) => unknown
+          ) => Promise.resolve({ error: null }).then(resolve, reject);
+          return updateChain;
+        });
+      }
+      return chain;
+    };
+    mocks.session.mockResolvedValueOnce(session);
+
+    const response = await POST(request('Buatkan kuis'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.quiz.attemptToken).toBe('signed-attempt-token');
+    expect(updateAttempts).toBe(2);
+  });
+
+  it('tool error (topik tidak ditemukan): non-belajar tanpa data.quiz, balasan informatif', async () => {
+    mocks.dialogue.mockResolvedValue({
+      isCompleted: false,
+      score: 0,
+      hermesReply:
+        'Topik itu tidak ditemukan di daftar topik Anda. Silakan pilih topik yang tersedia.',
+      feedback: 'Permintaan kuis Zen Focus belum berhasil disiapkan.',
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      provider: 'groq',
+      model: 'test',
+      isToolTurn: true,
+    });
+    const rpc = vi.fn();
+    const session = sessionWithRpc(rpc);
+    mocks.session.mockResolvedValueOnce(session);
+
+    const response = await POST(request('Buatkan kuis topik fiktif'));
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.quiz).toBeUndefined();
+    expect(body.data.toolAction).toBeUndefined();
+    expect(body.data.reply).toContain('tidak ditemukan');
+    expect(body.data.evaluation).toMatchObject({
+      status: 'awaiting_answer',
+      authoritative: false,
+    });
+    expect(rpc).not.toHaveBeenCalled();
+    expect(session.reflectionInsert).not.toHaveBeenCalled();
+    expect(session.evaluationUpdate).toHaveBeenCalledTimes(1);
+  });
+
+  it('pesan biasa tidak mengaktifkan gate tool (zenFocusTool undefined)', async () => {
+    mocks.dialogue.mockResolvedValue({
+      isCompleted: false,
+      score: 0.55,
+      hermesReply: 'Lanjut.',
+      feedback: 'Belum kandidat.',
+      critical_misconception: false,
+      newlyCoveredSubtopics: [],
+      provider: 'groq',
+      model: 'test',
+    });
+    const rpc = vi.fn().mockResolvedValue({
+      data: { dialogueVersion: 3, evaluationStatus: 'idle', isCompleted: false },
+      error: null,
+    });
+    mocks.session.mockResolvedValueOnce(sessionWithRpc(rpc));
+
+    const response = await POST(request());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data.quiz).toBeUndefined();
+    const dialogueArg = mocks.dialogue.mock.calls[0][0] as {
+      zenFocusTool?: unknown;
+    };
+    expect(dialogueArg.zenFocusTool).toBeUndefined();
+    expect(rpc).toHaveBeenCalled();
+  });
+});
+
+describe('GET /api/horizon/chat — metrik ngroso dari kartu subtopik', () => {
+  const HOUR = 3_600_000;
+
+  function recallRows(now: number) {
+    return [
+      {
+        id: 'card-a',
+        item_type: 'quiz_pack',
+        subtopic: 'Sub A',
+        prompt: 'Active Recall: Sub A',
+        retention_estimate: 1.0,
+        stability_hours: 72,
+        last_reviewed_at: new Date(now - 8 * HOUR).toISOString(),
+        created_at: new Date(now - 8 * HOUR).toISOString(),
+        next_review_at: new Date(now + HOUR).toISOString(),
+        status: 'mastered',
+      },
+      {
+        id: 'card-b',
+        item_type: 'quiz_pack',
+        subtopic: 'Sub B',
+        prompt: 'Active Recall: Sub B',
+        retention_estimate: 1.0,
+        stability_hours: 24,
+        last_reviewed_at: new Date(now - 24 * HOUR).toISOString(),
+        created_at: new Date(now - 24 * HOUR).toISOString(),
+        next_review_at: new Date(now - 1000).toISOString(),
+        status: 'mastered',
+      },
+      // Bank soal TIDAK boleh masuk metrik Active Recall.
+      {
+        id: 'mcq-1',
+        item_type: 'mcq',
+        prompt: 'Soal MCQ',
+        retention_estimate: 1.0,
+        stability_hours: 24,
+        last_reviewed_at: new Date(now).toISOString(),
+        created_at: new Date(now).toISOString(),
+        next_review_at: new Date(now + 24 * HOUR).toISOString(),
+      },
+      {
+        id: 'essay-1',
+        item_type: 'essay',
+        prompt: 'Soal Esai',
+        retention_estimate: 0.9,
+        stability_hours: 24,
+        last_reviewed_at: new Date(now).toISOString(),
+        created_at: new Date(now).toISOString(),
+        next_review_at: new Date(now + 24 * HOUR).toISOString(),
+      },
+    ];
+  }
+
+  function sessionForGet(opts: { ensureThrows?: boolean } = {}) {
+    const now = Date.now();
+    const topic = {
+      id: topicId,
+      title: 'JavaScript Dasar',
+      description: 'Dasar bahasa',
+      status: 'active',
+      updated_at: new Date(now).toISOString(),
+      ai_modules: [
+        {
+          id: 'module-1',
+          moduleNumber: '01',
+          title: 'Dasar',
+          status: 'active',
+          subtopics: ['Sub A', 'Sub B'],
+        },
+      ],
+    };
+    const from = vi.fn((table: string) => {
+      if (table === 'topics') {
+        const chain: Record<string, unknown> = {};
+        for (const method of ['select', 'eq', 'order', 'limit']) {
+          chain[method] = vi.fn(() => chain);
+        }
+        chain.maybeSingle = vi
+          .fn()
+          .mockResolvedValue({ data: topic, error: null });
+        chain.then = (
+          resolve: (value: unknown) => unknown,
+          reject?: (error: unknown) => unknown
+        ) => Promise.resolve({ data: [topic], error: null }).then(resolve, reject);
+        return chain;
+      }
+      if (table === 'module_evaluations') return queryChain(null);
+      if (table === 'missions') return queryChain(null);
+      if (table === 'reflections') return queryChain([]);
+      if (table === 'recall_items') {
+        const chain: Record<string, unknown> = {};
+        chain.select = vi.fn(() => chain);
+        chain.eq = vi.fn((column: string, value: unknown) => {
+          if (column === 'item_type' && value === 'quiz_pack') {
+            if (opts.ensureThrows) throw new Error('ensure gagal');
+          }
+          return chain;
+        });
+        chain.then = (
+          resolve: (value: unknown) => unknown,
+          reject?: (error: unknown) => unknown
+        ) =>
+          Promise.resolve({ data: recallRows(now), error: null }).then(
+            resolve,
+            reject
+          );
+        chain.insert = vi.fn(() => ({
+          then: (
+            resolve: (value: unknown) => unknown,
+            reject?: (error: unknown) => unknown
+          ) => Promise.resolve({ data: null, error: null }).then(resolve, reject),
+        }));
+        return chain;
+      }
+      throw new Error(`Tabel tidak diduga: ${table}`);
+    });
+    return {
+      userId: 'user-1',
+      learnerId: 'learner-1',
+      accountId: 'account-1',
+      db: { from, rpc: vi.fn() },
+    };
+  }
+
+  it('menghitung ngroso hanya dari kartu quiz_pack dengan decay Ebbinghaus', async () => {
+    mocks.session.mockResolvedValue(sessionForGet());
+
+    const response = await GET(
+      new Request(`https://app.test/api/horizon/chat?topicId=${topicId}`)
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.activeTopic.id).toBe(topicId);
+
+    const ngroso = body.data.pedagogicalFlow.ngroso;
+    // Bank soal (mcq/essay) tidak dihitung sebagai kartu.
+    expect(ngroso.activeRecallCount).toBe(2);
+
+    // retentionRate = rata-rata decay Ebbinghaus kartu, bukan nilai mentah.
+    const now = Date.now();
+    const rows = recallRows(now).filter(
+      (r) => (r.item_type ?? 'quiz_pack') === 'quiz_pack'
+    );
+    const expected = Math.round(
+      rows.reduce(
+        (acc, r) =>
+          acc +
+          calculateEbbinghausRetention({
+            lastReviewedAt: r.last_reviewed_at as string,
+            createdAt: r.created_at as string,
+            stabilityHours: r.stability_hours as number,
+            baseRetention: r.retention_estimate as number,
+            referenceNowMs: now,
+          }).retentionPercent,
+        0
+      ) / rows.length
+    );
+    expect(expected).toBeLessThan(90); // bukan rata-rata mentah ~97%
+    expect(ngroso.retentionRate).toBe(expected);
+
+    // Kartu B (decay ~37%, terakhir diuji 24 jam lalu) due; kartu A tidak.
+    expect(ngroso.dueReviewCount).toBe(1);
+  });
+
+  it('kegagalan ensure kartu subtopik tidak menggagalkan GET', async () => {
+    mocks.session.mockResolvedValue(sessionForGet({ ensureThrows: true }));
+
+    const response = await GET(
+      new Request(`https://app.test/api/horizon/chat?topicId=${topicId}`)
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.pedagogicalFlow.ngroso.activeRecallCount).toBe(2);
   });
 });

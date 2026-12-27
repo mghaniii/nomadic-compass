@@ -6,6 +6,8 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import type { Pipeline, PipelineStage, Deal } from '@/types';
 import { NglakoniWorkspace } from '@/components/pipelines/nglakoni-workspace';
+import type { ProofGalleryPayload } from '@/components/pipelines/nglakoni-action-gallery';
+import type { BoardContext } from '@/lib/nglakoni/domain';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -103,6 +105,10 @@ const NglakoniProofModal = dynamic(
 
 interface PipelinesClientViewProps {
   initialTopicId?: string;
+  /** Data papan dari Server Component agar tab default tampil instan. */
+  initialContext?: BoardContext | null;
+  /** Data galeri portofolio dari Server Component. */
+  initialGallery?: ProofGalleryPayload | null;
 }
 
 const boardViews = [
@@ -173,7 +179,11 @@ function EmptyActionBoard() {
   );
 }
 
-export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps) {
+export function PipelinesClientView({
+  initialTopicId,
+  initialContext = null,
+  initialGallery = null,
+}: PipelinesClientViewProps) {
   const supabase = createClient();
   const canEditSettings = useCan('edit-settings');
   const canCreateDeals = useCan('send-messages');
@@ -189,6 +199,8 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
   const [deals, setDeals] = useState<Deal[]>([]);
   const [kanbanLoading, setKanbanLoading] = useState(false);
   const hasLoadedKanbanRef = useRef(false);
+  const kanbanRequestRef = useRef<Promise<void> | null>(null);
+  const loadedPipelineIdRef = useRef<string | null>(null);
 
   // Dialog / sheet state
   const [newPipelineOpen, setNewPipelineOpen] = useState(false);
@@ -242,28 +254,49 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
   );
 
   // On-demand fetch when user switches to Kanban matrix tab
-  const fetchKanbanData = useCallback(async () => {
-    setKanbanLoading(true);
-    try {
-      const list = await loadPipelines();
-      setPipelines(list);
-      let activeId = selectedPipelineId;
-      if (!activeId && list.length > 0) {
-        activeId = list[0].id;
-        setSelectedPipelineId(activeId);
+  const fetchKanbanData = useCallback((): Promise<void> => {
+    if (hasLoadedKanbanRef.current) return Promise.resolve();
+    // Dedupe: prefetch saat hover/focus dan klik tab tidak memicu fetch ganda.
+    if (kanbanRequestRef.current) return kanbanRequestRef.current;
+
+    const request = (async () => {
+      setKanbanLoading(true);
+      try {
+        const list = await loadPipelines();
+        setPipelines(list);
+        let activeId = selectedPipelineId;
+        if (!activeId && list.length > 0) {
+          activeId = list[0].id;
+          setSelectedPipelineId(activeId);
+        }
+        if (activeId) {
+          const [s, d] = await Promise.all([
+            loadStages(activeId),
+            loadDeals(activeId),
+          ]);
+          setStages(s);
+          setDeals(d);
+          loadedPipelineIdRef.current = activeId;
+        }
+        hasLoadedKanbanRef.current = true;
+      } catch (err) {
+        console.error('Failed to load Kanban data:', err);
+      } finally {
+        kanbanRequestRef.current = null;
+        setKanbanLoading(false);
       }
-      if (activeId) {
-        const [s, d] = await Promise.all([loadStages(activeId), loadDeals(activeId)]);
-        setStages(s);
-        setDeals(d);
-      }
-      hasLoadedKanbanRef.current = true;
-    } catch (err) {
-      console.error('Failed to load Kanban data:', err);
-    } finally {
-      setKanbanLoading(false);
-    }
+    })();
+
+    kanbanRequestRef.current = request;
+    return request;
   }, [loadPipelines, loadStages, loadDeals, selectedPipelineId]);
+
+  // Prefetch data Kanban saat pengguna mengarahkan kursor/fokus ke tab
+  // Matriks, sehingga perpindahan tab terasa instan.
+  const prefetchKanban = useCallback(() => {
+    if (activeTab === 'matrix' || hasLoadedKanbanRef.current) return;
+    void fetchKanbanData();
+  }, [activeTab, fetchKanbanData]);
 
   // Trigger lazy loading only when activeTab is matrix and hasn't loaded yet
   useEffect(() => {
@@ -275,6 +308,9 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
   // Load stages and deals when selectedPipelineId changes (only inside matrix tab)
   useEffect(() => {
     if (activeTab !== 'matrix' || !selectedPipelineId || !hasLoadedKanbanRef.current) return;
+    // Prefetch sudah memuat stage & deal untuk pipeline ini.
+    if (loadedPipelineIdRef.current === selectedPipelineId) return;
+    if (kanbanRequestRef.current) return;
     let cancelled = false;
     (async () => {
       const [s, d] = await Promise.all([
@@ -282,6 +318,7 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
         loadDeals(selectedPipelineId),
       ]);
       if (cancelled) return;
+      loadedPipelineIdRef.current = selectedPipelineId;
       setStages(s);
       setDeals(d);
     })();
@@ -409,6 +446,8 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
               type="button"
               aria-pressed={activeTab === id}
               onClick={() => setActiveTab(id)}
+              onPointerEnter={id === 'matrix' ? prefetchKanban : undefined}
+              onFocus={id === 'matrix' ? prefetchKanban : undefined}
               className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-t-md border-b-2 border-transparent px-2 py-2 text-xs font-semibold text-[#526260] transition-colors hover:bg-[#edf5f0] aria-pressed:border-[#28624e] aria-pressed:bg-[#e2f4ed] aria-pressed:text-[#16282d] sm:min-h-9 sm:px-3 sm:text-[13px] dark:text-[#a1b6b2] dark:hover:bg-[#182628] dark:aria-pressed:border-[#9ee5c4] dark:aria-pressed:bg-[#183431] dark:aria-pressed:text-[#edf5f3]"
             >
               <Icon className="size-3.5 shrink-0" aria-hidden="true" />
@@ -485,6 +524,8 @@ export function PipelinesClientView({ initialTopicId }: PipelinesClientViewProps
         <NglakoniWorkspace
           key={initialTopicId ?? 'active'}
           topicId={initialTopicId}
+          initialContext={initialContext}
+          initialGallery={initialGallery}
           emptyState={<EmptyActionBoard />}
         />
       )}

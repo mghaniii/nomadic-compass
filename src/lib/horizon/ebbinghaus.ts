@@ -141,3 +141,35 @@ export function calculateNextStability(
   const penalty = current * ACTIVE_RECALL_CONFIG.STABILITY_PENALTY_FAILURE;
   return Number(Math.max(ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS, penalty).toFixed(2));
 }
+
+/**
+ * Jarak (jam) sampai retensi diperkirakan turun ke ambang Terjaga (70%).
+ * R(t) = exp(-t / S) = PRESERVED_THRESHOLD  =>  t = S * ln(1 / threshold).
+ * Minimal 1 jam agar kartu yang baru diuji tidak langsung due kembali.
+ */
+export function calculateNextReviewDelayHours(
+  stabilityHours: number | null | undefined
+): number {
+  const stability =
+    typeof stabilityHours === 'number' &&
+    Number.isFinite(stabilityHours) &&
+    stabilityHours > 0
+      ? stabilityHours
+      : ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS;
+  const delay =
+    stability * Math.log(1 / ACTIVE_RECALL_CONFIG.PRESERVED_THRESHOLD);
+  return Math.max(1, Number(delay.toFixed(2)));
+}
+
+/**
+ * Waktu tinjauan berikutnya (ISO string) berdasarkan stabilitas ingatan.
+ * Lihat D9 rencana Active Recall per subtopik.
+ */
+export function calculateNextReviewAt(
+  stabilityHours: number | null | undefined,
+  fromMs: number = Date.now()
+): string {
+  const anchor = Number.isFinite(fromMs) ? fromMs : Date.now();
+  const delayHours = calculateNextReviewDelayHours(stabilityHours);
+  return new Date(anchor + delayHours * 60 * 60 * 1000).toISOString();
+}

@@ -22,7 +22,6 @@ export interface VerifiedActionEntry {
   title: string;
   category: 'sketch' | 'terminal' | 'essay';
   categoryLabel: string;
-  xp: number;
   date: string;
   verifiedLabel: string;
   imageUrl?: string;
@@ -210,7 +209,7 @@ export function NglakoniProofUploader({
         {isVerified && !isReuploading && (
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[#cbead9]/80 dark:bg-[#1a382b]/60 px-3 py-1 text-xs font-bold text-[#496457] dark:text-[#95d5b2] border border-[#496457]/20 dark:border-[#496457]/40 self-start sm:self-center">
             <CheckCircle2 className="h-3.5 w-3.5" />
-            Terverifikasi +150 XP
+            Terverifikasi
           </span>
         )}
       </div>
@@ -677,7 +676,7 @@ export function NglakoniProofUploader({
                 Misi Tuntas! Karya Resmi Terverifikasi Masuk Galeri Portofolio
               </span>
               <span className="text-[11px] font-semibold text-[#496457] dark:text-[#95d5b2]">
-                +150 XP Nglakoni telah dicairkan ke saldo reputasi Anda.
+                Karya Anda telah tersimpan sebagai portofolio terverifikasi.
               </span>
             </div>
           </div>

@@ -14,12 +14,29 @@ import {
 } from 'lucide-react';
 import type { VerifiedActionEntry } from './nglakoni-proof-uploader';
 
-export function NglakoniActionGallery({ topicId }: { topicId?: string }) {
-  const [items, setItems] = useState<VerifiedActionEntry[]>([]);
-  const [legacyCount, setLegacyCount] = useState(0);
+export interface ProofGalleryPayload {
+  gallery: VerifiedActionEntry[];
+  legacyCount: number;
+}
+
+export function NglakoniActionGallery({
+  topicId,
+  initialData,
+  refreshToken,
+}: {
+  topicId?: string;
+  /** Data awal dari Server Component agar galeri tampil tanpa menunggu fetch. */
+  initialData?: ProofGalleryPayload | null;
+  /** Berubah saat status bukti berubah; memicu muat ulang tanpa reset filter. */
+  refreshToken?: string;
+}) {
+  const [items, setItems] = useState<VerifiedActionEntry[]>(
+    initialData?.gallery ?? []
+  );
+  const [legacyCount, setLegacyCount] = useState(initialData?.legacyCount ?? 0);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState<'all' | 'sketch' | 'terminal' | 'essay'>('all');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!initialData);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -67,7 +84,7 @@ export function NglakoniActionGallery({ topicId }: { topicId?: string }) {
       window.removeEventListener('horizon-proof-verified', refresh);
       window.removeEventListener('focus', refresh);
     };
-  }, [topicId]);
+  }, [topicId, refreshToken]);
 
   const filtered = items.filter(item => filter === 'all' || item.category === filter);
 
@@ -206,9 +223,6 @@ export function NglakoniActionGallery({ topicId }: { topicId?: string }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] line-clamp-1">
                   {item.title}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-full bg-[#ffdbd0]/80 dark:bg-[#5c2415]/40 px-2 py-0.5 text-[10px] font-bold text-[#793019] dark:text-[#ffb4a2] shrink-0 border border-[#ee8b6d]/30 dark:border-[#ee8b6d]/30">
-                  +{item.xp || 150} XP
                 </span>
               </div>
 

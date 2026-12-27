@@ -41,11 +41,26 @@ export interface DialogueTurnLike {
    * bukan giliran belajar — evaluator dan `turnCount` harus mengabaikannya.
    */
   soft_mode?: boolean;
+  /**
+   * Turn aksi tool (mis. mulai kuis Zen Focus): disimpan di riwayat agar sinkron
+   * dengan UI, tetapi bukan giliran belajar — evaluator dan `turnCount` wajib
+   * mengabaikannya.
+   */
+  non_scoring?: boolean;
+  turn_kind?: string;
 }
 
 /** True bila giliran ini adalah pertukaran soft-mode Jam Tenang, bukan dialog belajar. */
 export function isSoftDialogueTurn(turn: DialogueTurnLike): boolean {
   return turn?.soft_mode === true;
+}
+
+/** True bila giliran ini bukan giliran belajar (soft-mode atau aksi tool). */
+export function isNonLearningDialogueTurn(
+  turn: DialogueTurnLike | null | undefined
+): boolean {
+  if (!turn || typeof turn !== 'object') return false;
+  return isSoftDialogueTurn(turn) || turn.non_scoring === true;
 }
 
 /**

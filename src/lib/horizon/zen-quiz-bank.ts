@@ -25,6 +25,47 @@ export function hashQuizItem(itemType: 'mcq' | 'essay', question: string): strin
   return createHash('sha256').update(`${itemType}:${normalized}`).digest('hex');
 }
 
+/** Label subtopik yang rapi: spasi dirapatkan + trim (kapitalisasi dipertahankan). */
+export function normalizeSubtopicLabel(subtopic: string): string {
+  return subtopic.replace(/\s+/g, ' ').trim();
+}
+
+/** Kunci pembanding subtopik: lowercase + spasi rapat + trim. */
+export function normalizeSubtopicKey(subtopic: string): string {
+  return normalizeSubtopicLabel(subtopic).toLowerCase();
+}
+
+/**
+ * Cocokkan kandidat subtopik (dari AI / data lama) ke daftar subtopik resmi
+ * topik. Hanya kecocokan persis setelah normalisasi yang diterima; selain itu
+ * null (tidak boleh menempelkan subtopik karangan ke kartu).
+ */
+export function canonicalizeSubtopic(
+  candidate: unknown,
+  allowedSubtopics: string[] | null | undefined
+): string | null {
+  if (typeof candidate !== 'string') return null;
+  const key = normalizeSubtopicKey(candidate);
+  if (!key) return null;
+  const list = Array.isArray(allowedSubtopics) ? allowedSubtopics : [];
+  for (const allowed of list) {
+    if (typeof allowed !== 'string') continue;
+    if (normalizeSubtopicKey(allowed) === key) {
+      return normalizeSubtopicLabel(allowed);
+    }
+  }
+  return null;
+}
+
+/**
+ * Hash deterministik kartu Active Recall per subtopik.
+ * Stabil terhadap perbedaan kapitalisasi dan spasi berlebih.
+ */
+export function hashSubtopicCard(subtopic: string): string {
+  const normalized = normalizeSubtopicKey(subtopic);
+  return createHash('sha256').update(`subtopic:${normalized}`).digest('hex');
+}
+
 export function serializeMcqRubric(
   mcq: ZenQuizMCQ,
   meta: { subtopic?: string | null; origin?: 'ai' | 'fallback' } = {}

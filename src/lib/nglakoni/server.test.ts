@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ create: vi.fn(), admin: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.create }));
 vi.mock('@/lib/supabase/admin', () => ({ supabaseAdmin: mocks.admin }));
-import { command, learningSession, submitStoredUpload, uuid, type LearningSession } from './server';
+import { boardContext, command, learningSession, submitStoredUpload, uuid, type LearningSession } from './server';
 
 beforeEach(() => vi.clearAllMocks());
 describe('learner authorization', () => {
@@ -64,5 +64,64 @@ describe('learner authorization', () => {
     const session = { learnerId: 'learner', db: { from: vi.fn().mockReturnValue(chain), rpc, storage: { from: vi.fn().mockReturnValue({ download: vi.fn().mockResolvedValue({ data: new Blob(['notpng']), error: null }) }) } } } as unknown as LearningSession;
     await expect(submitStoredUpload(session, '00000000-0000-0000-0000-000000000001')).rejects.toMatchObject({ status: 422 });
     expect(rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('boardContext reflection evidence', () => {
+  const topicId = '00000000-0000-0000-0000-000000000010';
+
+  function makeSession(reflections: Array<{ id: string; reflection_notes: string }>) {
+    const topic = { id: topicId, title: 'Topik', ai_modules: [] };
+    const evalRow = { id: 'eval-1', status: 'passed', content_hash: 'hash-1' };
+    const raw = {
+      topic,
+      modulePassed: true,
+      moduleAttempt: evalRow,
+      reflection: reflections[0] ?? null,
+      proof: null,
+      mission: null,
+      deal: null,
+    };
+    const from = vi.fn((table: string) => {
+      const result =
+        table === 'topics'
+          ? { data: topic, error: null }
+          : table === 'module_evaluations'
+            ? { data: evalRow, error: null }
+            : table === 'reflections'
+              ? { data: reflections, error: null }
+              : { data: null, error: null };
+      const chain: Record<string, unknown> = {};
+      for (const method of ['select', 'eq', 'order', 'limit']) chain[method] = () => chain;
+      chain.maybeSingle = () => Promise.resolve(result);
+      chain.then = (resolve: (v: typeof result) => unknown) => Promise.resolve(result).then(resolve);
+      return chain;
+    });
+    const rpc = vi.fn((name: string) =>
+      Promise.resolve(name === 'nglakoni_module_hash' ? { data: 'hash-1', error: null } : { data: raw, error: null })
+    );
+    return { learnerId: 'learner-1', db: { from, rpc } } as unknown as LearningSession;
+  }
+
+  it('ignores metadata-only placeholder and finds genuine topic reflection', async () => {
+    const session = makeSession([
+      { id: 'placeholder', reflection_notes: '[Refleksi Metadata] Refleksi materi dan persiapan eksekusi karya fisik.' },
+      { id: 'genuine', reflection_notes: 'Refleksi asli saya tentang topik ini.' },
+    ]);
+    const context = await boardContext(session, topicId);
+    expect(context.reflection?.id).toBe('genuine');
+    expect(context.completedSteps).toContain(2);
+    expect(context.canUpload).toBe(true);
+  });
+
+  it('does not count metadata-only placeholder or Zen quiz essay as reflection', async () => {
+    const session = makeSession([
+      { id: 'metadata', reflection_notes: '[Refleksi Metadata] Refleksi materi dan persiapan eksekusi karya fisik.' },
+      { id: 'quiz', reflection_notes: '[Refleksi Kuis Zen Focus] Jawaban esai kuis.' },
+    ]);
+    const context = await boardContext(session, topicId);
+    expect(context.reflection).toBeNull();
+    expect(context.completedSteps).not.toContain(2);
+    expect(context.canUpload).toBe(false);
   });
 });

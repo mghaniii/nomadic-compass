@@ -2,6 +2,7 @@
 
 import { memo } from "react";
 import { Sparkles } from "lucide-react";
+import { ACTIVE_RECALL_CONFIG } from "@/lib/horizon/ebbinghaus";
 import type { MemoryVaultSummary } from "@/lib/horizon/types";
 
 interface MemoryVaultProps {
@@ -23,8 +24,14 @@ export const MemoryVaultCard = memo(function MemoryVaultCard({
 }: MemoryVaultProps) {
   const preservedCount = vault?.preservedCount ?? 0;
   const fadingCount = vault?.fadingCount ?? 0;
-  const preservedItems = vault?.preservedItems?.slice(0, 2) ?? [];
-  const fadingItems = vault?.fadingItems?.slice(0, 2) ?? [];
+  const preservedItems = vault?.preservedItems ?? [];
+  const fadingItems = vault?.fadingItems ?? [];
+  // Kartu Memory Vault = kartu Active Recall per subtopik (bukan soal kuis).
+  const totalSubtopicCards = preservedCount + fadingCount;
+  const preservedThreshold = Math.round(
+    ACTIVE_RECALL_CONFIG.PRESERVED_THRESHOLD * 100
+  );
+  const MAX_DISPLAY_ITEMS = 3;
   const sessionDuration =
     preservedCount === 0 && fadingCount === 0
       ? "siap dimulai"
@@ -47,23 +54,27 @@ export const MemoryVaultCard = memo(function MemoryVaultCard({
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-col">
               <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
-                Terjaga kuat ({preservedCount})
+                Terjaga kuat ({preservedCount}
+                {totalSubtopicCards > 0 && `/${totalSubtopicCards}`} subtopik)
               </span>
               {preservedItems.length === 0 && (
                 <span className="text-[11px] text-[#73787a] dark:text-[#8ea5a0]">
-                  Belum ada memori tersimpan.
+                  Belum ada subtopik terjaga.
                 </span>
               )}
             </div>
             <span className="shrink-0 rounded-full bg-[#dcebe0] px-2 py-0.5 text-[10px] font-bold text-[#1d543c] dark:bg-[#1d3f35] dark:text-[#95d5b2]">
-              &gt;85%
+              &ge;{preservedThreshold}%
             </span>
           </div>
           {preservedItems.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              {preservedItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate text-[#424849] dark:text-[#a3b5b2]">
+            <div className="flex max-h-36 flex-col gap-1.5 overflow-y-auto pr-1">
+              {preservedItems.slice(0, MAX_DISPLAY_ITEMS).map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-2 text-[11px]">
+                  <span
+                    title={cleanVaultConceptTitle(item.conceptTitle)}
+                    className="min-w-0 flex-1 break-words leading-snug text-[#424849] dark:text-[#a3b5b2]"
+                  >
                     {cleanVaultConceptTitle(item.conceptTitle)}
                   </span>
                   <span className="shrink-0 font-semibold tabular-nums text-[#2d6a4f] dark:text-[#95d5b2]">
@@ -80,23 +91,27 @@ export const MemoryVaultCard = memo(function MemoryVaultCard({
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 flex-col">
               <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
-                Memudar ({fadingCount})
+                Memudar ({fadingCount}
+                {totalSubtopicCards > 0 && `/${totalSubtopicCards}`} subtopik)
               </span>
               {fadingItems.length === 0 && (
                 <span className="text-[11px] text-[#73787a] dark:text-[#8ea5a0]">
-                  Tidak ada memori yang memudar.
+                  Tidak ada subtopik yang memudar.
                 </span>
               )}
             </div>
             <span className="shrink-0 rounded-full bg-[#f9efd8] px-2 py-0.5 text-[10px] font-bold text-[#8f5500] dark:bg-[#3d2c12] dark:text-[#fbbf24]">
-              &lt;45%
+              &lt;{preservedThreshold}%
             </span>
           </div>
           {fadingItems.length > 0 && (
-            <div className="flex flex-col gap-1.5">
-              {fadingItems.map((item) => (
-                <div key={item.id} className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="truncate text-[#424849] dark:text-[#a3b5b2]">
+            <div className="flex max-h-44 flex-col gap-1.5 overflow-y-auto pr-1">
+              {fadingItems.slice(0, MAX_DISPLAY_ITEMS).map((item) => (
+                <div key={item.id} className="flex items-start justify-between gap-2 text-[11px]">
+                  <span
+                    title={cleanVaultConceptTitle(item.conceptTitle)}
+                    className="min-w-0 flex-1 break-words leading-snug text-[#424849] dark:text-[#a3b5b2]"
+                  >
                     {cleanVaultConceptTitle(item.conceptTitle)}
                   </span>
                   <span className="shrink-0 font-semibold tabular-nums text-[#8f5500] dark:text-[#fbbf24]">

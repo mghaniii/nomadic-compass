@@ -16,37 +16,24 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import type {
+  PublicZenQuiz,
+  PublicMcqReview,
+  PublicEssayReview,
+} from '@/lib/horizon/zen-quiz-types';
+import type { SubtopicQuizUpdate } from '@/lib/horizon/active-recall-types';
 
 interface QuizModalProps {
   isOpen: boolean;
   onClose: () => void;
   topicId?: string;
   topicTitle?: string;
+  /** Soal yang sudah dibuat lewat tool chat — langsung dipakai tanpa GET ulang. */
+  initialQuiz?: PublicZenQuiz | null;
   onCompleted?: (score: number, answer?: string, passed?: boolean) => void;
 }
 
-interface PublicQuizMCQ {
-  id: string;
-  question: string;
-  options: string[];
-}
-
-interface PublicQuizEssay {
-  id: string;
-  question: string;
-  rubric: string;
-}
-
-interface QuizData {
-  topicId: string;
-  topicTitle: string;
-  attemptToken: string;
-  retentionEstimate: number;
-  questions: {
-    mcqs: PublicQuizMCQ[];
-    essay: PublicQuizEssay;
-  };
-}
+type QuizData = PublicZenQuiz;
 
 interface SubmissionResult {
   passed: boolean;
@@ -67,6 +54,10 @@ interface SubmissionResult {
   nglakoniVerified?: boolean;
   evaluationUnavailable?: boolean;
   persisted?: boolean;
+  mcqReview?: PublicMcqReview[];
+  essayReview?: PublicEssayReview;
+  /** Update kartu Active Recall per subtopik hasil attempt ini (opsional). */
+  subtopicUpdates?: SubtopicQuizUpdate[];
 }
 
 export function ZenFocusQuizModal({
@@ -74,6 +65,7 @@ export function ZenFocusQuizModal({
   onClose,
   topicId,
   topicTitle = 'Hukum Hebbian & Konsolidasi Sinapsis',
+  initialQuiz,
   onCompleted,
 }: QuizModalProps) {
   const [loading, setLoading] = useState(false);
@@ -85,6 +77,16 @@ export function ZenFocusQuizModal({
   const [result, setResult] = useState<SubmissionResult | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
 
+  const applyQuizData = (data: QuizData) => {
+    setQuizData(data);
+    setSelectedAnswers(new Array(data.questions.mcqs.length).fill(-1));
+    setEssayAnswer('');
+    setResult(null);
+    setStep(0);
+    setFetchError(null);
+    setLoading(false);
+  };
+
   const loadQuiz = (force = false) => {
     setLoading(true);
     setFetchError(null);
@@ -93,8 +95,9 @@ export function ZenFocusQuizModal({
     setSelectedAnswers([]);
     setEssayAnswer('');
 
-    const base = topicId
-      ? `/api/horizon/recall?topicId=${encodeURIComponent(topicId)}`
+    const effectiveTopicId = topicId || quizData?.topicId;
+    const base = effectiveTopicId
+      ? `/api/horizon/recall?topicId=${encodeURIComponent(effectiveTopicId)}`
       : '/api/horizon/recall';
     const sep = base.includes('?') ? '&' : '?';
     const url = force ? `${base}${sep}regenerate=true` : base;
@@ -117,12 +120,16 @@ export function ZenFocusQuizModal({
       });
   };
 
-  // Fetch or generate quiz when modal opens
+  // Buka modal: pakai quiz dari chat bila ada (tanpa GET), atau fetch biasa.
   useEffect(() => {
-    if (isOpen) {
-      loadQuiz(false);
+    if (!isOpen) return;
+    if (initialQuiz) {
+      applyQuizData(initialQuiz);
+      return;
     }
-  }, [isOpen, topicId]);
+    loadQuiz(false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialQuiz, topicId]);
 
   if (!isOpen) return null;
 
@@ -188,6 +195,8 @@ export function ZenFocusQuizModal({
     setEssayAnswer('');
     setResult(null);
     setStep(0);
+    setFetchError(null);
+    setLoading(false);
     onClose();
   };
 
@@ -599,6 +608,217 @@ export function ZenFocusQuizModal({
                     </div>
                   )}
                 </div>
+
+                {/* Review Jawaban Pilihan Ganda */}
+                {result.mcqReview && result.mcqReview.length > 0 && (
+                  <div className="max-w-lg mx-auto text-left space-y-3">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f] dark:text-[#95d5b2]">
+                      <Brain className="w-3.5 h-3.5" />
+                      <span>Review Jawaban Pilihan Ganda:</span>
+                    </div>
+                    {result.mcqReview.map((item, idx) => {
+                      const statusLabel =
+                        item.chosenIndex < 0
+                          ? 'Kosong'
+                          : item.isCorrect
+                            ? 'Benar'
+                            : 'Salah';
+                      const statusClass =
+                        item.chosenIndex < 0
+                          ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/40 dark:text-amber-300'
+                          : item.isCorrect
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300'
+                            : 'bg-rose-100 text-rose-800 dark:bg-rose-950/40 dark:text-rose-300';
+                      return (
+                        <div
+                          key={item.itemId || idx}
+                          className="rounded-2xl border border-[#16282d]/10 dark:border-white/10 bg-[#fcf9f2] dark:bg-[#142327] p-3.5 space-y-2"
+                        >
+                          <div className="flex items-start justify-between gap-2">
+                            <span className="text-[11px] font-bold text-[#16282d] dark:text-[#e5ede9]">
+                              Soal {idx + 1}: {item.question}
+                            </span>
+                            <span
+                              className={cn(
+                                'shrink-0 px-2 py-0.5 rounded-full text-[10px] font-bold',
+                                statusClass
+                              )}
+                            >
+                              {statusLabel}
+                            </span>
+                          </div>
+                          <div className="space-y-1">
+                            {item.options.map((opt, optIdx) => {
+                              const isCorrectOpt = optIdx === item.correctIndex;
+                              const isChosenOpt = optIdx === item.chosenIndex;
+                              const letter = String.fromCharCode(65 + optIdx);
+                              return (
+                                <div
+                                  key={optIdx}
+                                  className={cn(
+                                    'flex items-start gap-2 rounded-xl px-2.5 py-1.5 text-[11px] border',
+                                    isCorrectOpt
+                                      ? 'border-emerald-300 bg-emerald-50/70 dark:border-emerald-800 dark:bg-emerald-950/30 text-emerald-900 dark:text-emerald-200 font-semibold'
+                                      : isChosenOpt
+                                        ? 'border-rose-300 bg-rose-50/70 dark:border-rose-800 dark:bg-rose-950/30 text-rose-900 dark:text-rose-200'
+                                        : 'border-transparent bg-transparent text-[#16282d]/70 dark:text-[#8ea5a0]'
+                                  )}
+                                >
+                                  <span className="font-mono font-bold shrink-0">
+                                    {letter}.
+                                  </span>
+                                  <span className="flex-1">{opt}</span>
+                                  {isCorrectOpt && (
+                                    <span className="shrink-0 text-[9px] font-bold uppercase">
+                                      Kunci
+                                    </span>
+                                  )}
+                                  {isChosenOpt && !isCorrectOpt && (
+                                    <span className="shrink-0 text-[9px] font-bold uppercase">
+                                      Pilihanmu
+                                    </span>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                          {item.chosenIndex < 0 && (
+                            <p className="text-[10px] text-amber-700 dark:text-amber-300">
+                              Tidak dijawab. Kunci: {String.fromCharCode(65 + item.correctIndex)}.
+                            </p>
+                          )}
+                          {item.explanation && (
+                            <p className="text-[11px] text-[#16282d]/75 dark:text-[#c8d6d1] leading-relaxed border-t border-[#16282d]/08 dark:border-white/10 pt-1.5">
+                              <span className="font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
+                                Penjelasan:{' '}
+                              </span>
+                              {item.explanation}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {/* Review Esai */}
+                {(result.essayReview || result.essayResult) && (
+                  <div className="max-w-lg mx-auto text-left space-y-2.5 rounded-2xl border border-[#2d6a4f]/20 dark:border-white/10 bg-[#fcf9f2] dark:bg-[#142327] p-4">
+                    <div className="flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f] dark:text-[#95d5b2]">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Review Jawaban Esai:</span>
+                    </div>
+                    {result.essayReview?.question && (
+                      <p className="text-[11px] text-[#16282d]/70 dark:text-[#8ea5a0]">
+                        <span className="font-semibold">Soal: </span>
+                        {result.essayReview.question}
+                      </p>
+                    )}
+                    {essayAnswer.trim().length > 0 && (
+                      <div>
+                        <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
+                          Jawabanmu:
+                        </span>
+                        <p className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed whitespace-pre-wrap">
+                          {essayAnswer}
+                        </p>
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
+                        Feedback Hermes:
+                      </span>
+                      <p className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed">
+                        {result.essayReview?.feedback ||
+                          result.essayResult?.feedback ||
+                          result.feedback}
+                      </p>
+                    </div>
+                    {((result.essayReview?.keyStrengths &&
+                      result.essayReview.keyStrengths.length > 0) ||
+                      (result.essayResult?.keyStrengths &&
+                        result.essayResult.keyStrengths.length > 0)) && (
+                      <div>
+                        <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
+                          Kekuatan:
+                        </span>
+                        <ul className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] space-y-0.5 list-disc list-inside">
+                          {(result.essayReview?.keyStrengths &&
+                          result.essayReview.keyStrengths.length > 0
+                            ? result.essayReview.keyStrengths
+                            : result.essayResult?.keyStrengths || []
+                          ).map((st, sIdx) => (
+                            <li key={sIdx}>{st}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
+                    {(result.essayReview?.suggestions ||
+                      result.essayResult?.suggestions) && (
+                      <div>
+                        <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
+                          Saran Perbaikan:
+                        </span>
+                        <p className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed">
+                          {result.essayReview?.suggestions ||
+                            result.essayResult?.suggestions}
+                        </p>
+                      </div>
+                    )}
+                    {result.essayReview?.keyPoints &&
+                      result.essayReview.keyPoints.length > 0 && (
+                        <div>
+                          <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
+                            Poin Kunci yang Seharusnya Muncul:
+                          </span>
+                          <ul className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] space-y-0.5 list-disc list-inside">
+                            {result.essayReview.keyPoints.map((kp, kIdx) => (
+                              <li key={kIdx}>{kp}</li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+                  </div>
+                )}
+
+                {/* Ringkasan update kartu Active Recall per subtopik */}
+                {result.subtopicUpdates &&
+                  result.subtopicUpdates.length > 0 && (
+                    <div className="max-w-lg mx-auto text-left space-y-2 rounded-2xl border border-[#496457]/25 dark:border-white/10 bg-white dark:bg-[#101c1e] p-4">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#496457] dark:text-[#95d5b2]">
+                        <Flame className="w-3.5 h-3.5" />
+                        <span>Retensi Subtopik Terbarui:</span>
+                      </div>
+                      <p className="text-[10px] text-[#73787a] dark:text-[#8ea5a0]">
+                        Hasil soal kuis ini memperbarui kartu Active Recall
+                        subtopik terkait.
+                      </p>
+                      <div className="space-y-1.5">
+                        {result.subtopicUpdates.map((sub, subIdx) => (
+                          <div
+                            key={`${sub.subtopic}-${subIdx}`}
+                            className="flex items-center justify-between gap-2 rounded-xl border border-[#ebe8e1] dark:border-white/10 px-2.5 py-2 text-[11px]"
+                          >
+                            <span className="min-w-0 flex-1 truncate font-semibold text-[#16282d] dark:text-[#e5ede9]">
+                              {sub.subtopic}
+                            </span>
+                            <span
+                              className={cn(
+                                'shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold',
+                                sub.statusCategory === 'preserved'
+                                  ? 'bg-[#dcebe0] text-[#1d543c] dark:bg-[#1d3f35] dark:text-[#95d5b2]'
+                                  : sub.statusCategory === 'memory_fog'
+                                    ? 'bg-rose-100 text-rose-800 dark:bg-rose-950/50 dark:text-rose-200'
+                                    : 'bg-[#f9efd8] text-[#8f5500] dark:bg-[#3d2c12] dark:text-[#fbbf24]'
+                              )}
+                            >
+                              {sub.retentionPercent}%
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
 
                 {/* Action Buttons */}
                 <div className="pt-2 flex items-center justify-center gap-3">
