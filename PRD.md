@@ -2209,7 +2209,7 @@ No diagnosis.
 
 ### Module J — Ritme Sirkadian (Live Tracker)
 
-- pelacakan screen time sesi aktif client-side (auto-pause pada tab background);
+- pelacakan screen time sesi aktif client-side (auto-pause pada tab background) di seluruh route group `(dashboard)` — termasuk `/dashboard`, `/inbox`, `/learning-paths`, dan `/pipelines` — sehingga waktu belajar di `/inbox` juga terakumulasi ke "Paparan layar hari ini";
 - jeda kognitif & protocol 20-20-20 sebagai saran terpisah;
 - sesi belajar mikro berikutnya dari rencana tersimpan.
 
