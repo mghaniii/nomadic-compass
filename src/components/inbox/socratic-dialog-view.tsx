@@ -4,7 +4,6 @@ import React, { useState, useRef, useEffect, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import {
   Sparkles,
-  RotateCcw,
   Copy,
   Check,
   Zap,
@@ -965,20 +964,18 @@ export function SocraticDialogView({
   }, []);
 
   const toggleCollapse = () => {
-    setIsCollapsed((prev) => {
-      const next = !prev;
-      try {
-        localStorage.setItem('wacrm:socratic:sidebar-collapsed', String(next));
-      } catch {
-        // Ignored
-      }
-      toast.info(
-        next
-          ? 'Bilah dialektika diciutkan — mode layar luas aktif'
-          : 'Panel dialektika diperluas'
-      );
-      return next;
-    });
+    const next = !isCollapsed;
+    setIsCollapsed(next);
+    try {
+      localStorage.setItem('wacrm:socratic:sidebar-collapsed', String(next));
+    } catch {
+      // Ignored
+    }
+    toast.info(
+      next
+        ? 'Bilah dialektika diciutkan — mode layar luas aktif'
+        : 'Panel dialektika diperluas'
+    );
   };
 
   const expandSidebar = () => {
@@ -1318,18 +1315,6 @@ export function SocraticDialogView({
     }
   };
 
-  const handleResetDialog = () => {
-    setMessages(INITIAL_MESSAGES);
-    try {
-      // Hapus hanya cache topik yang aktif saat ini
-      const cacheKey = getMessagesKey(activeTopic?.id ?? selectedTopicId);
-      if (cacheKey) localStorage.removeItem(cacheKey);
-    } catch {
-      // Ignored
-    }
-    toast.info('Sesi dialektika telah disegarkan ke topik baru.');
-  };
-
   return (
     <div className="flex h-full flex-1 overflow-hidden bg-[#fcf9f2] transition-colors duration-200 dark:bg-[#0c1416]">
       {/* Center Conversational Stage */}
@@ -1376,9 +1361,6 @@ export function SocraticDialogView({
                     {PERSONA_CONFIG[activePersona].label}
                   </span>
                 </div>
-                <span className="py-0.2 rounded bg-[#2d6a4f]/10 px-1.5 font-mono text-[9px] font-bold text-[#2d6a4f] dark:bg-[#2d6a4f]/30 dark:text-[#95d5b2]">
-                  {PERSONA_CONFIG[activePersona].badge}
-                </span>
                 <ChevronDown
                   className={cn(
                     'h-3.5 w-3.5 text-[#16282d]/50 transition-transform duration-200 dark:text-[#8ea5a0]',
@@ -1439,16 +1421,6 @@ export function SocraticDialogView({
                                 <span className="truncate text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
                                   {cfg.label}
                                 </span>
-                                <span
-                                  className={cn(
-                                    'py-0.2 shrink-0 rounded px-1.5 font-mono text-[9px] font-bold uppercase',
-                                    isSelected
-                                      ? 'bg-[#2d6a4f] text-white'
-                                      : 'bg-[#16282d]/06 text-[#16282d]/50 dark:bg-white/10 dark:text-[#8ea5a0]'
-                                  )}
-                                >
-                                  {cfg.badge}
-                                </span>
                               </div>
                               <p className="font-sans text-[10px] font-medium text-[#2d6a4f] dark:text-[#52b788]">
                                 {cfg.tagline}
@@ -1506,17 +1478,6 @@ export function SocraticDialogView({
               <span className="hidden text-[11px] sm:inline">
                 {isCollapsed ? 'Buka Konteks' : 'Layar Luas'}
               </span>
-            </button>
-
-            <button
-              type="button"
-              disabled={isLoading}
-              onClick={handleResetDialog}
-              title="Mulai Topik Baru (Segarkan Sesi)"
-              className="hover:bg-[#16282d]/05 dark:hover:bg-white/06 border-[#16282d]/08 flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs font-medium text-[#16282d]/60 transition-colors hover:text-[#16282d] disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:text-[#94a8a4] dark:hover:text-[#e5ede9]"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              <span className="hidden text-[11px] sm:inline">Topik Baru</span>
             </button>
 
             {/* Zen Mode: Hide Navbar Button */}
@@ -1775,8 +1736,8 @@ export function SocraticDialogView({
                     : isSwitchingTopic
                       ? 'Beralih topik...'
                       : isLoading
-                        ? 'Hermes sedang merenungkan balasan...'
-                        : 'Tanyakan konsep rumit, minta analogi, atau ketik /santai, /sarkas, /kuliah (Enter kirim)...'
+                        ? 'Sedang merenungkan balasan...'
+                        : 'Diskusi dengan Nomadic Compass'
                 }
                 className="max-h-32 w-full resize-none overflow-y-auto border-0 bg-transparent px-1 py-0.5 text-xs leading-relaxed text-[#16282d] placeholder:text-[#16282d]/40 focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50 sm:text-sm dark:text-[#e5ede9] dark:placeholder:text-[#8ea5a0]/50"
               />

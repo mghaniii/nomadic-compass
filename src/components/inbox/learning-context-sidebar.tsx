@@ -16,6 +16,8 @@ import {
   ChevronDown,
   Check,
   Lock,
+  Loader2,
+  AlertCircle,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { MemoryVaultCard } from '@/components/horizon/memory-vault-card';
@@ -148,17 +150,17 @@ export function LearningContextSidebar({
 
   const completedStages = (ngertiPassed ? 1 : 0) + (nglakoniVerified ? 1 : 0) + (hasReflection ? 1 : 0);
   const hermesIndicator = !hermesStatus
-    ? { label: 'Memeriksa', className: 'bg-[#f4efe4] text-[#16282d]/60 border-[#16282d]/10' }
+    ? { label: 'Memeriksa', icon: Loader2, pulse: true, className: 'bg-[#f4efe4]/50 text-[#16282d]/60 border-[#16282d]/10 shadow-xs' }
     : !hermesStatus.enabled
-      ? { label: 'Dinonaktifkan', className: 'bg-[#f4efe4] text-[#16282d]/60 border-[#16282d]/10' }
+      ? { label: 'Dinonaktifkan', icon: AlertCircle, className: 'bg-[#f4efe4]/50 text-[#16282d]/60 border-[#16282d]/10 shadow-xs' }
       : hermesStatus.evaluationStatus === 'queued' ||
           hermesStatus.evaluationStatus === 'processing' ||
           hermesStatus.pendingJobs > 0 ||
           hermesStatus.processingJobs > 0
-        ? { label: 'Validasi mendalam', className: 'bg-amber-50 text-amber-700 border-amber-200' }
+        ? { label: 'Validasi mendalam', icon: Loader2, pulse: true, className: 'bg-amber-50/50 text-amber-800 border-amber-200/50 shadow-[0_0_10px_rgba(245,158,11,0.15)]' }
         : hermesStatus.workerStatus !== 'healthy' || hermesStatus.apiStatus !== 'online'
-          ? { label: 'Validasi tertunda', className: 'bg-red-50 text-red-700 border-red-200' }
-          : { label: 'Siap', className: 'bg-[#cbead9]/35 text-[#2d6a4f] border-[#2d6a4f]/15' };
+          ? { label: 'Validasi tertunda', icon: AlertCircle, className: 'bg-red-50/50 text-red-800 border-red-200/50 shadow-[0_0_10px_rgba(239,68,68,0.15)]' }
+          : { label: 'Siap', icon: Check, className: 'bg-[#cbead9]/35 text-[#2d6a4f] border-[#2d6a4f]/20 shadow-[0_0_10px_rgba(45,106,79,0.15)]' };
 
   const quickPrompts = [
     {
@@ -201,12 +203,9 @@ export function LearningContextSidebar({
       {/* Executive Header */}
       <div className="flex items-center justify-between pb-3.5 border-b border-[#16282d]/08 dark:border-white/10">
         <div className="flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-[#16282d] dark:bg-[#182a2e] text-[#fcf9f2] flex items-center justify-center shadow-xs">
-            <Compass className="w-4 h-4 text-[#95d5b2]" />
-          </div>
           <div>
             <h3 className="text-xs font-bold uppercase tracking-wider text-[#16282d] dark:text-[#e5ede9]">
-              Konteks Dialektika
+              Konteks Belajar
             </h3>
             <p className="text-[10px] text-[#16282d]/50 dark:text-[#e5ede9]/50 font-mono">Pamong Belajar Mandiri</p>
           </div>
@@ -214,11 +213,19 @@ export function LearningContextSidebar({
         <div className="flex items-center gap-2">
           <span
             className={cn(
-              'text-[10px] font-mono font-semibold px-2 py-0.5 rounded-md border',
+              'inline-flex items-center gap-2 text-[10px] font-medium tracking-wider uppercase px-3 py-1.5 rounded-xl border ring-1 transition-all duration-300',
               hermesIndicator.className
             )}
             title="Status validasi mendalam Hermes"
           >
+            {hermesIndicator.icon && (
+              <hermesIndicator.icon
+                className={cn(
+                  'w-3 h-3 shrink-0',
+                  hermesIndicator.pulse ? 'animate-pulse' : ''
+                )}
+              />
+            )}
             {hermesIndicator.label}
           </span>
           {onCollapse && (
@@ -388,18 +395,18 @@ export function LearningContextSidebar({
         </div>
       )}
 
-      {/* Card 3: Peta Alur Tri-Nga (Ki Hadjar Dewantara) */}
+      {/* Card 3: Alur Belajar Tri-Nga */}
       <div className="p-4 rounded-2xl bg-[#fcf9f2] dark:bg-[#142327] border border-[#16282d]/10 dark:border-white/10 shadow-2xs space-y-3.5">
         {/* Header & Milestone Status */}
         <div className="flex items-center justify-between">
           <div>
             <div className="flex items-center gap-1.5">
               <h4 className="text-xs font-bold uppercase tracking-wider text-[#16282d] dark:text-[#e5ede9]">
-                Alur Pedagogis Tri-Nga
+                Alur Belajar Tri-Nga
               </h4>
             </div>
-            <p className="text-[10px] text-[#16282d]/50 dark:text-[#e5ede9]/50 font-medium">
-              Ki Hadjar Dewantara • Nomadic Compass
+            <p className="text-[10px] text-[#16282d]/50 dark:text-[#e5ede5]/50 font-medium">
+              Nomadic Compass
             </p>
           </div>
           <span
@@ -697,7 +704,7 @@ export function LearningContextSidebar({
                   ? `Refleksi filosofis tercatat di Memory Vault. Retensi nalar: ${retentionRate}%.`
                   : ngrosoUnlocked
                   ? `Active Recall & Spaced Review. ${activeRecallCount} kartu subtopik dipantau retensinya.`
-                  : 'Kuis Active Recall (1 MCQ per subtopik + esai) dan Kuis Zen Focus (3 MCQ + esai) bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
+                  : 'Kuis Active Recall (1 Pilihan Ganda per subtopik + esai) dan Kuis Zen Focus (3 Pilihan Ganda + esai) bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
               </p>
 
               {(onOpenActiveRecall || onOpenQuiz) && (
@@ -706,7 +713,7 @@ export function LearningContextSidebar({
                     <button
                       type="button"
                       onClick={onOpenActiveRecall}
-                      title={`Kuis Active Recall: 1 soal pilihan ganda per subtopik (${Math.max(1, subtopics.length)} MCQ) + 1 esai`}
+                      title={`Kuis Active Recall: 1 soal pilihan ganda per subtopik (${Math.max(1, subtopics.length)} Pilihan Ganda) + 1 esai`}
                       className="w-full flex items-center justify-between p-2.5 rounded-xl border border-[#2d6a4f]/30 dark:border-[#52b788]/30 bg-white/70 dark:bg-[#142327]/70 hover:bg-white dark:hover:bg-[#1a2d32] text-[#1b4332] dark:text-[#d1fae5] transition-all duration-200 group"
                     >
                       <div className="flex items-center gap-2">
@@ -719,7 +726,7 @@ export function LearningContextSidebar({
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
                         <span>
-                          {Math.max(1, subtopics.length)} MCQ + Esai
+                          {Math.max(1, subtopics.length)} Pilihan Ganda + Esai
                         </span>
                         <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </div>
@@ -741,7 +748,7 @@ export function LearningContextSidebar({
                         </span>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono text-[#95d5b2] font-semibold">
-                        <span>3 MCQ + Esai</span>
+                        <span>3 Pilihan Ganda + Esai</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[#95d5b2] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </div>
                     </button>
