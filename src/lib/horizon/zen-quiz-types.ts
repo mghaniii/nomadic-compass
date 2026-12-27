@@ -6,6 +6,8 @@
  * Tipe ini TIDAK memuat kunci jawaban, penjelasan, maupun sampleKeyPoints.
  */
 
+export type ZenQuizMode = 'zen' | 'active-recall';
+
 export interface PublicQuizMCQ {
   id: string;
   question: string;
@@ -29,10 +31,13 @@ export interface PublicZenQuiz {
   topicId: string;
   topicTitle: string;
   attemptToken: string;
+  /** Mode kuis: 'zen' = 3 MCQ + 1 esai, 'active-recall' = 1 MCQ per subtopik + 5 esai. */
+  mode?: ZenQuizMode;
   retentionEstimate: number;
   questions: {
     mcqs: PublicQuizMCQ[];
-    essay: PublicQuizEssay;
+    /** Array esai: 1 item untuk mode zen, 5 item untuk mode active-recall. */
+    essays: PublicQuizEssay[];
   };
   adaptive?: PublicZenQuizAdaptive;
 }

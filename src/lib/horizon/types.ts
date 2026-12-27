@@ -135,6 +135,8 @@ export interface ContemplationQuote {
 
 export interface HorizonDashboardData {
   learner: LearnerProfile;
+  /** ID topik aktif saat data dashboard diambil — dipakai agar kuis tidak memakai topik lama dari kartu vault. */
+  activeTopicId?: string | null;
   manifestation: ManifestationCycle;
   compass: DailyCompassReflection;
   pipeline: LearningPipelineModule[];

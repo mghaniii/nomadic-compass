@@ -60,6 +60,14 @@ describe('Zen quiz bank rubric helpers', () => {
     expect(hashQuizItem('mcq', 'apa itu?')).not.toBe(
       hashQuizItem('essay', 'apa itu?')
     );
+    // Scope memisahkan hash bank Active Recall dari bank Zen/legacy tanpa
+    // mengubah hash default (kompatibel dengan baris existing).
+    expect(hashQuizItem('mcq', 'apa itu?', 'active-recall')).not.toBe(
+      hashQuizItem('mcq', 'apa itu?')
+    );
+    expect(hashQuizItem('mcq', 'apa itu?', 'active-recall')).toBe(
+      hashQuizItem('mcq', '  APA   ITU? ', 'active-recall')
+    );
   });
 });
 

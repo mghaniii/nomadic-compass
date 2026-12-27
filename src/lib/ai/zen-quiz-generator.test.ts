@@ -29,12 +29,12 @@ function validAiQuizResponse() {
         correctIndex: idx,
         explanation: 'Prinsip kausalitas teruji menjadi dasar pemahaman konseptual.',
       })),
-      essay: {
+      essays: [{
         id: 'essay-1',
         question: 'Jelaskan bagaimana Anda menerapkan konsep tersebut pada kasus nyata?',
         rubric: 'Memuat contoh konkret, mekanisme, dan refleksi singkat.',
         sampleKeyPoints: ['Contoh konkret', 'Refleksi mekanisme'],
-      },
+      }],
     }),
   };
 }
@@ -54,7 +54,8 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
 
     expect(quiz.origin).toBe('fallback');
     expect(quiz.mcqs).toHaveLength(3);
-    expect(quiz.essay).toBeDefined();
+    expect(quiz.essays).toBeDefined();
+    expect(quiz.essays).toHaveLength(1);
     quiz.mcqs.forEach((mcq) => {
       expect(mcq.question).toBeTruthy();
       expect(mcq.options).toHaveLength(4);
@@ -62,8 +63,8 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
       expect(mcq.correctIndex).toBeLessThan(4);
       expect(mcq.explanation).toBeTruthy();
     });
-    expect(quiz.essay.question).toContain('Arsitektur Event-Driven');
-    expect(validateGeneratedZenQuiz(quiz).valid).toBe(true);
+    expect(quiz.essays[0].question).toContain('Arsitektur Event-Driven');
+    expect(validateGeneratedZenQuiz(quiz, { expectedEssayCount: 1 }).valid).toBe(true);
   });
 
   it('accepts valid AI output and includes bounded adaptive context + learnerId', async () => {
@@ -185,5 +186,113 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
     );
     expect(result.score).toBe(0);
     expect(result.evaluationUnavailable).toBe(true);
+  });
+
+  it('mode active-recall: targetSubtopics 5 menghasilkan prompt TEPAT 5 MCQ dan meloloskan output 1 MCQ/subtopik', async () => {
+    const targets = [
+      'Konsep Dasar',
+      'State Hook',
+      'Effect Hook',
+      'Context API',
+      'Optimasi Render',
+    ];
+    chatMock.mockResolvedValue({
+      content: JSON.stringify({
+        mcqs: targets.map((subtopic, idx) => ({
+          id: `mcq-${idx + 1}`,
+          question: `Manakah penerapan yang paling tepat untuk subtopik ${subtopic} pada kasus nomor ${idx + 1}?`,
+          options: [
+            `Penerapan prinsip ${subtopic} secara terukur dan terverifikasi.`,
+            'Hafalan statis tanpa pengujian konteks.',
+            'Aproksimasi acak tanpa validasi logis.',
+            'Asumsi mutlak tanpa observasi.',
+          ],
+          correctIndex: idx % 4,
+          explanation: `Penjelasan mendalam mengapa penerapan ${subtopic} tersebut benar.`,
+          subtopic,
+        })),
+        essays: targets.map((_, idx) => ({
+          id: `essay-${idx + 1}`,
+          question: `Jelaskan bagaimana Anda mensintesiskan ${targets.length} subtopik tersebut pada kasus nyata?`,
+          rubric: 'Memuat contoh konkret, mekanisme, dan refleksi singkat.',
+          sampleKeyPoints: ['Contoh konkret', 'Refleksi mekanisme'],
+          subtopic: targets[0],
+        })),
+      }),
+    });
+
+    const quiz = await generateZenQuiz('React Dasar', targets, 'Misi', {
+      targetSubtopics: targets,
+    });
+
+    // AI output should pass validation with 5 MCQs + 5 essays
+    expect(quiz.mcqs).toHaveLength(5);
+    expect(quiz.mcqs.map((m) => m.subtopic)).toEqual(targets);
+    expect(quiz.essays).toHaveLength(5);
+    const prompt = chatMock.mock.calls[0][0].messages[1].content as string;
+    expect(prompt).toContain('TEPAT 5 soal Pilihan Ganda');
+    expect(prompt).toContain('Optimasi Render');
+    expect(validateGeneratedZenQuiz(quiz, {
+      allowedSubtopics: targets,
+      expectedMcqCount: 5,
+      expectedEssayCount: 5,
+      requireEachSubtopic: true,
+    }).valid).toBe(true);
+  });
+
+  it('mode active-recall: output AI kurang dari N subtopik ditolak → fallback N MCQ + 1 esai', async () => {
+    const targets = ['Sub A', 'Sub B', 'Sub C', 'Sub D', 'Sub E'];
+    chatMock.mockResolvedValue(validAiQuizResponse());
+
+    const quiz = await generateZenQuiz('Topik', targets, 'Misi', {
+      targetSubtopics: targets,
+    });
+
+    expect(quiz.origin).toBe('fallback');
+    expect(quiz.mcqs).toHaveLength(5);
+    expect(quiz.mcqs.map((m) => m.subtopic)).toEqual(targets);
+    expect(
+      validateGeneratedZenQuiz(quiz, {
+        allowedSubtopics: targets,
+        expectedMcqCount: 5,
+        expectedEssayCount: 5,
+        requireEachSubtopic: true,
+      }).valid
+    ).toBe(true);
+  });
+
+  it('validateGeneratedZenQuiz menolak bila satu subtopik tidak terwakili', () => {
+    const target = ['Sub A', 'Sub B'];
+    const quiz = {
+      mcqs: [
+        {
+          question: 'Pertanyaan valid pertama untuk subtopik A?',
+          options: ['A1', 'B1', 'C1', 'D1'],
+          correctIndex: 0,
+          explanation: 'Penjelasan valid.',
+          subtopic: 'Sub A',
+        },
+        {
+          question: 'Pertanyaan valid kedua untuk subtopik A?',
+          options: ['A2', 'B2', 'C2', 'D2'],
+          correctIndex: 1,
+          explanation: 'Penjelasan valid.',
+          subtopic: 'Sub A',
+        },
+      ],
+      essay: {
+        question: 'Pertanyaan esai yang cukup panjang untuk validasi?',
+        rubric: 'Rubrik penilaian yang jelas.',
+        sampleKeyPoints: ['Poin kunci'],
+        subtopic: 'Sub A',
+      },
+    };
+    const result = validateGeneratedZenQuiz(quiz, {
+      allowedSubtopics: target,
+      expectedMcqCount: 2,
+      requireEachSubtopic: true,
+    });
+    expect(result.valid).toBe(false);
+    expect(result.errors.some((e) => e.includes('Sub B'))).toBe(true);
   });
 });

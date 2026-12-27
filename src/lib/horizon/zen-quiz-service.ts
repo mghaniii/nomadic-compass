@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  buildFallbackQuiz,
   generateZenQuiz,
   validateGeneratedZenQuiz,
+  type ZenQuizEssay,
+  type ZenQuizMCQ,
 } from '@/lib/ai/zen-quiz-generator';
 import {
   calculateEbbinghausRetention,
@@ -30,9 +33,23 @@ import {
   resolveCardSubtopic,
   type ActiveRecallCardRow,
 } from '@/lib/horizon/active-recall-service';
-import type { PublicZenQuiz, ZenQuizStartErrorCode } from '@/lib/horizon/zen-quiz-types';
+import type {
+  PublicZenQuiz,
+  ZenQuizMode,
+  ZenQuizStartErrorCode,
+} from '@/lib/horizon/zen-quiz-types';
 
 export const FALLBACK_AUTH_ID = '00000000-0000-0000-0000-000000000001';
+/** Jumlah MCQ mode Zen Focus (default) dan batas maksimum mode Active Recall. */
+export const ZEN_FOCUS_MCQ_COUNT = 3;
+export const MAX_QUIZ_MCQ = 12;
+/** Tag mode pada source_refs agar bank soal kedua mode tidak saling tumpang tindih. */
+export const QUIZ_MODE_SOURCE_TAG: Record<ZenQuizMode, string> = {
+  zen: 'quiz_mode:zen',
+  'active-recall': 'quiz_mode:active-recall',
+};
+/** Batas subtopik per panggilan generator agar output AI tidak terpotong. */
+const ACTIVE_RECALL_BATCH_SIZE = 6;
 export const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -53,6 +70,7 @@ export interface RecallItemRow {
   item_type?: string | null;
   subtopic?: string | null;
   content_hash?: string | null;
+  source_refs?: unknown;
   retention_estimate?: number | null;
   stability_hours?: number | null;
   last_reviewed_at?: string | null;
@@ -91,6 +109,8 @@ export interface StartZenFocusQuizInput {
   db: SupabaseClient;
   learnerId: string;
   topicId?: string | null;
+  /** Mode kuis: 'zen' = 3 MCQ + 1 esai, 'active-recall' = 1 MCQ per subtopik + 1 esai. */
+  mode?: ZenQuizMode;
   /** GET recall: true (fallback ke topik terbaru). Tool chat: false. */
   fallbackToLatest?: boolean;
   forceRegenerate?: boolean;
@@ -98,7 +118,10 @@ export interface StartZenFocusQuizInput {
 
 export interface StartZenFocusQuizResult {
   publicQuiz: PublicZenQuiz;
+  /**true bila salah satu soal terpilih berasal dari bank fallback (bisa dari attempt lama). */
   isFallback: boolean;
+  /** true bila fallback baru dipakai saat request ini (untuk notifikasi UI yang akurat). */
+  usedFallbackThisRequest?: boolean;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -116,10 +139,17 @@ function extractTopicSubtopics(topic: TopicRow | null): string[] {
     modules.find((m) => m?.moduleNumber === '01' || m?.moduleNumber === 1) ??
     modules[0];
   const raw = mod01 && Array.isArray(mod01.subtopics) ? mod01.subtopics : [];
-  const subtopics = raw
-    .filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
-    .map((s) => s.trim())
-    .slice(0, 12);
+  const seen = new Set<string>();
+  const subtopics: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const label = entry.trim();
+    const key = normalizeSubtopicKey(label);
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    subtopics.push(label);
+    if (subtopics.length >= 12) break;
+  }
   return subtopics.length > 0 ? subtopics : [...DEFAULT_SUBTOPICS];
 }
 
@@ -136,10 +166,36 @@ function extractMissionTitle(topic: TopicRow | null): string {
     : DEFAULT_MISSION_TITLE;
 }
 
+export function getQuizModeFromSourceRefs(
+  sourceRefs: unknown
+): ZenQuizMode | null {
+  if (!Array.isArray(sourceRefs)) return null;
+  for (const entry of sourceRefs) {
+    if (entry === QUIZ_MODE_SOURCE_TAG['active-recall']) return 'active-recall';
+    if (entry === QUIZ_MODE_SOURCE_TAG.zen) return 'zen';
+  }
+  return null;
+}
+
+/**
+ * Bank soal dipisahkan per mode agar kuis Zen Focus tidak memakai soal
+ * Active Recall (dan sebaliknya). Baris lama tanpa tag dianggap bank Zen
+ * Focus agar data existing tetap terpakai tanpa migrasi.
+ */
+export function isBankItemUsableForMode(
+  sourceRefs: unknown,
+  mode: ZenQuizMode
+): boolean {
+  const taggedMode = getQuizModeFromSourceRefs(sourceRefs);
+  if (taggedMode !== null) return taggedMode === mode;
+  return mode === 'zen';
+}
+
 async function fetchBankItems(
   dbClient: SupabaseClient,
   learnerId: string,
-  topicId: string | null
+  topicId: string | null,
+  mode: ZenQuizMode = 'zen'
 ): Promise<RecallItemRow[]> {
   let query = dbClient
     .from('recall_items')
@@ -152,7 +208,9 @@ async function fetchBankItems(
     console.warn('[horizon/recall] fetch bank items warning:', error.message);
     return [];
   }
-  return (data ?? []) as RecallItemRow[];
+  return ((data ?? []) as RecallItemRow[]).filter((row) =>
+    isBankItemUsableForMode(row.source_refs, mode)
+  );
 }
 
 export function currentRetention(row: RecallItemRow): number {
@@ -194,8 +252,17 @@ interface ParsedBankEssay {
 function pickQuizItems(
   items: RecallItemRow[],
   focusSubtopics: string[],
-  preferItemIds: Set<string> = new Set()
-): { mcqs: ParsedBankMcq[]; essay: ParsedBankEssay | null } {
+  preferItemIds: Set<string> = new Set(),
+  options: {
+    mode?: ZenQuizMode;
+    targetSubtopics?: string[];
+    /** Acak pilihan dari bank bila true (digunakan saat "Acak Soal Baru"). */
+    randomize?: boolean;
+    /** Jumlah esai yang diinginkan (1 untuk zen, 5 untuk active-recall). */
+    essayCount?: number;
+  } = {}
+): { mcqs: ParsedBankMcq[]; essays: ParsedBankEssay[] } {
+  const mode = options.mode ?? 'zen';
   const mcqs: ParsedBankMcq[] = [];
   const essays: ParsedBankEssay[] = [];
 
@@ -249,6 +316,11 @@ function pickQuizItems(
   mcqs.sort(compare);
   essays.sort(compare);
 
+  if (options.randomize) {
+    shuffleInPlace(mcqs);
+    shuffleInPlace(essays);
+  }
+
   // Diversifikasi: utamakan 1 MCQ per subtopik fokus (bila tersedia),
   // lalu isi sisanya dari urutan prioritas adaptif.
   const subtopicOf = (entry: {
@@ -257,9 +329,43 @@ function pickQuizItems(
   }) => normalizeSubtopicKey(entry.row.subtopic || entry.rubric.subtopic || '');
 
   const selectedMcqs: ParsedBankMcq[] = [];
+
+  if (mode === 'active-recall') {
+    // Active Recall: tepat 1 MCQ per subtopik resmi topik (maks 12).
+    // Subtopik fokus adaptif didahulukan, lalu subtopik resmi lainnya.
+    const rawTargets = (options.targetSubtopics ?? []).slice(0, MAX_QUIZ_MCQ);
+    const targetByKey = new Map<string, string>();
+    for (const target of rawTargets) {
+      const key = normalizeSubtopicKey(target);
+      if (key && !targetByKey.has(key)) targetByKey.set(key, target);
+    }
+    const orderedKeys: string[] = [];
+    for (const focus of focusSubtopics) {
+      const key = normalizeSubtopicKey(focus);
+      if (key && targetByKey.has(key) && !orderedKeys.includes(key)) {
+        orderedKeys.push(key);
+      }
+    }
+    for (const key of targetByKey.keys()) {
+      if (!orderedKeys.includes(key)) orderedKeys.push(key);
+    }
+    for (const key of orderedKeys) {
+      const candidate = mcqs.find(
+        (entry) => !selectedMcqs.includes(entry) && subtopicOf(entry) === key
+      );
+      if (candidate) selectedMcqs.push(candidate);
+    }
+    const essayCount = options.essayCount ?? 1;
+    return {
+      mcqs: selectedMcqs,
+      essays: essays.slice(0, essayCount),
+    };
+  }
+
+  // Mode Zen Focus (default): 3 MCQ dengan diversifikasi lintas subtopik fokus.
   const usedFocusKeys = new Set<string>();
   for (const focus of focusSubtopics) {
-    if (selectedMcqs.length >= 3) break;
+    if (selectedMcqs.length >= ZEN_FOCUS_MCQ_COUNT) break;
     const key = normalizeSubtopicKey(focus);
     if (!key || usedFocusKeys.has(key)) continue;
     const candidate = mcqs.find(
@@ -272,14 +378,46 @@ function pickQuizItems(
     }
   }
   for (const entry of mcqs) {
-    if (selectedMcqs.length >= 3) break;
+    if (selectedMcqs.length >= ZEN_FOCUS_MCQ_COUNT) break;
     if (!selectedMcqs.includes(entry)) selectedMcqs.push(entry);
   }
 
+  const essayCount = options.essayCount ?? 1;
   return {
     mcqs: selectedMcqs,
-    essay: essays[0] ?? null,
+    essays: essays.slice(0, essayCount),
   };
+}
+
+function findMissingTargetSubtopics(
+  selectedMcqs: ParsedBankMcq[],
+  targetSubtopics: string[]
+): string[] {
+  const coveredKeys = new Set(
+    selectedMcqs.map((entry) =>
+      normalizeSubtopicKey(entry.row.subtopic || entry.rubric.subtopic || '')
+    )
+  );
+  return targetSubtopics.filter((subtopic) => {
+    const key = normalizeSubtopicKey(subtopic);
+    return key.length > 0 && !coveredKeys.has(key);
+  });
+}
+
+function chunkArray<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    chunks.push(items.slice(i, i + size));
+  }
+  return chunks;
+}
+
+/** Acak urutan in-place (Fisher-Yates) agar pilihan soal bervariasi pada setiap regenerasi. */
+function shuffleInPlace<T>(items: T[]): void {
+  for (let i = items.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [items[i], items[j]] = [items[j], items[i]];
+  }
 }
 
 async function insertGeneratedBankItems(input: {
@@ -292,6 +430,15 @@ async function insertGeneratedBankItems(input: {
   signals: AdaptiveQuizSignals;
   focusSubtopics: string[];
   existingHashes: Set<string>;
+  mode?: ZenQuizMode;
+  /** Subtopik yang perlu di-generate pada mode active-recall (default: semua). */
+  targetSubtopics?: string[];
+  /** Isi bank dengan soal fallback deterministik tanpa memanggil LLM. */
+  fallbackOnly?: boolean;
+  /** Nonce per permintaan agar AI diingatkan membuat soal yang berbeda setiap regenerasi. */
+  requestNonce?: string;
+  /** Saat true, lewati cek hash duplikat agar soal fallback baru selalu masuk bank pada "Acak Soal Baru". */
+  forceRegenerate?: boolean;
 }): Promise<Set<string>> {
   const {
     dbClient,
@@ -303,29 +450,106 @@ async function insertGeneratedBankItems(input: {
     signals,
     focusSubtopics,
     existingHashes,
+    requestNonce,
+    forceRegenerate,
   } = input;
+  const mode = input.mode ?? 'zen';
+  const activeTargets =
+    mode === 'active-recall'
+      ? (input.targetSubtopics && input.targetSubtopics.length > 0
+          ? input.targetSubtopics
+          : subtopics
+        ).slice(0, MAX_QUIZ_MCQ)
+      : [];
 
-  const quiz = await generateZenQuiz(topicTitle, subtopics, missionTitle, {
-    learnerId,
-    adaptive: { signals, focusSubtopics },
-  });
+  // Mode active-recall dipecah per batch agar output AI (hingga 12 MCQ)
+  // tidak terpotong; mode zen tetap satu panggilan (3 MCQ + 1 esai).
+  const batches: string[][] =
+    mode === 'active-recall'
+      ? chunkArray(activeTargets, ACTIVE_RECALL_BATCH_SIZE)
+      : [[]];
 
-  // Quality gate: jangan pernah simpan soal yang tidak lolos validasi struktur.
-  const gate = validateGeneratedZenQuiz(quiz, {
-    allowedSubtopics: subtopics,
-  });
-  if (!gate.valid) {
-    console.warn('[horizon/recall] Generated quiz failed quality gate:', gate.errors);
-    return new Set();
+  const generatedMcqs: Array<{ mcq: ZenQuizMCQ; origin: 'ai' | 'fallback' }> = [];
+  const generatedEssays: Array<{ essay: ZenQuizEssay; origin: 'ai' | 'fallback' }> = [];
+
+  if (input.fallbackOnly) {
+    // Jalur pengaman terakhir: LLM gagal / semua batch ditolak quality gate.
+    // Soal fallback deterministik tetap valid secara struktural dan memakai
+    // label subtopik resmi persis, sehingga kuis selalu dapat dibuka.
+    const fallback = buildFallbackQuiz(
+      topicTitle,
+      subtopics,
+      missionTitle,
+      activeTargets.length > 0 ? activeTargets : undefined,
+      requestNonce,
+      mode === 'active-recall' ? 5 : 1
+    );
+    for (const mcq of fallback.mcqs) {
+      generatedMcqs.push({ mcq, origin: 'fallback' });
+    }
+    for (const essay of fallback.essays) {
+      generatedEssays.push({ essay, origin: 'fallback' });
+    }
+  } else {
+    for (const batch of batches) {
+      const batchTargets = mode === 'active-recall' ? batch : undefined;
+      const quiz = await generateZenQuiz(topicTitle, subtopics, missionTitle, {
+        learnerId,
+        adaptive: { signals, focusSubtopics },
+        ...(batchTargets ? { targetSubtopics: batchTargets } : {}),
+        ...(requestNonce ? { requestNonce } : {}),
+      });
+
+      // Quality gate: jangan pernah simpan soal yang tidak lolos validasi struktur.
+      // Pada mode active-recall, validasi cakupan subtopik dibatasi pada batch ini
+      // (bukan seluruh subtopik topik) agar batch 6 / batch subtopik yang masih
+      // kurang tidak selalu ditolak saat topik punya > 6 subtopik atau bank parsial.
+      const gateAllowedSubtopics =
+        mode === 'active-recall' && batchTargets && batchTargets.length > 0
+          ? batchTargets
+          : subtopics;
+      const gate = validateGeneratedZenQuiz(quiz, {
+        allowedSubtopics: gateAllowedSubtopics,
+        ...(mode === 'active-recall' && batchTargets
+          ? {
+              expectedMcqCount: batchTargets.length,
+              expectedEssayCount: 5,
+              requireEachSubtopic: true,
+            }
+          : {}),
+      });
+      if (!gate.valid) {
+        console.warn('[horizon/recall] Generated quiz failed quality gate:', gate.errors);
+        continue;
+      }
+
+      const origin = quiz.origin === 'fallback' ? 'fallback' : 'ai';
+      for (const mcq of quiz.mcqs) {
+        generatedMcqs.push({ mcq, origin });
+      }
+      for (const essay of quiz.essays) {
+        if (!generatedEssays.some((e) => e.essay.question === essay.question)) {
+          generatedEssays.push({ essay, origin });
+        }
+      }
+    }
   }
 
-  const origin = quiz.origin === 'fallback' ? 'fallback' : 'ai';
   const rows: Array<Record<string, unknown>> = [];
   const insertedHashes = new Set<string>();
+  // Mode Active Recall memakai scope hash terpisah agar unique index
+  // content_hash tidak menolak soal AR bila teksnya kebetulan sama dengan
+  // bank Zen/legacy; mode Zen mempertahankan hash lama (kompatibel mundur).
+  const hashScope = mode === 'active-recall' ? 'active-recall' : undefined;
 
-  quiz.mcqs.forEach((mcq, idx) => {
-    const hash = hashQuizItem('mcq', mcq.question);
-    if (existingHashes.has(hash) || insertedHashes.has(hash)) return;
+  generatedMcqs.forEach(({ mcq, origin }, idx) => {
+    // Saat forceRegenerate, gabungkan nonce ke input hash agar content_hash
+    // unik meski teks soal sama (mencegah unique constraint violation di DB).
+    const hashBase = forceRegenerate && requestNonce
+      ? `${mcq.question}|nonce:${requestNonce}`
+      : mcq.question;
+    const hash = hashQuizItem('mcq', hashBase, hashScope);
+    if (!forceRegenerate && (existingHashes.has(hash) || insertedHashes.has(hash))) return;
     const subtopic =
       canonicalizeSubtopic(mcq.subtopic, subtopics) ??
       focusSubtopics[idx % Math.max(1, focusSubtopics.length)] ??
@@ -339,7 +563,7 @@ async function insertGeneratedBankItems(input: {
       item_type: 'mcq',
       subtopic,
       content_hash: hash,
-      source_refs: [],
+      source_refs: [QUIZ_MODE_SOURCE_TAG[mode]],
       retention_estimate: 0.45,
       stability_hours: ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS,
       status: 'fog',
@@ -347,27 +571,34 @@ async function insertGeneratedBankItems(input: {
     insertedHashes.add(hash);
   });
 
-  const essayHash = hashQuizItem('essay', quiz.essay.question);
-  if (!existingHashes.has(essayHash) && !insertedHashes.has(essayHash)) {
-    const subtopic =
-      canonicalizeSubtopic(quiz.essay.subtopic, subtopics) ??
-      focusSubtopics[0] ??
-      subtopics[0] ??
-      null;
-    rows.push({
-      learner_id: learnerId,
-      topic_id: topicId,
-      prompt: quiz.essay.question,
-      rubric: serializeEssayRubric(quiz.essay, { subtopic, origin }),
-      item_type: 'essay',
-      subtopic,
-      content_hash: essayHash,
-      source_refs: [],
-      retention_estimate: 0.45,
-      stability_hours: ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS,
-      status: 'fog',
-    });
-    insertedHashes.add(essayHash);
+  const essayCount = mode === 'active-recall' ? 5 : 1;
+  for (let i = 0; i < Math.min(generatedEssays.length, essayCount); i++) {
+    const { essay, origin } = generatedEssays[i];
+    const essayHashBase = forceRegenerate && requestNonce
+      ? `${essay.question}|nonce:${requestNonce}`
+      : essay.question;
+    const essayHash = hashQuizItem('essay', essayHashBase, hashScope);
+    if (forceRegenerate || (!existingHashes.has(essayHash) && !insertedHashes.has(essayHash))) {
+      const subtopic =
+        canonicalizeSubtopic(essay.subtopic, subtopics) ??
+        focusSubtopics[i % Math.max(1, focusSubtopics.length)] ??
+        subtopics[i % Math.max(1, subtopics.length)] ??
+        null;
+      rows.push({
+        learner_id: learnerId,
+        topic_id: topicId,
+        prompt: essay.question,
+        rubric: serializeEssayRubric(essay, { subtopic, origin }),
+        item_type: 'essay',
+        subtopic,
+        content_hash: essayHash,
+        source_refs: [QUIZ_MODE_SOURCE_TAG[mode]],
+        retention_estimate: 0.45,
+        stability_hours: ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS,
+        status: 'fog',
+      });
+      insertedHashes.add(essayHash);
+    }
   }
 
   if (rows.length === 0) return new Set();
@@ -390,7 +621,10 @@ async function insertGeneratedBankItems(input: {
 }
 
 /**
- * Ambil / siapkan 3 MCQ + 1 esai Zen Focus dari bank soal adaptif.
+ * Ambil / siapkan kuis dari bank soal adaptif.
+ *
+ * - `mode: 'zen'` (default): 3 MCQ + 1 esai.
+ * - `mode: 'active-recall'`: 1 MCQ per subtopik resmi topik (N, maks 12) + 1 esai.
  *
  * Dipakai bersama oleh GET /api/horizon/recall dan tool chat
  * `start_zen_focus_quiz`. Payload `publicQuiz` tidak pernah memuat kunci
@@ -403,6 +637,7 @@ export async function startZenFocusQuiz(
     db: dbClient,
     learnerId,
     topicId: requestedTopicId,
+    mode = 'zen',
     fallbackToLatest = true,
     forceRegenerate = false,
   } = input;
@@ -436,17 +671,37 @@ export async function startZenFocusQuiz(
         'Topik aktif tidak tersedia untuk menyiapkan kuis.'
       );
     }
-    const { data: latestTopic, error: latestError } = await dbClient
+    // Jangan pernah jatuh ke "topik dengan created_at terbaru" (bisa topik
+    // yang belum diaktifkan). Samakan resolver dengan chat & dashboard:
+    // status='active' diprioritaskan, baru fallback ke topik terakhir disentuh.
+    const { data: activeTopic, error: activeError } = await dbClient
       .from('topics')
       .select('id, title, description, ai_modules')
       .eq('learner_id', learnerId)
-      .order('created_at', { ascending: false })
+      .eq('status', 'active')
+      .order('last_activated_at', { ascending: false, nullsFirst: false })
+      .order('updated_at', { ascending: false })
       .limit(1)
       .maybeSingle();
-    if (latestError) {
-      console.warn('[horizon/recall] latest topic lookup warning:', latestError.message);
+    if (activeError) {
+      console.warn('[horizon/recall] active topic lookup warning:', activeError.message);
     }
-    targetTopic = (latestTopic as TopicRow | null) ?? null;
+    targetTopic = (activeTopic as TopicRow | null) ?? null;
+
+    if (!targetTopic) {
+      const { data: fallbackTopic, error: fallbackError } = await dbClient
+        .from('topics')
+        .select('id, title, description, ai_modules')
+        .eq('learner_id', learnerId)
+        .order('last_activated_at', { ascending: false, nullsFirst: false })
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      if (fallbackError) {
+        console.warn('[horizon/recall] fallback topic lookup warning:', fallbackError.message);
+      }
+      targetTopic = (fallbackTopic as TopicRow | null) ?? null;
+    }
   }
 
   const topicTitle = targetTopic?.title || DEFAULT_TOPIC_TITLE;
@@ -477,7 +732,7 @@ export async function startZenFocusQuiz(
   }
 
   const bankTopicId = targetTopic?.id ?? null;
-  let bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId);
+  let bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode);
   const retentionBySubtopic = buildRetentionBySubtopic(bankItems);
   // State kartu Active Recall (quiz_pack) meng-override fallback bank soal,
   // tetapi hanya bila kartu telah direview setidaknya sekali
@@ -501,15 +756,47 @@ export async function startZenFocusQuiz(
     retentionBySubtopic,
   });
 
-  let selected = pickQuizItems(bankItems, focusSubtopics);
+  const targetSubtopics =
+    mode === 'active-recall' ? subtopics.slice(0, MAX_QUIZ_MCQ) : [];
+  const requiredMcqCount =
+    mode === 'active-recall' ? targetSubtopics.length : ZEN_FOCUS_MCQ_COUNT;
+  const pickOptions = {
+    mode,
+    targetSubtopics,
+    randomize: forceRegenerate,
+    essayCount: mode === 'active-recall' ? 5 : 1,
+  };
+
+  let selected = pickQuizItems(
+    bankItems,
+    focusSubtopics,
+    new Set<string>(),
+    pickOptions
+  );
   let newItemIds = new Set<string>();
 
-  if (forceRegenerate || selected.mcqs.length < 3 || !selected.essay) {
+  if (
+    forceRegenerate ||
+    selected.mcqs.length < requiredMcqCount ||
+    selected.essays.length === 0
+  ) {
     const existingHashes = new Set(
       bankItems
         .map((i) => i.content_hash)
         .filter((h): h is string => typeof h === 'string' && h.length > 0)
     );
+    const missingTargets =
+      mode === 'active-recall'
+        ? findMissingTargetSubtopics(selected.mcqs, targetSubtopics)
+        : [];
+    const generateTargets =
+      mode === 'active-recall'
+        ? forceRegenerate
+          ? targetSubtopics
+          : missingTargets.length > 0
+            ? missingTargets
+            : targetSubtopics.slice(0, 1)
+        : undefined;
     newItemIds = await insertGeneratedBankItems({
       dbClient,
       learnerId,
@@ -520,12 +807,73 @@ export async function startZenFocusQuiz(
       signals,
       focusSubtopics,
       existingHashes,
+      mode,
+      targetSubtopics: generateTargets,
+      requestNonce: forceRegenerate ? randomUUID() : undefined,
+      forceRegenerate,
     });
-    bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId);
-    selected = pickQuizItems(bankItems, focusSubtopics, newItemIds);
+    bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode);
+    selected = pickQuizItems(
+      bankItems,
+      focusSubtopics,
+      newItemIds,
+      pickOptions
+    );
   }
 
-  if (selected.mcqs.length < 3 || !selected.essay) {
+  if (selected.mcqs.length < requiredMcqCount || selected.essays.length === 0) {
+    // Pengaman terakhir sebelum menolak: isi kekurangan bank dengan soal
+    // fallback deterministik (tanpa LLM). Menjaga Active Recall tetap bisa
+    // dibuka walau semua provider AI gagal / output ditolak quality gate.
+    const missingForFallback = findMissingTargetSubtopics(
+      selected.mcqs,
+      targetSubtopics
+    );
+    const fallbackTargets =
+      mode === 'active-recall'
+        ? missingForFallback.length > 0
+          ? missingForFallback
+          : targetSubtopics.slice(0, 1)
+        : undefined;
+    const fallbackIds = await insertGeneratedBankItems({
+      dbClient,
+      learnerId,
+      topicId: bankTopicId,
+      topicTitle,
+      subtopics,
+      missionTitle,
+      signals,
+      focusSubtopics,
+      existingHashes: new Set(
+        bankItems
+          .map((i) => i.content_hash)
+          .filter((h): h is string => typeof h === 'string' && h.length > 0)
+      ),
+      mode,
+      targetSubtopics: fallbackTargets,
+      fallbackOnly: true,
+      forceRegenerate,
+    });
+    // Gabungkan, jangan timpa ID dari batch AI sebelumnya.
+    newItemIds = new Set([...newItemIds, ...fallbackIds]);
+    bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode);
+    selected = pickQuizItems(
+      bankItems,
+      focusSubtopics,
+      newItemIds,
+      pickOptions
+    );
+  }
+
+  if (selected.mcqs.length < requiredMcqCount || selected.essays.length === 0) {
+    console.warn('[horizon/recall] Bank soal tetap tidak lengkap setelah fallback:', {
+      mode,
+      topicId: bankTopicId,
+      requiredMcqCount,
+      selectedMcqs: selected.mcqs.length,
+      hasEssay: selected.essays.length > 0,
+      missingTargets: findMissingTargetSubtopics(selected.mcqs, targetSubtopics),
+    });
     throw new ZenQuizStartError(
       'QUIZ_BANK_UNAVAILABLE',
       'Bank soal belum siap. Layanan AI mungkin sedang tidak tersedia; coba lagi beberapa saat lagi.'
@@ -534,7 +882,7 @@ export async function startZenFocusQuiz(
 
   const itemIds = [
     ...selected.mcqs.map((m) => m.row.id),
-    selected.essay.row.id,
+    ...selected.essays.map((e) => e.row.id),
   ];
   const attemptId = randomUUID();
   const attemptToken = createZenQuizAttemptToken({
@@ -546,7 +894,7 @@ export async function startZenFocusQuiz(
 
   const retentionValues = [
     ...selected.mcqs.map((m) => currentRetention(m.row)),
-    currentRetention(selected.essay.row),
+    ...selected.essays.map((e) => currentRetention(e.row)),
   ];
   const avgRetention =
     retentionValues.reduce((sum, value) => sum + value, 0) /
@@ -554,12 +902,23 @@ export async function startZenFocusQuiz(
 
   const isFallback =
     selected.mcqs.some((m) => m.rubric.origin === 'fallback') ||
-    selected.essay.rubric.origin === 'fallback';
+    selected.essays.some((e) => e.rubric.origin === 'fallback');
+  // Notifikasi UI hanya bila fallback benar-benar baru dipakai pada request ini,
+  // bukan sekadar karena bank berisi soal fallback lama dari attempt sebelumnya.
+  const usedFallbackThisRequest = bankItems.some(
+    (row) =>
+      newItemIds.has(row.id) &&
+      ((row.item_type === 'mcq' &&
+        parseMcqRubric(row.rubric)?.origin === 'fallback') ||
+        (row.item_type === 'essay' &&
+          parseEssayRubric(row.rubric)?.origin === 'fallback'))
+  );
 
   const publicQuiz: PublicZenQuiz = {
     topicId: targetTopic?.id || 'temp-topic',
     topicTitle,
     attemptToken,
+    mode,
     retentionEstimate: Number(avgRetention.toFixed(4)),
     questions: {
       mcqs: selected.mcqs.map(({ row, rubric }) => ({
@@ -567,11 +926,11 @@ export async function startZenFocusQuiz(
         question: row.prompt,
         options: rubric.options,
       })),
-      essay: {
-        id: selected.essay.row.id,
-        question: selected.essay.row.prompt,
-        rubric: selected.essay.rubric.rubric,
-      },
+      essays: selected.essays.map((e) => ({
+        id: e.row.id,
+        question: e.row.prompt,
+        rubric: e.rubric.rubric,
+      })),
     },
     adaptive: {
       focusSubtopics,
@@ -581,5 +940,5 @@ export async function startZenFocusQuiz(
     },
   };
 
-  return { publicQuiz, isFallback };
+  return { publicQuiz, isFallback, usedFallbackThisRequest };
 }

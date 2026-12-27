@@ -16,14 +16,12 @@ import { MemoryVaultCard } from "@/components/horizon/memory-vault-card";
 import { NeuroscienceExplorationCard } from "@/components/horizon/neuroscience-exploration-card";
 import type { CircadianRoutineDraft, CircadianTemplate } from "@/components/horizon/circadian-routine-input-sheet";
 import type { CircadianRecommendation } from "@/components/horizon/circadian-routine-result-sheet";
+import type { ZenQuizMode } from "@/lib/horizon/zen-quiz-types";
+import { resolveRecallQuizTopicId } from "@/lib/horizon/quiz-topic-selection";
 
 // Dynamic code-splitting for heavy modals (loaded strictly on-demand)
 const ZenFocusQuizModal = dynamic(
   () => import("@/components/horizon/zen-focus-quiz-modal").then((m) => m.ZenFocusQuizModal),
-  { ssr: false }
-);
-const ActiveRecallModal = dynamic(
-  () => import("@/components/horizon/active-recall-modal").then((m) => m.ActiveRecallModal),
   { ssr: false }
 );
 const NglakoniProofModal = dynamic(
@@ -83,6 +81,10 @@ export default function DashboardPage() {
 
   // State Modals
   const [isQuizOpen, setIsQuizOpen] = useState(false);
+  const [quizMode, setQuizMode] = useState<ZenQuizMode>("zen");
+  const [activeQuizTopicId, setActiveQuizTopicId] = useState<string | undefined>(
+    undefined
+  );
   const [activeQuizItem, setActiveQuizItem] = useState<{ id: string; title: string }>({
     id: "rec-3",
     title: "Prisma Schema & Vector RAG",
@@ -92,7 +94,6 @@ export default function DashboardPage() {
   const [isArchiveOpen, setIsArchiveOpen] = useState(false);
   const [isVoiceModalOpen, setIsVoiceModalOpen] = useState(false);
   const [isVaultDrawerOpen, setIsVaultDrawerOpen] = useState(false);
-  const [isActiveRecallOpen, setIsActiveRecallOpen] = useState(false);
   const [isRoutineInputOpen, setIsRoutineInputOpen] = useState(false);
   const [isRoutineResultOpen, setIsRoutineResultOpen] = useState(false);
   const [routineDraft, setRoutineDraft] = useState<CircadianRoutineDraft | null>(null);
@@ -217,29 +218,57 @@ export default function DashboardPage() {
     }
   }, [routineDraft, circadianRecommendation, planProviderUsed, refetch]);
 
-  const handleOpenRecallQuiz = useCallback((customItem?: { id: string; title: string }) => {
-    if (customItem) {
-      setActiveQuizItem(customItem);
-    } else if (data.memoryVault.fadingItems && data.memoryVault.fadingItems.length > 0) {
-      const topFading = data.memoryVault.fadingItems[0];
-      setActiveQuizItem({
-        id: topFading.id,
-        title: topFading.conceptTitle,
-      });
-    } else if (data.memoryVault.preservedItems && data.memoryVault.preservedItems.length > 0) {
-      const topPreserved = data.memoryVault.preservedItems[0];
-      setActiveQuizItem({
-        id: topPreserved.id,
-        title: topPreserved.conceptTitle,
-      });
-    } else {
-      setActiveQuizItem({
-        id: "rec-3",
-        title: "Prisma Schema & Vector RAG",
-      });
-    }
-    setIsQuizOpen(true);
-  }, [data.memoryVault]);
+  const handleOpenRecallQuiz = useCallback(
+    (customItem?: { id: string; title: string; topicId?: string | null }) => {
+      // Topik kuis mengikuti item yang diklik di bilah kanan (drawer Brankas
+      // Pengetahuan), bukan kartu vault pertama yang bisa berasal dari topik lama.
+      // Bila item tidak punya topic_id, jatuh ke topik aktif dashboard.
+      if (customItem) {
+        setActiveQuizItem(customItem);
+        setActiveQuizTopicId(
+          resolveRecallQuizTopicId({
+            clickedTopicId: customItem.topicId,
+            activeTopicId: data.activeTopicId,
+          })
+        );
+      } else if (data.memoryVault.fadingItems && data.memoryVault.fadingItems.length > 0) {
+        const topFading = data.memoryVault.fadingItems[0];
+        setActiveQuizItem({
+          id: topFading.id,
+          title: topFading.conceptTitle,
+        });
+        setActiveQuizTopicId(
+          resolveRecallQuizTopicId({
+            clickedTopicId: topFading.topicId,
+            activeTopicId: data.activeTopicId,
+          })
+        );
+      } else if (data.memoryVault.preservedItems && data.memoryVault.preservedItems.length > 0) {
+        const topPreserved = data.memoryVault.preservedItems[0];
+        setActiveQuizItem({
+          id: topPreserved.id,
+          title: topPreserved.conceptTitle,
+        });
+        setActiveQuizTopicId(
+          resolveRecallQuizTopicId({
+            clickedTopicId: topPreserved.topicId,
+            activeTopicId: data.activeTopicId,
+          })
+        );
+      } else {
+        setActiveQuizItem({
+          id: "rec-3",
+          title: "Prisma Schema & Vector RAG",
+        });
+        setActiveQuizTopicId(
+          resolveRecallQuizTopicId({ activeTopicId: data.activeTopicId })
+        );
+      }
+      setQuizMode("active-recall");
+      setIsQuizOpen(true);
+    },
+    [data.memoryVault, data.activeTopicId]
+  );
 
   const handleAskSocraticWA = useCallback(() => {
     const activeModule = data.pipeline?.find((m) => m.moduleType === "project") || data.pipeline?.[0];
@@ -308,7 +337,7 @@ export default function DashboardPage() {
         />
         <MemoryVaultCard
           vault={data.memoryVault}
-          onStartActiveRecall={() => setIsActiveRecallOpen(true)}
+          onStartActiveRecall={() => setIsVaultDrawerOpen(true)}
         />
         <NeuroscienceExplorationCard
           item={data.neuroscience}
@@ -322,22 +351,12 @@ export default function DashboardPage() {
         <ZenFocusQuizModal
           isOpen={isQuizOpen}
           onClose={() => setIsQuizOpen(false)}
+          topicId={resolveRecallQuizTopicId({
+            clickedTopicId: activeQuizTopicId,
+            activeTopicId: data.activeTopicId,
+          })}
           topicTitle={activeQuizItem.title}
-          onCompleted={() => {
-            refetch();
-          }}
-        />
-      )}
-
-      {isActiveRecallOpen && (
-        <ActiveRecallModal
-          isOpen={isActiveRecallOpen}
-          onClose={() => setIsActiveRecallOpen(false)}
-          topicId={
-            data.memoryVault.fadingItems[0]?.topicId ??
-            data.memoryVault.preservedItems[0]?.topicId ??
-            undefined
-          }
+          mode={quizMode}
           onCompleted={() => {
             refetch();
           }}

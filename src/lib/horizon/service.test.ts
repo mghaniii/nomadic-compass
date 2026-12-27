@@ -14,6 +14,7 @@ describe('Nomadic Compass Heutagogy Service', () => {
     expect(data.compass.totalReflectionsCount).toBeGreaterThanOrEqual(0);
     expect(data.memoryVault.preservedItems.length).toBeGreaterThanOrEqual(0);
     expect(data.memoryVault.fadingItems.length).toBeGreaterThanOrEqual(0);
+    expect(data.activeTopicId).toBeNull();
     expect(data.activeCircadianPlan).toBeNull();
     expect(data.contemplationQuotes).toBeDefined();
     expect(data.contemplationQuotes?.length).toBe(4);

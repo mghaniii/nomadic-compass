@@ -20,6 +20,7 @@ import type {
   PublicZenQuiz,
   PublicMcqReview,
   PublicEssayReview,
+  ZenQuizMode,
 } from '@/lib/horizon/zen-quiz-types';
 import type { SubtopicQuizUpdate } from '@/lib/horizon/active-recall-types';
 
@@ -28,6 +29,11 @@ interface QuizModalProps {
   onClose: () => void;
   topicId?: string;
   topicTitle?: string;
+  /**
+   * Mode kuis: 'zen' (default) = 3 MCQ + 1 esai;
+   * 'active-recall' = 1 MCQ per subtopik topik (N, maks 12) + 1 esai.
+   */
+  mode?: ZenQuizMode;
   /** Soal yang sudah dibuat lewat tool chat — langsung dipakai tanpa GET ulang. */
   initialQuiz?: PublicZenQuiz | null;
   onCompleted?: (score: number, answer?: string, passed?: boolean) => void;
@@ -65,59 +71,73 @@ export function ZenFocusQuizModal({
   onClose,
   topicId,
   topicTitle = 'Hukum Hebbian & Konsolidasi Sinapsis',
+  mode = 'zen',
   initialQuiz,
   onCompleted,
 }: QuizModalProps) {
   const [loading, setLoading] = useState(false);
   const [quizData, setQuizData] = useState<QuizData | null>(null);
-  const [step, setStep] = useState<number>(0); // 0, 1, 2 = MCQ; 3 = Essay; 4 = Result
+  // 0..N-1 = MCQ; N..N+4 = 5 esai; N+5 = Result (N = jumlah MCQ dari quizData).
+  const [step, setStep] = useState<number>(0);
   const [selectedAnswers, setSelectedAnswers] = useState<number[]>([]);
-  const [essayAnswer, setEssayAnswer] = useState('');
+  const [essayAnswers, setEssayAnswers] = useState<string[]>([]);
   const [evaluating, setEvaluating] = useState(false);
   const [result, setResult] = useState<SubmissionResult | null>(null);
   const [fetchError, setFetchError] = useState<string | null>(null);
+  const [fallbackJustGenerated, setFallbackJustGenerated] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const loadSeqRef = useRef(0);
 
   const applyQuizData = (data: QuizData) => {
     setQuizData(data);
     setSelectedAnswers(new Array(data.questions.mcqs.length).fill(-1));
-    setEssayAnswer('');
+    const essayCount = data.questions.essays?.length ?? 1;
+    setEssayAnswers(new Array(essayCount).fill(''));
     setResult(null);
     setStep(0);
     setFetchError(null);
+    setFallbackJustGenerated(false);
     setLoading(false);
   };
 
   const loadQuiz = (force = false) => {
+    // Abaikan respons dari request lama bila pengguna menekan "Acak Soal Baru"
+    // berkali-kali, agar race antar response tidak menimpa soal/topik terbaru.
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     setFetchError(null);
+    setFallbackJustGenerated(false);
     setResult(null);
     setStep(0);
     setSelectedAnswers([]);
-    setEssayAnswer('');
+    setEssayAnswers([]);
 
     const effectiveTopicId = topicId || quizData?.topicId;
-    const base = effectiveTopicId
-      ? `/api/horizon/recall?topicId=${encodeURIComponent(effectiveTopicId)}`
-      : '/api/horizon/recall';
-    const sep = base.includes('?') ? '&' : '?';
-    const url = force ? `${base}${sep}regenerate=true` : base;
+    const params = new URLSearchParams();
+    if (effectiveTopicId) params.set('topicId', effectiveTopicId);
+    params.set('mode', mode);
+    if (force) params.set('regenerate', 'true');
+    const url = `/api/horizon/recall?${params.toString()}`;
 
     fetch(url)
       .then((res) => res.json())
       .then((data) => {
+        if (seq !== loadSeqRef.current) return;
         if (data.success && data.questions) {
           setQuizData(data);
           setSelectedAnswers(new Array(data.questions.mcqs.length).fill(-1));
+          setEssayAnswers(new Array(data.questions.essays?.length ?? 1).fill(''));
+          setFallbackJustGenerated(Boolean(data.usedFallbackThisRequest));
         } else {
           setFetchError(data.error || 'Gagal memuat soal kuis');
         }
       })
       .catch((err) => {
+        if (seq !== loadSeqRef.current) return;
         setFetchError(err.message || 'Koneksi terputus saat memuat kuis');
       })
       .finally(() => {
-        setLoading(false);
+        if (seq === loadSeqRef.current) setLoading(false);
       });
   };
 
@@ -130,7 +150,7 @@ export function ZenFocusQuizModal({
     }
     loadQuiz(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen, initialQuiz, topicId]);
+  }, [isOpen, initialQuiz, topicId, mode]);
 
   // Reset posisi scroll area konten setiap pindah soal / muat ulang kuis.
   useEffect(() => {
@@ -147,8 +167,36 @@ export function ZenFocusQuizModal({
     setSelectedAnswers(updated);
   };
 
+  const totalMcqs = quizData?.questions?.mcqs?.length ?? 0;
+  const totalEssays = quizData?.questions?.essays?.length ?? 0;
+  const appliedMode: ZenQuizMode = quizData?.mode ?? mode;
+
+  const handleSelectEssay = (essayIndex: number, value: string) => {
+    const updated = [...essayAnswers];
+    updated[essayIndex] = value;
+    setEssayAnswers(updated);
+  };
+
+  const currentMcq = quizData?.questions?.mcqs?.[step];
+  const currentEssayIndex = step - totalMcqs;
+  const currentEssay = quizData?.questions?.essays?.[currentEssayIndex];
+  const isMcqStep = step >= 0 && step < totalMcqs;
+  const isEssayStep = step >= totalMcqs && step < totalMcqs + totalEssays;
+  const isResultStep = step === totalMcqs + totalEssays;
+  const totalQuestions = totalMcqs + totalEssays + 1;
+  const formatStepNumber = (value: number) =>
+    String(value).padStart(2, '0');
+  const isActiveRecallMode = appliedMode === 'active-recall';
+
+  const canProceedCurrentStep = isMcqStep
+    ? selectedAnswers[step] !== undefined && selectedAnswers[step] >= 0
+    : isEssayStep
+    ? essayAnswers[currentEssayIndex]?.trim().length ?? 0 >= 15
+    : true;
+
   const handleNext = () => {
-    if (step < 3) {
+    const totalEssays = quizData?.questions?.essays?.length ?? 0;
+    if (step < totalMcqs + totalEssays) {
       setStep((prev) => prev + 1);
     }
   };
@@ -167,7 +215,7 @@ export function ZenFocusQuizModal({
       const payload = {
         attemptToken: quizData.attemptToken,
         mcqAnswers: selectedAnswers,
-        essayAnswer,
+        essayAnswers,
       };
 
       const res = await fetch('/api/horizon/recall', {
@@ -179,9 +227,10 @@ export function ZenFocusQuizModal({
       const data = await res.json();
       if (data.success) {
         setResult(data);
-        setStep(4); // Move to Result screen
+        const totalEssays = quizData?.questions?.essays?.length ?? 0;
+        setStep(totalMcqs + totalEssays + 1);
         if (onCompleted) {
-          onCompleted(data.finalScore, essayAnswer, Boolean(data.passed));
+          onCompleted(data.finalScore, essayAnswers.join('\n'), Boolean(data.passed));
         }
       } else {
         alert(data.error || 'Gagal mengevaluasi kuis. Silakan coba lagi.');
@@ -200,24 +249,13 @@ export function ZenFocusQuizModal({
   const handleResetAndClose = () => {
     setQuizData(null);
     setSelectedAnswers([]);
-    setEssayAnswer('');
+    setEssayAnswers([]);
     setResult(null);
     setStep(0);
     setFetchError(null);
     setLoading(false);
     onClose();
   };
-
-  const currentMcq = quizData?.questions?.mcqs?.[step];
-  const isMcqStep = step >= 0 && step < 3;
-  const isEssayStep = step === 3;
-  const isResultStep = step === 4;
-
-  const canProceedCurrentStep = isMcqStep
-    ? selectedAnswers[step] !== undefined && selectedAnswers[step] >= 0
-    : isEssayStep
-    ? essayAnswer.trim().length >= 15
-    : true;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4">
@@ -231,7 +269,11 @@ export function ZenFocusQuizModal({
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Kuis Zen Focus Active Recall"
+        aria-label={
+          isActiveRecallMode
+            ? 'Kuis Active Recall per Subtopik'
+            : 'Kuis Zen Focus Active Recall'
+        }
         className="relative z-10 flex w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[85vh] flex-col overflow-hidden rounded-3xl border border-[#2d6a4f]/20 dark:border-white/10 bg-white dark:bg-[#101c1e] shadow-2xl animate-in zoom-in-95 duration-200 text-[#16282d] dark:text-[#e5ede9]"
       >
         {/* Header */}
@@ -243,7 +285,9 @@ export function ZenFocusQuizModal({
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="text-[10px] font-bold tracking-widest text-[#2d6a4f] dark:text-[#95d5b2] uppercase">
-                  Modul 03 • Zen Focus Recall
+                  {isActiveRecallMode
+                    ? 'Modul 03 • Active Recall'
+                    : 'Modul 03 • Zen Focus Recall'}
                 </span>
                 <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-mono font-semibold bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 text-[#2d6a4f] dark:text-[#95d5b2]">
                   AI Evaluator
@@ -278,6 +322,21 @@ export function ZenFocusQuizModal({
           </div>
         </div>
 
+        {/* Info hanya bila fallback benar-benar baru dipakai pada request ini */}
+        {fallbackJustGenerated && !loading && !fetchError && quizData && (
+          <div
+            role="status"
+            className="mx-4 mt-3 flex items-start gap-2 rounded-xl border border-[#fde68a] bg-[#fffbeb] px-3 py-2 text-[11px] leading-snug text-[#92400e] dark:border-[#fde68a]/30 dark:bg-[#3d2c12]/50 dark:text-[#fbbf24] sm:mx-6"
+          >
+            <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+            <span>
+              AI sedang tidak tersedia atau kuota habis saat membuat soal baru kali ini; kuis
+              memakai soal cadangan. Tetap bisa dikerjakan sebagai latihan, tetapi tidak
+              mensahkan Modul 03.
+            </span>
+          </div>
+        )}
+
         {/* Loading State */}
         {loading && (
           <div className="flex-1 overflow-y-auto px-6 py-14 text-center space-y-3">
@@ -286,10 +345,14 @@ export function ZenFocusQuizModal({
             </div>
             <div>
               <h4 className="text-sm font-bold text-[#16282d] dark:text-[#e5ede9]">
-                Sistem Meracik Soal Zen Focus...
+                {isActiveRecallMode
+                  ? 'Sistem Meracik Soal Active Recall...'
+                  : 'Sistem Meracik Soal Zen Focus...'}
               </h4>
               <p className="text-xs text-[#16282d]/60 dark:text-[#8ea5a0] mt-0.5">
-                Memformulasikan 3 Soal Nalar Pilihan Ganda &amp; 1 Esai Reflektif dari Peta Belajar.
+                {isActiveRecallMode
+                  ? 'Memformulasikan soal pilihan ganda untuk setiap subtopik topik & 1 esai reflektif dari Peta Belajar.'
+                  : 'Memformulasikan 3 Soal Nalar Pilihan Ganda & 1 Esai Reflektif dari Peta Belajar.'}
               </p>
             </div>
           </div>
@@ -325,13 +388,15 @@ export function ZenFocusQuizModal({
             {/* Step Navigation Pill Indicator */}
             {!isResultStep && (
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 sm:gap-2">
-                  {[0, 1, 2, 3].map((idx) => {
+                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+                  {Array.from({ length: totalQuestions }, (_, idx) => {
                     const isCurrent = idx === step;
                     const isAnswered =
-                      idx < 3
+                      idx < totalMcqs
                         ? selectedAnswers[idx] !== undefined && selectedAnswers[idx] >= 0
-                        : essayAnswer.trim().length >= 15;
+                        : idx < totalMcqs + totalEssays
+                        ? essayAnswers[idx - totalMcqs]?.trim().length ?? 0 >= 15
+                        : true;
 
                     return (
                       <button
@@ -353,7 +418,7 @@ export function ZenFocusQuizModal({
                           <span>{idx + 1}</span>
                         )}
                         <span className="hidden sm:inline">
-                          {idx < 3 ? 'MCQ' : 'Esai'}
+                          {idx < totalMcqs ? 'MCQ' : idx < totalMcqs + totalEssays ? 'Esai' : 'Hasil'}
                         </span>
                       </button>
                     );
@@ -367,14 +432,15 @@ export function ZenFocusQuizModal({
               </div>
             )}
 
-            {/* MCQ View (Step 0, 1, 2) */}
+            {/* MCQ View (Step 0 .. N-1) */}
             {isMcqStep && currentMcq && (
               <div className="space-y-4 animate-in fade-in duration-200">
                 {/* Question Box */}
                 <div className="rounded-2xl border border-[#2d6a4f]/20 dark:border-white/10 bg-[#2d6a4f]/04 dark:bg-[#152327] p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#2d6a4f]/15 dark:bg-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]">
-                      Soal 0{step + 1} dari 04 • Nalar Konseptual
+                      Soal {formatStepNumber(step + 1)} dari{' '}
+                      {formatStepNumber(totalQuestions)} • Nalar Konseptual
                     </span>
                   </div>
                   <h4 className="text-sm sm:text-base font-semibold text-[#16282d] dark:text-[#e5ede9] leading-relaxed">
@@ -425,22 +491,22 @@ export function ZenFocusQuizModal({
               </div>
             )}
 
-            {/* Scenario Essay View (Step 3) */}
-            {isEssayStep && quizData?.questions?.essay && (
+            {/* Scenario Essay View (Step N .. N+4, 5 esai) */}
+            {isEssayStep && currentEssay && (
               <div className="space-y-4 animate-in fade-in duration-200">
                 {/* Question Box */}
                 <div className="rounded-2xl border border-[#2d6a4f]/20 dark:border-white/10 bg-[#2d6a4f]/04 dark:bg-[#152327] p-4 sm:p-5">
                   <div className="flex items-center gap-2 mb-2">
                     <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-[#2d6a4f]/15 dark:bg-[#2d6a4f]/30 text-[#2d6a4f] dark:text-[#95d5b2]">
-                      Soal 04 dari 04 • Refleksi Skenario Sokratis
+                      Esai {formatStepNumber(currentEssayIndex + 1)} dari {formatStepNumber(totalEssays)} • Soal {formatStepNumber(totalMcqs + currentEssayIndex + 1)} dari {formatStepNumber(totalQuestions)} • Refleksi Skenario Sokratis
                     </span>
                   </div>
                   <h4 className="text-sm sm:text-base font-semibold text-[#16282d] dark:text-[#e5ede9] leading-relaxed">
-                    {quizData.questions.essay.question}
+                    {currentEssay.question}
                   </h4>
                   <div className="mt-2.5 pt-2.5 border-t border-[#2d6a4f]/15 dark:border-white/10 text-[11px] text-[#16282d]/70 dark:text-[#8ea5a0]">
                     <span className="font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">Rubrik: </span>
-                    {quizData.questions.essay.rubric}
+                    {currentEssay.rubric}
                   </div>
                 </div>
 
@@ -456,19 +522,19 @@ export function ZenFocusQuizModal({
                     <span
                       className={cn(
                         'text-[10px] font-mono',
-                        essayAnswer.trim().length >= 15
+                        essayAnswers[currentEssayIndex]?.trim().length ?? 0 >= 15
                           ? 'text-[#2d6a4f] dark:text-[#95d5b2] font-semibold'
                           : 'text-[#16282d]/40 dark:text-[#8ea5a0]/50'
                       )}
                     >
-                      {essayAnswer.trim().length} karakter (min. 15)
+                      {(essayAnswers[currentEssayIndex]?.trim().length ?? 0)} karakter (min. 15)
                     </span>
                   </div>
                   <textarea
                     id="essay-input"
                     rows={5}
-                    value={essayAnswer}
-                    onChange={(e) => setEssayAnswer(e.target.value)}
+                    value={essayAnswers[currentEssayIndex] ?? ''}
+                    onChange={(e) => handleSelectEssay(currentEssayIndex, e.target.value)}
                     placeholder="Tuliskan sintesis nalar Anda secara runut dengan kata-kata sendiri tanpa membuka catatan..."
                     className="w-full rounded-2xl border border-[#16282d]/15 dark:border-white/10 p-4 text-xs sm:text-sm text-[#16282d] dark:text-[#e5ede9] placeholder-[#16282d]/35 dark:placeholder-[#8ea5a0]/40 focus:border-[#2d6a4f] dark:focus:border-[#52b788] focus:outline-none focus:ring-1 focus:ring-[#2d6a4f] transition-all bg-white dark:bg-[#142327]"
                   />
@@ -476,7 +542,7 @@ export function ZenFocusQuizModal({
               </div>
             )}
 
-            {/* Result View (Step 4) */}
+            {/* Result View (Step N+1) */}
             {isResultStep && result && (
               <div className="py-2 text-center space-y-5 animate-in zoom-in-95 duration-300">
                 <div
@@ -524,7 +590,7 @@ export function ZenFocusQuizModal({
                       Pilihan Ganda (60%)
                     </span>
                     <div className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
-                      {result.mcqCorrectCount} / {result.totalMcqs || 3} Soal Tepat
+                      {result.mcqCorrectCount} / {result.totalMcqs || totalMcqs || 3} Soal Tepat
                     </div>
                     <span className="text-[11px] font-mono text-[#2d6a4f] dark:text-[#95d5b2] font-semibold">
                       Nilai: {Math.round(result.mcqScore * 100)}%
@@ -672,14 +738,21 @@ export function ZenFocusQuizModal({
                         {result.essayReview.question}
                       </p>
                     )}
-                    {essayAnswer.trim().length > 0 && (
+                    {essayAnswers.some((a) => a.trim().length > 0) && (
                       <div>
                         <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
                           Jawabanmu:
                         </span>
-                        <p className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed whitespace-pre-wrap">
-                          {essayAnswer}
-                        </p>
+                        {essayAnswers.map((a, idx) => (
+                          <div key={idx} className="mb-2">
+                            <span className="text-[10px] font-mono text-[#16282d]/60 dark:text-[#8ea5a0]">
+                              Esai {idx + 1}:
+                            </span>
+                            <p className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed whitespace-pre-wrap">
+                              {a}
+                            </p>
+                          </div>
+                        ))}
                       </div>
                     )}
                     <div>

@@ -635,7 +635,10 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
           messages: openAiMessages,
           temperature: options.temperature ?? 0.4,
           max_tokens: options.maxTokens,
-          response_format: options.responseFormat?.type === "json_object" ? { type: "json_object" } : undefined,
+          // Router FreeLLMAPI melempar ke banyak upstream gratis yang sering
+          // menolak parameter response_format=json_object (HTTP error sebelum
+          // menghasilkan teks). Format JSON dijaga oleh prompt + parser + quality
+          // gate deterministik di pemanggil, bukan oleh JSON mode upstream.
           tools: toolsParam,
         })
         .withResponse());

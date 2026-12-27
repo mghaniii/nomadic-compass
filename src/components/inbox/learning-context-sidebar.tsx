@@ -18,6 +18,8 @@ import {
   Lock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { MemoryVaultCard } from '@/components/horizon/memory-vault-card';
+import type { MemoryVaultSummary } from '@/lib/horizon/types';
 
 export interface TopicSummary {
   id: string;
@@ -78,6 +80,9 @@ interface LearningContextSidebarProps {
   onCollapse?: () => void;
   onOpenQuiz?: () => void;
   onOpenActiveRecall?: () => void;
+  onOpenVault?: () => void;
+  /** Ringkasan kartu retensi subtopik (Brankas Memori) topik aktif. */
+  vault?: MemoryVaultSummary;
   className?: string;
 }
 
@@ -99,6 +104,8 @@ export function LearningContextSidebar({
   onCollapse,
   onOpenQuiz,
   onOpenActiveRecall,
+  onOpenVault,
+  vault,
   className,
 }: LearningContextSidebarProps) {
   const [isTopicDropdownOpen, setIsTopicDropdownOpen] = useState(false);
@@ -690,7 +697,7 @@ export function LearningContextSidebar({
                   ? `Refleksi filosofis tercatat di Memory Vault. Retensi nalar: ${retentionRate}%.`
                   : ngrosoUnlocked
                   ? `Active Recall & Spaced Review. ${activeRecallCount} kartu subtopik dipantau retensinya.`
-                  : 'Active Recall per subtopik dan Kuis Zen Focus bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
+                  : 'Kuis Active Recall (1 MCQ per subtopik + esai) dan Kuis Zen Focus (3 MCQ + esai) bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
               </p>
 
               {(onOpenActiveRecall || onOpenQuiz) && (
@@ -699,7 +706,7 @@ export function LearningContextSidebar({
                     <button
                       type="button"
                       onClick={onOpenActiveRecall}
-                      title="Latih memori per subtopik dengan menjelaskan konsep memakai bahasamu sendiri"
+                      title={`Kuis Active Recall: 1 soal pilihan ganda per subtopik (${Math.max(1, subtopics.length)} MCQ) + 1 esai`}
                       className="w-full flex items-center justify-between p-2.5 rounded-xl border border-[#2d6a4f]/30 dark:border-[#52b788]/30 bg-white/70 dark:bg-[#142327]/70 hover:bg-white dark:hover:bg-[#1a2d32] text-[#1b4332] dark:text-[#d1fae5] transition-all duration-200 group"
                     >
                       <div className="flex items-center gap-2">
@@ -707,11 +714,13 @@ export function LearningContextSidebar({
                           <Layers className="w-3.5 h-3.5" />
                         </div>
                         <span className="text-xs font-bold">
-                          Active Recall Subtopik
+                          Mulai Active Recall
                         </span>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
-                        <span>Per Subtopik</span>
+                        <span>
+                          {Math.max(1, subtopics.length)} MCQ + Esai
+                        </span>
                         <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </div>
                     </button>
@@ -720,7 +729,7 @@ export function LearningContextSidebar({
                     <button
                       type="button"
                       onClick={onOpenQuiz}
-                      title="Buka Kuis Zen Focus (4 soal: 3 pilihan ganda + 1 esai) untuk asesmen & pengesahan Modul 03"
+                      title="Buka Kuis Zen Focus (3 pilihan ganda + 1 esai) untuk asesmen & pengesahan Modul 03"
                       className="w-full flex items-center justify-between p-2.5 rounded-xl bg-[#2d6a4f] dark:bg-[#1f543d] hover:bg-[#1b4332] dark:hover:bg-[#2d6a4f] text-white shadow-2xs hover:shadow-xs transition-all duration-200 group"
                     >
                       <div className="flex items-center gap-2">
@@ -732,7 +741,7 @@ export function LearningContextSidebar({
                         </span>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono text-[#95d5b2] font-semibold">
-                        <span>4 Soal</span>
+                        <span>3 MCQ + Esai</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[#95d5b2] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </div>
                     </button>
@@ -742,6 +751,37 @@ export function LearningContextSidebar({
             </div>
           </div>
         </div>
+      </div>
+
+      {/* Card 3b: Brankas Memori (kartu retensi subtopik) + Brankas Pengetahuan */}
+      <div className="space-y-2.5">
+        <MemoryVaultCard
+          vault={vault}
+          onStartActiveRecall={onOpenActiveRecall}
+        />
+        {onOpenVault && (
+          <button
+            type="button"
+            onClick={onOpenVault}
+            title="Buka Brankas Pengetahuan untuk melihat & mengunggah dokumen (PDF/File)"
+            className="w-full flex items-center justify-between gap-2 p-2.5 rounded-xl border border-[#16282d]/10 dark:border-white/10 bg-white dark:bg-[#142327] hover:border-[#2d6a4f]/50 hover:bg-[#fcf9f2] dark:hover:bg-[#192d33] transition-all duration-200 group text-left"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-6 h-6 rounded-lg bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/25 text-[#2d6a4f] dark:text-[#95d5b2] flex items-center justify-center shrink-0">
+                <BookOpen className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <span className="block text-xs font-bold text-[#16282d] dark:text-[#e5ede9]">
+                  Brankas Pengetahuan
+                </span>
+                <span className="block text-[10px] text-[#16282d]/55 dark:text-[#e5ede9]/55">
+                  Unggah dokumen / PDF ke ruang belajar
+                </span>
+              </div>
+            </div>
+            <ArrowUpRight className="w-3.5 h-3.5 shrink-0 text-[#2d6a4f] dark:text-[#95d5b2] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
+          </button>
+        )}
       </div>
 
       {/* Card 4: Pustaka Pemantik Dialektika Cepat */}

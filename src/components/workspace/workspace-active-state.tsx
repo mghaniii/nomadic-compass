@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import type { WorkspaceModuleData } from './types';
 import { ZenFocusQuizModal } from '@/components/horizon/zen-focus-quiz-modal';
-import { ActiveRecallModal } from '@/components/horizon/active-recall-modal';
+import type { ZenQuizMode } from '@/lib/horizon/zen-quiz-types';
 
 interface WorkspaceActiveStateProps {
   moduleData: WorkspaceModuleData;
@@ -35,7 +35,7 @@ export function WorkspaceActiveState({
 }: WorkspaceActiveStateProps) {
   const [submittedSuccess, setSubmittedSuccess] = useState(false);
   const [isQuizOpen, setIsQuizOpen] = useState(false);
-  const [isActiveRecallOpen, setIsActiveRecallOpen] = useState(false);
+  const [quizMode, setQuizMode] = useState<ZenQuizMode>('zen');
   const [quizPassed, setQuizPassed] = useState(false);
   const [showFormulaDetails, setShowFormulaDetails] = useState(false);
   const [checklistState, setChecklistState] = useState<Record<string, boolean>>({});
@@ -144,11 +144,11 @@ export function WorkspaceActiveState({
         ) : (
           <div className="flex flex-col gap-3 pt-1">
             <p className="text-xs text-[#424849] dark:text-[#8ea5a0] leading-relaxed">
-              Dua cara menguji retensi di Modul 03: <strong>Active Recall Subtopik</strong>{' '}
-              (latihan memori — jelaskan tiap subtopik dengan bahasamu sendiri, dinilai AI)
+              Dua cara menguji retensi di Modul 03: <strong>Active Recall</strong>{' '}
+              (kuis 1 soal pilihan ganda per subtopik + 1 esai, maks 12 MCQ)
               dan <strong>Kuis Zen Focus</strong> (asesmen 4 soal: 3 pilihan ganda + 1 esai).
-              Modul 03 baru disahkan setelah Modul 02 (Nglakoni) terverifikasi dan kuis
-              memenuhi ambang kelulusan.
+              Keduanya dinilai AI; Modul 03 baru disahkan setelah Modul 02 (Nglakoni)
+              terverifikasi dan kuis memenuhi ambang kelulusan.
             </p>
             <div className="flex items-center justify-between gap-3 pt-1 flex-wrap">
               {onAudioAnswer ? (
@@ -166,16 +166,22 @@ export function WorkspaceActiveState({
               <div className="ml-auto flex flex-wrap items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsActiveRecallOpen(true)}
+                  onClick={() => {
+                    setQuizMode('active-recall');
+                    setIsQuizOpen(true);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-[#496457]/30 dark:border-[#52b788]/30 bg-white dark:bg-[#152327] px-4 py-2.5 text-xs font-semibold text-[#1b4332] dark:text-[#d1fae5] hover:bg-[#f0f7f2] dark:hover:bg-[#1a2d32] transition-colors cursor-pointer shadow-2xs"
-                  title="Latihan memori per subtopik — bukan bagian penilaian Modul 03"
+                  title="Kuis Active Recall: 1 soal pilihan ganda per subtopik + 1 esai"
                 >
                   <Layers className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
-                  <span>Active Recall Subtopik</span>
+                  <span>Mulai Active Recall</span>
                 </button>
                 <button
                   type="button"
-                  onClick={() => setIsQuizOpen(true)}
+                  onClick={() => {
+                    setQuizMode('zen');
+                    setIsQuizOpen(true);
+                  }}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-[#16282d] dark:bg-[#2d6a4f] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#2c3e43] dark:hover:bg-[#1b4332] transition-colors shadow-2xs cursor-pointer"
                   title="Asesmen 4 soal (3 PG + 1 esai) untuk pengesahan Modul 03"
                 >
@@ -291,6 +297,7 @@ export function WorkspaceActiveState({
       {isQuizOpen && (
         <ZenFocusQuizModal
           isOpen={isQuizOpen}
+          mode={quizMode}
           onClose={handleCloseQuiz}
           topicId={topicId}
           topicTitle={topicTitle}
@@ -300,15 +307,6 @@ export function WorkspaceActiveState({
               setQuizPassed(true);
             }
           }}
-        />
-      )}
-
-      {isActiveRecallOpen && (
-        <ActiveRecallModal
-          isOpen={isActiveRecallOpen}
-          onClose={() => setIsActiveRecallOpen(false)}
-          topicId={topicId}
-          topicTitle={topicTitle}
         />
       )}
     </div>

@@ -118,14 +118,18 @@ async function isNglakoniVerifiedForTopic(
 }
 
 /**
- * GET: Sajikan 3 MCQ + 1 Essay dari bank soal server (tanpa kunci jawaban).
- * Bila bank belum cukup, generate 1 batch lewat AiGateway lalu simpan ke bank.
+ * GET: Sajikan soal kuis dari bank soal server (tanpa kunci jawaban).
+ * - `mode=zen` (default): 3 MCQ + 1 esai.
+ * - `mode=active-recall`: 1 MCQ per subtopik resmi topik (N, maks 12) + 1 esai.
+ * Bila bank belum cukup, generate lewat AiGateway lalu simpan ke bank.
  */
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const requestedTopicId = searchParams.get('topicId');
     const forceRegenerate = searchParams.get('regenerate') === 'true';
+    const mode =
+      searchParams.get('mode') === 'active-recall' ? 'active-recall' : 'zen';
 
     const { dbClient, learnerId } = await getDbAndLearner();
     if (!dbClient || !learnerId) {
@@ -135,17 +139,23 @@ export async function GET(req: Request) {
       );
     }
 
-    const { publicQuiz } = await startZenFocusQuiz({
-      db: dbClient,
-      learnerId,
-      topicId: requestedTopicId,
-      fallbackToLatest: true,
-      forceRegenerate,
-    });
+    const { publicQuiz, isFallback, usedFallbackThisRequest } =
+      await startZenFocusQuiz({
+        db: dbClient,
+        learnerId,
+        topicId: requestedTopicId,
+        mode,
+        // Bila klien menyebutkan topicId secara eksplisit, jangan pernah
+        // diam-diam beralih ke topik lain saat ID itu tidak ditemukan.
+        fallbackToLatest: !requestedTopicId,
+        forceRegenerate,
+      });
 
     return NextResponse.json({
       success: true,
       ...publicQuiz,
+      isFallback,
+      usedFallbackThisRequest,
     });
   } catch (error) {
     if (error instanceof ZenQuizStartError) {
@@ -181,7 +191,8 @@ export async function POST(req: Request) {
     if (
       body.attemptToken !== undefined ||
       body.mcqAnswers !== undefined ||
-      body.essayAnswer !== undefined
+      body.essayAnswer !== undefined ||
+      body.essayAnswers !== undefined
     ) {
       const attemptPayload = verifyZenQuizAttemptToken(body.attemptToken);
       if (!attemptPayload) {
@@ -204,7 +215,9 @@ export async function POST(req: Request) {
       }
 
       const mcqAnswers: unknown[] = Array.isArray(body.mcqAnswers) ? body.mcqAnswers : [];
-      const essayAnswer: string = String(body.essayAnswer || '').trim();
+      const essayAnswers: string[] = Array.isArray(body.essayAnswers)
+        ? body.essayAnswers
+        : [];
 
       const uniqueIds = Array.from(new Set(attemptPayload.itemIds));
       if (uniqueIds.length !== attemptPayload.itemIds.length) {
@@ -241,7 +254,14 @@ export async function POST(req: Request) {
 
       const mcqRows = orderedRows.filter((r) => r.item_type === 'mcq');
       const essayRows = orderedRows.filter((r) => r.item_type === 'essay');
-      if (mcqRows.length !== 3 || essayRows.length !== 1 || mcqAnswers.length !== 3) {
+      if (
+        mcqRows.length < 1 ||
+        mcqRows.length > 12 ||
+        essayRows.length < 1 ||
+        essayRows.length > 5 ||
+        mcqAnswers.length !== mcqRows.length ||
+        essayAnswers.length !== essayRows.length
+      ) {
         return NextResponse.json(
           { success: false, error: 'Struktur attempt kuis tidak valid' },
           { status: 400 }
@@ -276,35 +296,39 @@ export async function POST(req: Request) {
       }
       const validMcqOutcomes = mcqOutcomes as NonNullable<(typeof mcqOutcomes)[number]>[];
 
-      const essayRow = essayRows[0];
-      const essayRubric = parseEssayRubric(essayRow.rubric);
-      if (!essayRubric) {
+      // 1. Grade MCQs deterministik di server (60%)
+      const correctCount = validMcqOutcomes.filter((o) => o.isCorrect).length;
+      const mcqScore = correctCount / mcqRows.length;
+
+      // 2. Evaluate semua essay via AI (40%), fail-closed
+      const essayResults = await Promise.all(
+        essayRows.map((row, idx) =>
+          evaluateZenQuizEssay(row.prompt, parseEssayRubric(row.rubric)?.rubric || '', essayAnswers[idx] || '', { learnerId })
+        )
+      );
+      const essayRubrics = essayRows.map((row) => parseEssayRubric(row.rubric));
+      const allRubricsValid = essayRubrics.every((r) => r !== null);
+      if (!allRubricsValid) {
         return NextResponse.json(
           { success: false, error: 'Data soal esai rusak' },
           { status: 500 }
         );
       }
-
-      // 1. Grade MCQs deterministik di server (60%)
-      const correctCount = validMcqOutcomes.filter((o) => o.isCorrect).length;
-      const mcqScore = correctCount / 3;
-
-      // 2. Evaluate Essay via AI (40%), fail-closed
-      const essayResult = await evaluateZenQuizEssay(
-        essayRow.prompt,
-        essayRubric.rubric,
-        essayAnswer,
-        { learnerId }
+      const essayScores = essayResults.map((r) => r.score);
+      const avgEssayScore =
+        essayScores.reduce((sum, s) => sum + s, 0) / Math.max(1, essayScores.length);
+      const evaluationUnavailable = essayResults.some(
+        (r) => Boolean(r.evaluationUnavailable)
       );
-      const evaluationUnavailable = Boolean(essayResult.evaluationUnavailable);
+      const essayResult = essayResults[0]; // Untuk backward compat di review response
 
       // 3. Composite Weighted Score
       const finalScore = Number(
-        ((mcqScore * 0.6) + (essayResult.score * 0.4)).toFixed(2)
+        ((mcqScore * 0.6) + (avgEssayScore * 0.4)).toFixed(2)
       );
       const isFallbackAttempt =
         validMcqOutcomes.some((o) => o.rubric.origin === 'fallback') ||
-        essayRubric.origin === 'fallback';
+        essayRubrics.some((r) => r?.origin === 'fallback');
       const nglakoniVerified = await isNglakoniVerifiedForTopic(
         dbClient,
         learnerId,
@@ -378,23 +402,22 @@ export async function POST(req: Request) {
             provider: 'deterministic',
           };
         }),
-        (() => {
-          const progress = buildItemProgress(essayRow, essayResult.score);
+        ...essayRows.map((row, idx) => {
+          const rubric = parseEssayRubric(row.rubric);
+          const essayResult = essayResults[idx];
+          const progress = buildItemProgress(row, essayResult.score);
           return {
-            itemId: essayRow.id,
-            subtopic: resolveItemSubtopic(
-              essayRow.subtopic,
-              essayRubric.subtopic
-            ),
+            itemId: row.id,
+            subtopic: resolveItemSubtopic(row.subtopic, rubric?.subtopic),
             chosenIndex: null,
             isCorrect: null,
             score: essayResult.score,
             ...progress,
-            userAnswer: essayAnswer.slice(0, 4000),
+            userAnswer: (essayAnswers[idx] || '').slice(0, 4000),
             feedback: essayResult.feedback,
             provider: evaluationUnavailable ? 'unavailable' : 'gateway',
           };
-        })(),
+        }),
       ];
 
       // 5. Siapkan kartu Active Recall subtopik + agregasi hasil kuis per
@@ -443,7 +466,7 @@ export async function POST(req: Request) {
           p_final_score: finalScore,
           p_passed: passed,
           p_feedback: essayResult.feedback,
-          p_reflection_notes: `${ZEN_QUIZ_REFLECTION_PREFIX} ${essayAnswer}`,
+          p_reflection_notes: `${ZEN_QUIZ_REFLECTION_PREFIX} ${essayAnswers.join('\n')}`,
           p_items: finalizeItems,
           p_subtopics: toRpcSubtopicPayload(subtopicUpdates),
         });
@@ -486,7 +509,7 @@ export async function POST(req: Request) {
         finalScore,
         mcqScore,
         mcqCorrectCount: correctCount,
-        totalMcqs: 3,
+        totalMcqs: mcqRows.length,
         essayResult,
         feedback: essayResult.feedback,
         retentionEstimate: passed ? 1.0 : finalScore,
@@ -508,12 +531,19 @@ export async function POST(req: Request) {
           explanation: o.rubric.explanation,
         })),
         essayReview: {
-          question: essayRow.prompt,
-          keyPoints: essayRubric.sampleKeyPoints,
+          question: essayRows[0]?.prompt,
+          keyPoints: essayRubrics[0]?.sampleKeyPoints ?? [],
           feedback: essayResult.feedback,
           keyStrengths: essayResult.keyStrengths,
           suggestions: essayResult.suggestions,
         },
+        essayReviews: essayRows.map((row, idx) => ({
+          question: row.prompt,
+          keyPoints: essayRubrics[idx]?.sampleKeyPoints ?? [],
+          feedback: essayResults[idx].feedback,
+          keyStrengths: essayResults[idx].keyStrengths,
+          suggestions: essayResults[idx].suggestions,
+        })),
       });
     }
 
