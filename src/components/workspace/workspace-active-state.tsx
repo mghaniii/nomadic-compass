@@ -97,9 +97,9 @@ export function WorkspaceActiveState({
         </div>
       </div>
 
-      {/* Section 1: Studi Kasus Nalar Hermes (Active Recall Dialectic Card) */}
+      {/* Section 1: Studi Kasus Nalar (Active Recall Dialectic Card) */}
       <div className="rounded-2xl border border-[#496457]/30 dark:border-white/10 bg-gradient-to-br from-[#f6f3ec] dark:from-[#152327] via-white dark:via-[#101c1e] to-[#f6f3ec] dark:to-[#152327] p-5 sm:p-6 shadow-xs flex flex-col gap-4">
-        {/* Hermes Avatar & Title Bar */}
+        {/* Avatar & Title Bar */}
         <div className="flex items-center justify-between border-b border-[#ebe8e1] dark:border-white/10 pb-3">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#16282d] dark:bg-[#2d6a4f] text-white shadow-2xs font-bold text-xs shrink-0">
@@ -107,7 +107,7 @@ export function WorkspaceActiveState({
             </div>
             <div className="flex flex-col">
               <span className="text-xs font-bold text-[#16282d] dark:text-[#e5ede9] flex items-center gap-1.5">
-                Hermes • Pamong Sokratis
+                Pamong Sokratis
                 <span className="text-[10px] font-normal text-[#496457] dark:text-[#95d5b2] bg-[#cbead9] dark:bg-[#1b4332] px-2 py-0.2 rounded-full">
                   Heutagogy AI
                 </span>

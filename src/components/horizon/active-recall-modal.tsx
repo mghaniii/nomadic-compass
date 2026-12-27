@@ -386,7 +386,7 @@ export function ActiveRecallModal({
                   </p>
                   <p className="mt-2 text-[11px] leading-relaxed text-[#64748b] dark:text-[#8ea5a0]">
                     Tuliskan penjelasan dengan bahasamu sendiri tanpa melihat
-                    catatan. Hermes menilai pemahaman konseptualmu secara
+                    catatan. AI menilai pemahaman konseptualmu secara
                     langsung.
                   </p>
                 </div>

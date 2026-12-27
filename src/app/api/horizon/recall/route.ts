@@ -289,7 +289,7 @@ export async function POST(req: Request) {
       const correctCount = validMcqOutcomes.filter((o) => o.isCorrect).length;
       const mcqScore = correctCount / 3;
 
-      // 2. Evaluate Essay via Hermes AI (40%), fail-closed
+      // 2. Evaluate Essay via AI (40%), fail-closed
       const essayResult = await evaluateZenQuizEssay(
         essayRow.prompt,
         essayRubric.rubric,

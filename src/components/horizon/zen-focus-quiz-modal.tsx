@@ -238,7 +238,7 @@ export function ZenFocusQuizModal({
                   Modul 03 • Zen Focus Recall
                 </span>
                 <span className="inline-flex items-center px-1.5 py-0.2 rounded-full text-[9px] font-mono font-semibold bg-[#2d6a4f]/10 dark:bg-[#2d6a4f]/20 text-[#2d6a4f] dark:text-[#95d5b2]">
-                  Hermes AI Evaluator
+                  AI Evaluator
                 </span>
               </div>
               <h3 className="text-sm sm:text-base font-bold text-[#16282d] dark:text-[#e5ede9] truncate max-w-md">
@@ -276,7 +276,7 @@ export function ZenFocusQuizModal({
             </div>
             <div>
               <h4 className="text-sm font-bold text-[#16282d] dark:text-[#e5ede9]">
-                Hermes Meracik Soal Zen Focus...
+                Sistem Meracik Soal Zen Focus...
               </h4>
               <p className="text-xs text-[#16282d]/60 dark:text-[#8ea5a0] mt-0.5">
                 Memformulasikan 3 Soal Nalar Pilihan Ganda &amp; 1 Esai Reflektif dari Peta Belajar.
@@ -425,7 +425,7 @@ export function ZenFocusQuizModal({
                     {quizData.questions.essay.question}
                   </h4>
                   <div className="mt-2.5 pt-2.5 border-t border-[#2d6a4f]/15 dark:border-white/10 text-[11px] text-[#16282d]/70 dark:text-[#8ea5a0]">
-                    <span className="font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">Rubrik Hermes: </span>
+                    <span className="font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">Rubrik: </span>
                     {quizData.questions.essay.rubric}
                   </div>
                 </div>
@@ -504,7 +504,7 @@ export function ZenFocusQuizModal({
                       {evaluating ? (
                         <>
                           <Loader2 className="w-4 h-4 animate-spin text-[#95d5b2]" />
-                          <span>Hermes Menilai Retensi...</span>
+                          <span>AI Menilai Retensi...</span>
                         </>
                       ) : (
                         <>
@@ -575,7 +575,7 @@ export function ZenFocusQuizModal({
 
                   <div className="p-3.5 rounded-2xl bg-[#fcf9f2] dark:bg-[#142327] border border-[#16282d]/08 dark:border-white/10 space-y-1">
                     <span className="text-[10px] font-bold text-[#16282d]/50 dark:text-[#8ea5a0] uppercase tracking-wider block">
-                      Esai Hermes (40%)
+                      Esai (40%)
                     </span>
                     <div className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
                       {Math.round((result.essayResult?.score ?? 0) * 100)}% Evaluasi
@@ -586,11 +586,11 @@ export function ZenFocusQuizModal({
                   </div>
                 </div>
 
-                {/* Hermes Feedback Box */}
+                {/* Feedback Box */}
                 <div className="rounded-2xl border border-[#2d6a4f]/20 dark:border-white/10 bg-[#2d6a4f]/05 dark:bg-[#152327] p-4 max-w-lg mx-auto text-left space-y-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-[#2d6a4f] dark:text-[#95d5b2]">
                     <Sparkles className="w-3.5 h-3.5" />
-                    <span>Catatan Reflektif Pamong Hermes:</span>
+                    <span>Catatan Reflektif Pamong:</span>
                   </div>
                   <p className="text-xs text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed italic">
                     &ldquo;{result.feedback || result.essayResult?.feedback}&rdquo;
@@ -726,7 +726,7 @@ export function ZenFocusQuizModal({
                     )}
                     <div>
                       <span className="text-[10px] font-bold text-[#16282d]/60 dark:text-[#8ea5a0] uppercase tracking-wider block mb-1">
-                        Feedback Hermes:
+                        Feedback:
                       </span>
                       <p className="text-[11px] text-[#16282d]/80 dark:text-[#e5ede9] leading-relaxed">
                         {result.essayReview?.feedback ||
