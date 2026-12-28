@@ -62,6 +62,15 @@ export interface GenerateZenQuizOptions {
    * subtopik pada daftar ini. Bila kosong, perilaku lama (3 MCQ) dipertahankan.
    */
   targetSubtopics?: string[];
+  /**
+   * Scope bank Active Recall:
+   * - 'subtopic': 1 MCQ per targetSubtopics + esai bertag subtopik resmi.
+   * - 'topic': soal umum sesuai topicTitle, tanpa kewajiban 1:1 per subtopik.
+   * Mode Zen mengabaikan opsi ini agar perilakunya tidak berubah.
+   */
+  scope?: 'subtopic' | 'topic';
+  /** Batas absolut (epoch ms) untuk seluruh batch generator; mencegah request di-cancel serverless. */
+  deadlineMs?: number;
   /** Nonce per permintaan agar AI dipaksa menghasilkan soal bervariasi pada setiap regenerasi ("Acak Soal Baru"). */
   requestNonce?: string;
 }
@@ -450,6 +459,7 @@ export async function generateZenQuiz(
     .filter(Boolean)
     .slice(0, 12);
   const onePerSubtopic = targetSubtopics.length > 0;
+  const isTopicGeneral = !onePerSubtopic && options.scope === 'topic';
   const mcqTargetCount = onePerSubtopic ? targetSubtopics.length : 3;
   const essayTargetCount = onePerSubtopic ? 5 : 1;
 
@@ -475,9 +485,11 @@ ${
       .map((s) => (typeof s === 'string' ? normalizeSubtopicLabel(s) : ''))
       .filter(Boolean)
       .slice(0, 12);
-    const validationAllowedSubtopics = onePerSubtopic
-      ? targetSubtopics
-      : officialSubtopics;
+    const validationAllowedSubtopics = isTopicGeneral
+      ? []
+      : onePerSubtopic
+        ? targetSubtopics
+        : officialSubtopics;
 
     const officialListBlock =
       officialSubtopics.length > 0
@@ -486,7 +498,11 @@ ${
     const targetListBlock = targetSubtopics
       .map((s, idx) => `${idx + 1}. ${s}`)
       .join('\n');
-    const promptListBlock = onePerSubtopic ? targetListBlock : officialListBlock;
+    const promptListBlock = isTopicGeneral
+      ? `- Fokus utama: ${normalizeSubtopicLabel(topicTitle) || 'Topik aktif'} (belum ada area materi yang dinyatakan beres)`
+      : onePerSubtopic
+        ? targetListBlock
+        : officialListBlock;
 
     const variationBlock = requestNonce
       ? `
@@ -494,7 +510,14 @@ VARIASI PERCOBAAN (id permintaan: ${requestNonce}):
 Ini adalah percobaan membuat soal yang berbeda untuk topik yang sama. Buat soal yang TIDAK SAMA dengan soal kuis yang sudah ada. Ganti skenario, contoh kasus, dan cara menjelaskan agar soalnya tidak duplikat dengan soal yang sudah tersimpan.`
       : '';
 
-    const mcqRuleBlock = onePerSubtopic
+    const mcqRuleBlock = isTopicGeneral
+      ? `1. Buat TEPAT ${mcqTargetCount} soal Pilihan Ganda (MCQ) dalam BAHASA INDONESIA yang menguji pemahaman umum topik "${topicTitle}":
+   - Belum ada area materi/subtopik yang dinyatakan selesai diuji, jadi jangan berasumsi subtopik tertentu sudah dikuasai.
+   - Uji konsep inti topik secara menyeluruh dengan tingkat kesulitan bervariasi (konsep dasar, analisis skenario, aplikasi praktis).
+   - Setiap soal harus memiliki 4 opsi (A, B, C, D) dalam Bahasa Indonesia.
+   - correctIndex bernilai 0, 1, 2, atau 3.
+   - Sertakan penjelasan dalam Bahasa Indonesia (alasan mengapa jawaban tersebut benar).`
+      : onePerSubtopic
       ? `1. Buat TEPAT ${mcqTargetCount} soal Pilihan Ganda (MCQ) dalam BAHASA INDONESIA, SATU soal untuk SETIAP subtopik berikut:
 ${targetListBlock}
    - Setiap subtopik pada daftar di atas WAJIB diwakili oleh TEPAT satu soal; field "subtopic" harus persis sama dengan teks subtopik tersebut.
@@ -511,7 +534,12 @@ ${targetListBlock}
    - Sertakan penjelasan dalam Bahasa Indonesia (alasan mengapa jawaban tersebut benar).`;
 
 
-    const essayRuleBlock = onePerSubtopic
+    const essayRuleBlock = isTopicGeneral
+      ? `2. Buat TEPAT 1 soal Esai Skenario Pendek dalam BAHASA INDONESIA tentang topik "${topicTitle}" secara umum:
+   - Pertanyaan terbuka yang menuntut pembelajar menjelaskan pemahamannya sendiri dengan kata-katanya sendiri.
+   - Jangan mengarah pada subtopik tertentu yang belum dinyatakan selesai diuji.
+   - Sertakan rubrik penilaian yang jelas dan 2-3 contoh poin kunci dalam Bahasa Indonesia.`
+      : onePerSubtopic
       ? `2. Buat TEPAT ${essayTargetCount} soal Esai Skenario Pendek dalam BAHASA INDONESIA:
    - Setiap esai adalah pertanyaan terbuka yang menuntut pembelajar menjelaskan pemahaman mereka sendiri dengan kata-kata mereka sendiri.
    - Setiap esai WAJIB memiliki field "subtopic" yang dipilih dari daftar subtopik resmi di atas; buat subtopik yang berbeda antar esai bila memungkinkan.
@@ -527,8 +555,9 @@ ${targetListBlock}
       "question": "<pertanyaan dalam Bahasa Indonesia>",
       "options": ["<opsi A>", "<opsi B>", "<opsi C>", "<opsi D>"],
       "correctIndex": ${idx % 4},
-      "explanation": "<penjelasan dalam Bahasa Indonesia>",
-      "subtopic": "<pilih persis dari daftar subtopik resmi>"
+      "explanation": "<penjelasan dalam Bahasa Indonesia>"${
+        isTopicGeneral ? "" : `,\n      "subtopic": "<pilih persis dari daftar subtopik resmi>"`
+      }
     }`;
     }).join(',\n');
 
@@ -537,8 +566,9 @@ ${targetListBlock}
       "id": "essay-${idx + 1}",
       "question": "<pertanyaan esai dalam Bahasa Indonesia>",
       "rubric": "<rubrik penilaian dalam Bahasa Indonesia>",
-      "sampleKeyPoints": ["<contoh poin kunci 1>", "<contoh poin kunci 2>"],
-      "subtopic": "<pilih persis dari daftar subtopik resmi>"
+      "sampleKeyPoints": ["<contoh poin kunci 1>", "<contoh poin kunci 2>"]${
+        isTopicGeneral ? "" : `,\n      "subtopic": "<pilih persis dari daftar subtopik resmi>"`
+      }
     }`;
     }).join(',\n');
 
@@ -566,10 +596,16 @@ ${mcqRuleBlock}
 
 ${essayRuleBlock}
 
-3. TAGGING SUBTOPIK:
+${
+      isTopicGeneral
+        ? `3. TAGGING SUBTOPIK:
+   - Ini adalah soal umum topik: JANGAN mengisi field "subtopic" (hilangkan field tersebut atau isi null).
+   - Jangan menyebut subtopik tertentu sebagai area yang sudah dikuasai.`
+        : `3. TAGGING SUBTOPIK:
    - Setiap MCQ dan esai WAJIB memiliki field "subtopic" yang PERSIS sama dengan salah satu teks pada DAFTAR SUBTOPIK RESMI TOPIK di atas (termasuk kapitalisasi & tanda baca).
    - Pilih subtopik yang benar-benar diuji oleh isi soal tersebut; jangan menyalin subtopik yang sama untuk semua soal bila soal menguji konsep berbeda.
-   - Jangan mengarang nama subtopik baru di luar daftar.
+   - Jangan mengarang nama subtopik baru di luar daftar.`
+    }
 
 Format Output WAJIB JSON murni tanpa markdown, tanpa backticks, dengan struktur:
 {
@@ -597,9 +633,11 @@ ${essayJsonExample}
           ? 1500
           : Math.min(600 + 300 * mcqTargetCount + 400 * essayTargetCount, 4500),
       temperature: 0.3,
-      // FreeLLMAPI router dapat me-roll beberapa upstream sebelum menjawab;
-      // 25s terlalu ketat dan memotong upstream yang masih valid.
-      timeoutMs: 40_000,
+      // Batang waktu per panggilan + sisa shared deadline lintas batch.
+      // FreeLLMAPI adapter sendiri melakukan eskalasi auto → auto:fast bila lambat.
+      timeoutMs: options.deadlineMs
+        ? Math.max(4_000, Math.min(22_000, options.deadlineMs - Date.now()))
+        : 22_000,
       preferredProvider: 'groq',
       learnerId: options.learnerId ?? null,
     });
@@ -638,7 +676,12 @@ ${essayJsonExample}
             expectedEssayCount: essayTargetCount,
             requireEachSubtopic: true,
           }
-        : { expectedEssayCount: 1 }
+        : isTopicGeneral
+          ? {
+              expectedMcqCount: mcqTargetCount,
+              expectedEssayCount: essayTargetCount,
+            }
+          : { expectedEssayCount: 1 }
     );
     if (!sanitized) {
       return buildFallbackQuiz(

@@ -266,7 +266,7 @@ export async function ensureSubtopicRecallCards(
   db: SupabaseClient,
   learnerId: string,
   topic: ActiveRecallTopicInput | null | undefined,
-  options: { nowMs?: number; extraSubtopics?: string[] } = {}
+  options: { nowMs?: number; extraSubtopics?: string[]; throwOnFetchError?: boolean } = {}
 ): Promise<ActiveRecallCardRow[]> {
   if (!topic?.id) return [];
   const nowMs = options.nowMs ?? Date.now();
@@ -288,7 +288,12 @@ export async function ensureSubtopicRecallCards(
   }
 
   const existing = await fetchSubtopicCards(db, learnerId, topic.id);
-  if (existing === null) return [];
+  if (existing === null) {
+    if (options.throwOnFetchError) {
+      throw new Error(`Gagal mengambil kartu Active Recall untuk topik ${topic.id}`);
+    }
+    return [];
+  }
 
   const existingKeys = new Set<string>();
   const existingHashes = new Set<string>();

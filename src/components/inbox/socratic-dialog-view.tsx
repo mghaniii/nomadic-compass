@@ -35,6 +35,7 @@ import type {
   ActiveRecallCardListResponse,
   ActiveRecallCardPublic,
 } from '@/lib/horizon/active-recall-types';
+import { normalizeSubtopicKey } from '@/lib/horizon/zen-quiz-bank';
 import {
   LearningContextSidebar,
   type HermesStatusData,
@@ -60,8 +61,17 @@ const BrainKnowledgeVaultDrawer = dynamic(
 function mapCardsToVaultSummary(
   data: Pick<ActiveRecallCardListResponse, 'cards' | 'topicId'> & {
     counts?: { due?: number };
-  }
+  },
+  coveredSubtopics?: string[] | null
 ): MemoryVaultSummary {
+  const coveredKeys =
+    coveredSubtopics == null
+      ? null
+      : new Set(
+          coveredSubtopics
+            .map((s) => normalizeSubtopicKey(s))
+            .filter((k) => k.length > 0)
+        );
   const toItem = (
     card: ActiveRecallCardPublic,
     category: 'preserved' | 'fading'
@@ -71,6 +81,10 @@ function mapCardsToVaultSummary(
     retentionPercent: card.retentionPercent,
     category,
     topicId: data.topicId ?? null,
+    isCovered:
+      coveredKeys == null
+        ? undefined
+        : coveredKeys.has(normalizeSubtopicKey(card.subtopic || card.prompt)),
     isDue: card.isDue,
   });
   const preservedItems = data.cards
@@ -554,6 +568,9 @@ export function SocraticDialogView({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const currentFetchTopicRef = useRef<string | null>(null);
   const isMountedRef = useRef<boolean>(true);
+  const isSwitchingTopicRef = useRef<boolean>(false);
+  const lastDialogueVersionRef = useRef<number | null>(null);
+  const lastMessageFingerprintRef = useRef<string | null>(null);
 
   const handleScroll = useCallback(() => {
     if (!scrollRef.current) return;
@@ -571,6 +588,12 @@ export function SocraticDialogView({
       isMountedRef.current = false;
     };
   }, []);
+
+  // Sinkronkan ref agar interval background selalu baca nilai terbaru,
+  // menghindari stale closure di setInterval 4 detik.
+  useEffect(() => {
+    isSwitchingTopicRef.current = isSwitchingTopic;
+  }, [isSwitchingTopic]);
 
   // Sync selectedTopicId when initialTopicId prop changes (deep link navigation)
   useEffect(() => {
@@ -605,7 +628,11 @@ export function SocraticDialogView({
   }, []);
 
   // Fetch unified memory stream from server (syncing WhatsApp & Web messages)
-  const fetchHistory = async (targetTopicId?: string, signal?: AbortSignal) => {
+  const fetchHistory = async (
+    targetTopicId?: string,
+    signal?: AbortSignal,
+    poll = false
+  ) => {
     // Selalu gunakan topicId yang eksplisit — jangan pernah biarkan server memilih topik sendiri
     const resolvedTopicId = targetTopicId ?? selectedTopicId;
     if (!resolvedTopicId) {
@@ -650,9 +677,12 @@ export function SocraticDialogView({
     currentFetchTopicRef.current = resolvedTopicId;
 
     try {
-      const res = await fetch(`/api/horizon/chat?topicId=${resolvedTopicId}`, {
-        signal,
-      });
+      const res = await fetch(
+        `/api/horizon/chat?topicId=${resolvedTopicId}${poll ? '&poll=1' : ''}`,
+        {
+          signal,
+        }
+      );
       if (!isMountedRef.current) return;
       if (
         typeof window !== 'undefined' &&
@@ -680,7 +710,11 @@ export function SocraticDialogView({
       const json = await res.json();
       if (!isMountedRef.current) return;
 
+      // Mode poll=1 jangan overwrite availableTopics client (server mengembalikan
+      // [] karena lewati query daftar topics). Hanya set saat full fetch atau
+      // bila server benar-benar mengirim data.
       if (
+        !poll &&
         json?.data?.availableTopics &&
         Array.isArray(json.data.availableTopics)
       ) {
@@ -697,22 +731,26 @@ export function SocraticDialogView({
       }
       if (json?.data?.messages && Array.isArray(json.data.messages)) {
         const serverMessages = json.data.messages as DialogMessage[];
-        setMessages((prev) => {
-          if (
-            prev.length === serverMessages.length &&
-            prev[prev.length - 1]?.id ===
-              serverMessages[serverMessages.length - 1]?.id
-          ) {
-            return prev;
+        const dialogueVersion = Number(json.data?.evaluation?.dialogueVersion || 0);
+        const firstId = serverMessages[0]?.id ?? '';
+        const lastId = serverMessages[serverMessages.length - 1]?.id ?? '';
+        const fingerprint = `${resolvedTopicId}-${dialogueVersion}-${serverMessages.length}-${firstId}-${lastId}`;
+
+        // Skip update UI + localStorage bila fingerprint dan dialogueVersion tidak berubah.
+        if (
+          fingerprint !== lastMessageFingerprintRef.current ||
+          dialogueVersion !== lastDialogueVersionRef.current
+        ) {
+          lastMessageFingerprintRef.current = fingerprint;
+          lastDialogueVersionRef.current = dialogueVersion;
+          setMessages(serverMessages);
+          try {
+            const cacheKey = getMessagesKey(resolvedTopicId);
+            if (cacheKey)
+              localStorage.setItem(cacheKey, JSON.stringify(serverMessages));
+          } catch {
+            // Ignored
           }
-          return serverMessages;
-        });
-        try {
-          const cacheKey = getMessagesKey(resolvedTopicId);
-          if (cacheKey)
-            localStorage.setItem(cacheKey, JSON.stringify(serverMessages));
-        } catch {
-          // Ignored
         }
       }
     } catch (err: unknown) {
@@ -742,7 +780,9 @@ export function SocraticDialogView({
       const json = await res.json();
       if (!isMountedRef.current) return;
       if (json?.success && Array.isArray(json.cards)) {
-        setVault(mapCardsToVaultSummary(json));
+        setVault(
+          mapCardsToVaultSummary(json, activeTopic?.coveredSubtopics ?? null)
+        );
       }
     } catch {
       // Brankas memori bersifat pelengkap; kegagalan jaringan tidak memblokir dialog.
@@ -871,16 +911,30 @@ export function SocraticDialogView({
     void fetchHistory(selectedTopicId ?? undefined, abortController.signal);
     void refreshVault(selectedTopicId ?? undefined);
 
-    // Background sync interval — hanya jalan jika ada topicId aktif, tidak sedang transisi, dan mounted
+    // Reset fingerprint refs saat topik berubah agar pesan msg-init topik baru
+    // tidak dianggap sama dengan topik lama (fingerprint termasuk topicId).
+    lastMessageFingerprintRef.current = null;
+    lastDialogueVersionRef.current = null;
+
+    // Background sync interval — hanya jalan jika ada topicId aktif, tidak sedang transisi, dan mounted.
+    // Mode poll=1 (ringan) untuk background sync tiap 4 detik; variabel lokal pollInFlight mencegah
+    // request menumpuk saat koneksi lambat (dibersihkan bersama effect saat topik berubah).
+    let pollInFlight = false;
     const timer = setInterval(() => {
       if (
         typeof document !== 'undefined' &&
         !document.hidden &&
         selectedTopicId &&
-        !isSwitchingTopic &&
-        isMountedRef.current
+        !isSwitchingTopicRef.current &&
+        isMountedRef.current &&
+        !pollInFlight
       ) {
-        void fetchHistory(selectedTopicId, abortController.signal);
+        pollInFlight = true;
+        void fetchHistory(selectedTopicId, abortController.signal, true).finally(
+          () => {
+            pollInFlight = false;
+          }
+        );
       }
     }, 4000);
 

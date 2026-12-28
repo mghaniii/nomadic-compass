@@ -1,6 +1,6 @@
 "use client";
 
-import { memo, useEffect, useState, useCallback, useRef } from "react";
+import { memo, useEffect, useState, useCallback, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import {
@@ -22,6 +22,8 @@ import {
   AlertTriangle,
   Copy,
   Check,
+  CheckCircle2,
+  Circle,
   ChevronDown,
   ChevronUp,
 } from "lucide-react";
@@ -473,8 +475,70 @@ export const BrainKnowledgeVaultDrawer = memo(function BrainKnowledgeVaultDrawer
     []
   );
 
-  const fadingItems = vault?.fadingItems ?? [];
+  const fadingItems = useMemo(() => vault?.fadingItems ?? [], [vault?.fadingItems]);
   const fadingCount = vault?.fadingCount ?? fadingItems.length;
+  const [expandedTopicIds, setExpandedTopicIds] = useState<Record<string, boolean>>({});
+
+  const toggleTopicGroup = useCallback((key: string) => {
+    setExpandedTopicIds((prev) => ({ ...prev, [key]: !prev[key] }));
+  }, []);
+
+  const groupedFadingItems = useMemo(() => {
+    const groups = new Map<string, {
+      key: string;
+      topicId: string | null;
+      topicTitle: string;
+      items: typeof fadingItems;
+    }>();
+    for (const item of fadingItems) {
+      const key = item.topicId || "__general__";
+      let group = groups.get(key);
+      if (!group) {
+        group = {
+          key,
+          topicId: item.topicId ?? null,
+          topicTitle: item.topicTitle?.trim() || "Materi Umum",
+          items: [],
+        };
+        groups.set(key, group);
+      }
+      group.items.push(item);
+    }
+    return Array.from(groups.values())
+      .map((group) => {
+        const items = [...group.items].sort(
+          (a, b) => a.retentionPercent - b.retentionPercent
+        );
+        const lowestRetention = items[0]?.retentionPercent ?? 0;
+        const averageRetention = Math.round(
+          items.reduce((sum, i) => sum + i.retentionPercent, 0) / Math.max(1, items.length)
+        );
+        return { ...group, items, lowestRetention, averageRetention };
+      })
+      .sort((a, b) => a.lowestRetention - b.lowestRetention);
+  }, [fadingItems]);
+
+  const getRetentionTone = (percent: number) => {
+    if (percent < 50) {
+      return {
+        bar: "bg-[#c85a32]",
+        dot: "bg-[#c85a32]",
+        badge: "bg-[#fee2e2]/85 text-[#991b1b] border-[#fecaca]",
+      };
+    }
+    if (percent < 60) {
+      return {
+        bar: "bg-[#d97706]",
+        dot: "bg-[#d97706]",
+        badge: "bg-[#fef3c7]/90 text-[#92400e] border-[#fde68a]",
+      };
+    }
+    return {
+      bar: "bg-[#d9a441]",
+      dot: "bg-[#d9a441]",
+      badge: "bg-[#f9efd8] text-[#8f5500] border-[#ead9b4]",
+    };
+  };
 
   const handleSelectTopic = useCallback(
     (item: { id: string; conceptTitle: string; topicId?: string | null }) => {
@@ -827,26 +891,28 @@ export const BrainKnowledgeVaultDrawer = memo(function BrainKnowledgeVaultDrawer
             )}
           </section>
 
-          {/* Widget 2: Materi Memudar (retensi < 70%) */}
+          {/* Widget 2: Perlu Active Recall — dikelompokkan per topik */}
           <section className="space-y-3">
             <div className="space-y-1">
-              <div className="inline-flex items-center gap-1.5 bg-[#fef3c7]/70 text-[#92400e] border border-[#fde68a] px-2.5 py-1 rounded-md text-xs font-semibold">
+              <div className="inline-flex items-center gap-1.5 bg-[#fef3c7]/70 text-[#92400e] border border-[#fde68a] px-2.5 py-1 rounded-full text-xs font-semibold">
                 <CloudFog className="w-3.5 h-3.5 text-[#92400e]" />
-                <span>Perlu Active Recall ({fadingCount} Topik Memudar)</span>
+                <span>Perlu Active Recall ({fadingCount} Subtopik)</span>
               </div>
               <p className="text-[11.5px] text-[#6b7c80] leading-relaxed pl-0.5">
-                Daftar materi yang perlu di-Active Recall: retensi{" "}
-                <span className="font-semibold text-[#c85a32]">R &lt; 70%</span>. Materi dengan{" "}
-                <span className="font-semibold text-[#c85a32]">R &lt; 60%</span> berada di zona
+                Subtopik dengan retensi{" "}
+                <span className="font-semibold text-[#c85a32]">R &lt; 70%</span>, dikelompokkan
+                per topik. <span className="font-semibold text-[#c85a32]">R &lt; 60%</span> =
                 Memory Fog.
+              </p>
+              <p className="text-[10px] text-[#6b7c80] leading-relaxed pl-0.5 mt-0.5">
+                Baris redup = subtopik belum selesai diuji (belum jadi bahan soal Active Recall).
               </p>
             </div>
 
-            {/* Fading Topic Cards */}
-            {fadingItems.length === 0 ? (
-              <div className="p-4 rounded-xl border border-dashed border-[#d2cbc0] bg-white/70 text-center">
+            {groupedFadingItems.length === 0 ? (
+              <div className="p-5 rounded-2xl border border-dashed border-[#d2cbc0] bg-white/70 text-center">
                 <p className="text-xs font-semibold text-[#16282d]">
-                  Belum ada materi yang memudar.
+                  Belum ada subtopik yang memudar.
                 </p>
                 <p className="text-[11px] text-[#6b7c80] mt-1">
                   Semua materi tercatat masih terjaga atau belum memiliki data retensi.
@@ -854,90 +920,134 @@ export const BrainKnowledgeVaultDrawer = memo(function BrainKnowledgeVaultDrawer
               </div>
             ) : (
               <div className="space-y-3">
-                {fadingItems.map((item, index) => {
-                const isCritical = item.retentionPercent < 50;
-                return (
-                  <article
-                    key={item.id}
-                    className="p-4 rounded-xl border border-dashed border-[#d2cbc0] bg-white/90 shadow-xs transition hover:border-[#bdb5a7]"
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-[#8a7f73]">
-                          {index === 0 ? "Prioritas Segera" : "Kritis Hari Ini"}
-                        </span>
-                        <h3 className="text-xs font-bold text-[#1b2d31] mt-0.5">
-                          {index + 1}. {cleanVaultConceptTitle(item.conceptTitle)}
-                        </h3>
-                      </div>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap border ${
-                          isCritical
-                            ? "bg-[#fee2e2]/80 text-[#991b1b] border-[#fecaca]"
-                            : "bg-[#fef3c7]/90 text-[#92400e] border-[#fde68a]"
-                        }`}
+                {groupedFadingItems.map((group, index) => {
+                  const isExpanded = Boolean(expandedTopicIds[group.key]);
+                  const tone = getRetentionTone(group.lowestRetention);
+                  const representative = group.items[0];
+                  return (
+                    <article
+                      key={group.key}
+                      className="rounded-2xl border border-[#e5e0d6] bg-white shadow-xs overflow-hidden transition-colors hover:border-[#d5cfc2]"
+                    >
+                      {/* Header topik: nomor, nama topik, cakupan subtopik, status, collapse */}
+                      <button
+                        type="button"
+                        onClick={() => toggleTopicGroup(group.key)}
+                        aria-expanded={isExpanded}
+                        className="w-full flex items-center gap-2.5 px-3.5 py-3 bg-[#faf8f3] hover:bg-[#f4f0e7] transition-colors text-left cursor-pointer"
                       >
+                        <span className="shrink-0 w-6 h-6 rounded-lg bg-white border border-[#e5e0d6] text-[10px] font-bold tabular-nums text-[#6b7c80] flex items-center justify-center">
+                          {index + 1}
+                        </span>
+                        <span className="min-w-0 flex-1 space-y-0.5">
+                          <span className="block text-[13px] font-bold text-[#16282d] leading-snug break-words">
+                            {group.topicTitle}
+                          </span>
+                          <span className="block text-[10.5px] text-[#6b7c80]">
+                            {group.items.length} subtopik perlu diulas &middot; terendah{" "}
+                            <span className="font-semibold tabular-nums">
+                              {group.lowestRetention}%
+                            </span>
+                          </span>
+                        </span>
                         <span
-                          className={`w-1.5 h-1.5 rounded-full ${
-                            isCritical ? "bg-[#ef4444] animate-pulse" : "bg-[#f59e0b]"
-                          }`}
-                        />
-                        Ingatan: {item.retentionPercent}% (Pudar)
-                      </span>
-                    </div>
-
-                    {/* Retention Decay Bar */}
-                    <div className="mt-3">
-                      <div className="flex justify-between text-[10px] text-[#6b7c80] mb-1 font-mono">
-                        <span>Kurva Ebbinghaus Hari ke-{index + 2}</span>
-                        <span
-                          className={`font-semibold ${
-                            isCritical ? "text-[#991b1b]" : "text-[#92400e]"
-                          }`}
+                          className={`shrink-0 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums border ${tone.badge}`}
                         >
-                          {item.retentionPercent}% Stabil
+                          <span className={`w-1.5 h-1.5 rounded-full ${tone.dot}`} />
+                          {group.averageRetention}%
                         </span>
-                      </div>
-                      <div className="w-full bg-[#eae5d9] h-1.5 rounded-full overflow-hidden">
-                        <div
-                          className={`h-full rounded-full ${
-                            isCritical ? "bg-[#c85a32]" : "bg-[#d97706]"
+                        <ChevronDown
+                          className={`w-4 h-4 shrink-0 text-[#8a7f73] transition-transform duration-200 ${
+                            isExpanded ? "" : "-rotate-90"
                           }`}
-                          style={{ width: `${Math.min(100, item.retentionPercent)}%` }}
                         />
-                      </div>
-                    </div>
-
-                    {/* 2 Action Buttons Grid: Kuis Zen Focus & Dialog Sokratis Web */}
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3.5">
-                      <button
-                        type="button"
-                        onClick={() => handleSelectTopic(item)}
-                        className="w-full bg-[#16282d] hover:bg-[#253d44] active:bg-[#16282d] text-white text-xs py-2 px-2.5 rounded-lg font-semibold flex items-center justify-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-                        title="Buka Kuis Active Recall (1 MCQ per subtopik + 1 Esai) di Web"
-                      >
-                        <Brain className="w-3.5 h-3.5 text-[#cbead9] shrink-0" />
-                        <span>Mulai Active Recall</span>
                       </button>
 
-                      <button
-                        type="button"
-                        onClick={() => handleOpenSocratic(item)}
-                        className="w-full border border-[#16282d]/20 bg-white hover:bg-[#f6f3ec] active:bg-[#edeae1] text-[#16282d] text-xs py-2 px-2.5 rounded-lg font-semibold flex items-center justify-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
-                        title="Tanya & Jawab Langsung Bersama Hermes AI Agent Nous Research"
-                      >
-                        <Compass className="w-3.5 h-3.5 text-[#2d6a4f] shrink-0" />
-                        <span>Dialog Sokratis Web</span>
-                      </button>
-                    </div>
-                  </article>
-                );
-              })}
+                      {isExpanded && (
+                        <div className="px-2 pt-1.5 pb-2">
+                          {/* Baris subtopik: tanpa garis pemisah tegas, tonal hover */}
+                          <div className="space-y-0.5">
+                            {group.items.map((item) => {
+                              const itemTone = getRetentionTone(item.retentionPercent);
+                              const isCovered = item.isCovered === true;
+                              return (
+                                <div
+                                  key={item.id}
+                                  className={`flex items-center gap-2.5 rounded-xl px-2.5 py-2 hover:bg-[#f6f3ec] transition-colors ${
+                                    !isCovered ? 'opacity-55' : ''
+                                  }`}
+                                  title={
+                                    !isCovered
+                                      ? 'Belum selesai diuji — belum jadi bahan soal Active Recall'
+                                      : undefined
+                                  }
+                                >
+                                  <span className="w-5 h-5 shrink-0 flex items-center justify-center">
+                                    {isCovered ? (
+                                      <CheckCircle2 className="w-3 h-3 text-[#2d6a4f]" />
+                                    ) : (
+                                      <Circle
+                                        className="w-3 h-3 text-[#8a7f73]"
+                                        strokeWidth={1.5}
+                                        fill="none"
+                                      />
+                                    )}
+                                  </span>
+                                  <span
+                                    title={cleanVaultConceptTitle(item.conceptTitle)}
+                                    className={`min-w-0 flex-1 text-[12px] font-medium truncate ${!isCovered ? 'text-[#6b7c80]' : 'text-[#424849]'}`}
+                                  >
+                                    {cleanVaultConceptTitle(item.conceptTitle)}
+                                  </span>
+                                  <span className="w-10 h-1.5 rounded-full bg-[#eae5d9] overflow-hidden shrink-0">
+                                    <span
+                                      className={`block h-full rounded-full ${itemTone.bar}`}
+                                      style={{
+                                        width: `${Math.min(100, item.retentionPercent)}%`,
+                                      }}
+                                    />
+                                  </span>
+                                  <span
+                                    className={`shrink-0 px-2 py-0.5 rounded-full text-[10.5px] font-semibold tabular-nums border ${itemTone.badge}`}
+                                  >
+                                    {item.retentionPercent}%
+                                  </span>
+                                </div>
+                              );
+                            })}
+                          </div>
+
+                          {/* Aksi per topik */}
+                          <div className="flex items-center gap-2 px-1 pt-2 pb-0.5 mt-1 border-t border-[#f0ece3]">
+                            <button
+                              type="button"
+                              onClick={() => handleSelectTopic(representative)}
+                              className="flex-1 bg-[#16282d] hover:bg-[#253d44] active:bg-[#16282d] text-white text-[11.5px] py-2 px-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              title="Buka Kuis Active Recall untuk topik ini (1 MCQ per subtopik yang sudah dicoret + 5 esai; bila belum ada subtopik beres: 3 MCQ + 1 esai umum topik)"
+                            >
+                              <Brain className="w-3.5 h-3.5 text-[#cbead9] shrink-0" />
+                              <span>Mulai Active Recall</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleOpenSocratic(representative)}
+                              className="border border-[#16282d]/15 bg-[#faf8f3] hover:bg-[#f0ece3] text-[#16282d] text-[11.5px] py-2 px-3 rounded-xl font-semibold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              title="Tanya & Jawab Langsung Bersama Hermes AI Agent Nous Research"
+                            >
+                              <Compass className="w-3.5 h-3.5 text-[#2d6a4f] shrink-0" />
+                              <span>Dialog Sokratis</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </article>
+                  );
+                })}
               </div>
             )}
 
             {/* Micro Spaced Repetition Prompt */}
-            <div className="p-3 rounded-lg bg-[#efece3]/70 border border-[#e2ddd3] flex items-start gap-2.5">
+            <div className="p-3 rounded-xl bg-[#efece3]/70 border border-[#e2ddd3] flex items-start gap-2.5">
               <Lightbulb className="w-4 h-4 text-[#793019] shrink-0 mt-0.5" />
               <p className="text-[11px] text-[#475a5e] leading-snug">
                 <strong className="font-semibold text-[#16282d]">Tips Neurosains:</strong> Spaced

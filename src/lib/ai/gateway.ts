@@ -38,6 +38,15 @@ import {
 // menyikat kuota pembelajar dengan cadangan yang berlebihan.
 const USER_QUOTA_RESERVE_DEFAULT = 1200;
 
+/**
+ * Anggaran wall-clock seluruh failover dalam satu panggilan AiGateway.
+ * Mencegah 5 provider lambat berurutan melewati batas waktu serverless
+ * (mis. 60s di Vercel Hobby) sehingga respons di-cancel sebelum fallback.
+ */
+const DEFAULT_GATEWAY_WALL_CLOCK_MS = 45_000;
+const MIN_PROVIDER_ATTEMPT_MS = 2_000;
+const GRACEFUL_FALLBACK_RESERVE_MS = 1_500;
+
 export class AllAiProvidersFailedError extends Error {
   public readonly errors: Record<string, string>;
 
@@ -114,6 +123,16 @@ export class AiGateway {
     const candidates = this.getEligibleProviders(capability, options.preferredProvider);
 
     const failureDetails: Record<string, string> = {};
+    const envBudget = Number(process.env.AI_GATEWAY_WALL_CLOCK_MS);
+    const wallClockBudget = Math.max(
+      5_000,
+      Math.min(
+        options.timeoutMs ?? DEFAULT_GATEWAY_WALL_CLOCK_MS,
+        Number.isFinite(envBudget) && envBudget > 0 ? envBudget : DEFAULT_GATEWAY_WALL_CLOCK_MS
+      )
+    );
+    const deadlineMs =
+      Date.now() + wallClockBudget - GRACEFUL_FALLBACK_RESERVE_MS;
 
     // Kuota per-learner: reserve SEBELUM provider dipanggil. Learner di
     // QUOTA_EXEMPT_LEARNER_IDS (pemilik project) tetap dicatat tapi tidak dibatasi.
@@ -172,9 +191,21 @@ export class AiGateway {
         continue;
       }
 
-      // 4. Attempt Request
+      // 4. Attempt Request — jangan mulai provider baru bila sisa wall-clock
+      // tidak cukup; teruskan sisa anggaran bila pemanggil menetapkan timeoutMs.
+      const remainingMs = deadlineMs - Date.now();
+      if (remainingMs < MIN_PROVIDER_ATTEMPT_MS) {
+        failureDetails[provider] = "Wall-clock budget exhausted before attempt";
+        console.warn(`[AI Gateway] Wall-clock budget exhausted before ${provider}; going to graceful fallback.`);
+        break;
+      }
+      const attemptOptions: ChatCompletionOptions =
+        options.timeoutMs !== undefined
+          ? { ...options, timeoutMs: Math.min(options.timeoutMs, remainingMs) }
+          : options;
+
       try {
-        const response = await adapter.chat(options);
+        const response = await adapter.chat(attemptOptions);
 
         // Record success
         this.circuitBreaker.recordSuccess(provider);

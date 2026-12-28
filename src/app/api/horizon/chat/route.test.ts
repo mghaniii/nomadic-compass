@@ -738,9 +738,15 @@ describe('GET /api/horizon/chat — metrik ngroso dari kartu subtopik', () => {
         },
       ],
     };
+
+    // Penangkap rantai query per tabel untuk assertions non-invasif.
+    const recallChains: Record<string, unknown>[] = [];
+    const topicsChains: Record<string, unknown>[] = [];
+
     const from = vi.fn((table: string) => {
       if (table === 'topics') {
         const chain: Record<string, unknown> = {};
+        topicsChains.push(chain);
         for (const method of ['select', 'eq', 'order', 'limit']) {
           chain[method] = vi.fn(() => chain);
         }
@@ -758,6 +764,7 @@ describe('GET /api/horizon/chat — metrik ngroso dari kartu subtopik', () => {
       if (table === 'reflections') return queryChain([]);
       if (table === 'recall_items') {
         const chain: Record<string, unknown> = {};
+        recallChains.push(chain);
         chain.select = vi.fn(() => chain);
         chain.eq = vi.fn((column: string, value: unknown) => {
           if (column === 'item_type' && value === 'quiz_pack') {
@@ -788,6 +795,8 @@ describe('GET /api/horizon/chat — metrik ngroso dari kartu subtopik', () => {
       learnerId: 'learner-1',
       accountId: 'account-1',
       db: { from, rpc: vi.fn() },
+      __recallChains: recallChains,
+      __topicsChains: topicsChains,
     };
   }
 
@@ -844,5 +853,100 @@ describe('GET /api/horizon/chat — metrik ngroso dari kartu subtopik', () => {
     expect(response.status).toBe(200);
     expect(body.success).toBe(true);
     expect(body.data.pedagogicalFlow.ngroso.activeRecallCount).toBe(2);
+  });
+
+  it('mode penuh: baca recall_items 1x tanpa insert saat kartu sudah lengkap', async () => {
+    const session = sessionForGet();
+    mocks.session.mockResolvedValue(session);
+
+    const response = await GET(
+      new Request(`https://app.test/api/horizon/chat?topicId=${topicId}`)
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.pedagogicalFlow.ngroso.activeRecallCount).toBe(2);
+
+    // recall_items dibaca 1x (via ensureSubtopicRecallCards), tidak ada insert.
+    const recallFromCalls = session.db.from.mock.calls.filter(
+      (c) => c[0] === 'recall_items'
+    );
+    expect(recallFromCalls).toHaveLength(1);
+    const recallChain = session.__recallChains[0] as {
+      insert: ReturnType<typeof vi.fn>;
+    };
+    expect(recallChain.insert).not.toHaveBeenCalled();
+
+    // topics dibaca 2x (daftar semua + topik spesifik).
+    const topicsFromCalls = session.db.from.mock.calls.filter(
+      (c) => c[0] === 'topics'
+    );
+    expect(topicsFromCalls).toHaveLength(2);
+  });
+
+  it('mode poll=1: lewati daftar topics dan ensure, baca recall_items ringan 1x', async () => {
+    const session = sessionForGet();
+    mocks.session.mockResolvedValue(session);
+
+    const response = await GET(
+      new Request(
+        `https://app.test/api/horizon/chat?topicId=${topicId}&poll=1`
+      )
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.pedagogicalFlow.ngroso.activeRecallCount).toBe(2);
+    expect(body.data.pedagogicalFlow.ngroso.dueReviewCount).toBe(1);
+
+    // topics dibaca 1x (hanya topik spesifik), tanpa order daftar semua.
+    const topicsFromCalls = session.db.from.mock.calls.filter(
+      (c) => c[0] === 'topics'
+    );
+    expect(topicsFromCalls).toHaveLength(1);
+    const topicsChain = session.__topicsChains[0] as {
+      order: ReturnType<typeof vi.fn>;
+    };
+    expect(topicsChain.order).not.toHaveBeenCalled();
+
+    // recall_items dibaca 1x, tanpa filter quiz_pack, tanpa insert, select bukan '*'.
+    const recallFromCalls = session.db.from.mock.calls.filter(
+      (c) => c[0] === 'recall_items'
+    );
+    expect(recallFromCalls).toHaveLength(1);
+    const recallChain = session.__recallChains[0] as {
+      select: ReturnType<typeof vi.fn>;
+      eq: ReturnType<typeof vi.fn>;
+      insert: ReturnType<typeof vi.fn>;
+    };
+    expect(recallChain.select).toHaveBeenCalledTimes(1);
+    expect(recallChain.select.mock.calls[0][0]).not.toBe('*');
+    expect(recallChain.eq).not.toHaveBeenCalledWith(
+      'item_type',
+      'quiz_pack'
+    );
+    expect(recallChain.insert).not.toHaveBeenCalled();
+  });
+
+  it('fallback ensureThrows: baca recall_items 2x (gagal ensure + fallback)', async () => {
+    const session = sessionForGet({ ensureThrows: true });
+    mocks.session.mockResolvedValue(session);
+
+    const response = await GET(
+      new Request(`https://app.test/api/horizon/chat?topicId=${topicId}`)
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.data.pedagogicalFlow.ngroso.activeRecallCount).toBe(2);
+
+    // recall_items dibaca 2x: 1x gagal di ensure, 1x sukses di fallback.
+    const recallFromCalls = session.db.from.mock.calls.filter(
+      (c) => c[0] === 'recall_items'
+    );
+    expect(recallFromCalls).toHaveLength(2);
   });
 });

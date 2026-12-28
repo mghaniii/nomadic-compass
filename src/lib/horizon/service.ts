@@ -43,6 +43,12 @@ import {
   type ActiveRecallCardRow,
 } from './active-recall-service';
 
+import {
+  normalizeSubtopicKey,
+} from './zen-quiz-bank';
+
+import { extractAdaptiveSignals } from './zen-quiz-adaptive';
+
 export {
   ZEN_QUIZ_REFLECTION_PREFIX,
   METADATA_ONLY_REFLECTION_PREFIX,
@@ -522,6 +528,64 @@ export async function getHorizonDashboardData(
           .replace(/^(?:Active Recall:\s*)/i, '')
           .trim();
 
+      // Resolved topic titles untuk pengelompokan "Perlu Active Recall" per topik
+      // di bilah kanan Brankas Pengetahuan.
+      const vaultTopicIds = Array.from(
+        new Set(
+          memoryVaultRows
+            .map((row: Record<string, any>) => row.topic_id)
+            .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0)
+        )
+      );
+      const topicTitleById = new Map<string, string>();
+      if (vaultTopicIds.length > 0) {
+        try {
+          const { data: topicTitles } = await supabase
+            .from('topics')
+            .select('id, title')
+            .eq('learner_id', learnerId)
+            .in('id', vaultTopicIds);
+          for (const row of (topicTitles ?? []) as Array<{ id: string; title?: string | null }>) {
+            if (row.title?.trim()) topicTitleById.set(row.id, row.title.trim());
+          }
+        } catch {
+          // Fallback ke judul topik aktif / "Materi Umum" bila lookup gagal.
+        }
+      }
+
+      // Subtopik "selesai" (dicoret di Area Materi yang Diuji) per topik:
+      // ambil evaluasi Sokratis terbaru tiap topik lalu kumpulkan key subtopik.
+      // Best-effort: gagal query → isCovered dibiarkan undefined (tampil normal).
+      const coveredKeysByTopic = new Map<string, Set<string>>();
+      if (vaultTopicIds.length > 0) {
+        try {
+          const { data: evalRows } = await supabase
+            .from('module_evaluations')
+            .select('topic_id, result, deep_result')
+            .eq('learner_id', learnerId)
+            .in('topic_id', vaultTopicIds)
+            .order('updated_at', { ascending: false });
+          for (const row of (evalRows ?? []) as Array<{
+            topic_id: string;
+            result?: unknown;
+            deep_result?: unknown;
+          }>) {
+            if (!row.topic_id || coveredKeysByTopic.has(row.topic_id)) continue;
+            const signals = extractAdaptiveSignals(row.result, row.deep_result);
+            coveredKeysByTopic.set(
+              row.topic_id,
+              new Set(
+                (signals.coveredSubtopics as string[])
+                  .map((label: string) => normalizeSubtopicKey(label))
+                  .filter((key: string) => key.length > 0)
+              )
+            );
+          }
+        } catch {
+          // isCovered undefined → drawer menampilkan baris normal.
+        }
+      }
+
       const nowMs = Date.now();
       const rawItems = memoryVaultRows;
       const items = rawItems.map((i: any) => {
@@ -535,6 +599,12 @@ export async function getHorizonDashboardData(
           typeof i.subtopic === 'string' && i.subtopic.trim()
             ? i.subtopic
             : i.prompt;
+        const itemKey = normalizeSubtopicKey(titleSource);
+        const coveredKeys =
+          i.topic_id != null
+            ? coveredKeysByTopic.get(String(i.topic_id))
+            : undefined;
+        const isCovered = coveredKeys ? coveredKeys.has(itemKey) : undefined;
 
         return {
           id: i.id,
@@ -543,6 +613,12 @@ export async function getHorizonDashboardData(
           retention: decay.retention,
           category: decay.isPreserved ? ('preserved' as const) : ('fading' as const),
           topicId: i.topic_id ?? null,
+          topicTitle:
+            (typeof i.topic_id === 'string' ? topicTitleById.get(i.topic_id) : undefined) ||
+            (activeTopic?.id && i.topic_id === activeTopic.id
+              ? activeTopic.title ?? null
+              : null),
+          isCovered,
           isMemoryFog: decay.isMemoryFog,
           isDue: computeRecallDue({
             isPreserved: decay.isPreserved,

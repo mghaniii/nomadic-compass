@@ -227,6 +227,43 @@ describe("AiGateway (Multi-Provider Orchestrator A -> B -> C)", () => {
     expect(mockGeminiAdapter.chat).toHaveBeenCalledTimes(1);
   });
 
+  it("stops trying providers and degrades gracefully when wall-clock budget is exhausted", async () => {
+    // Cloudflare hangs until its (short) timeout, then fails; the remaining
+    // budget is too small for another provider attempt.
+    vi.mocked(mockCfAdapter.chat).mockImplementationOnce(
+      (opts?: { timeoutMs?: number }) =>
+        new Promise((_resolve, reject) => {
+          const wait = opts?.timeoutMs ?? 5_000;
+          setTimeout(() => reject(new Error("CF timeout")), wait);
+        })
+    );
+
+    const res = await gateway.chat({ ...sampleOptions, timeoutMs: 3_000 });
+
+    expect(res.isGracefulFallback).toBe(true);
+    expect(mockCfAdapter.chat).toHaveBeenCalledTimes(1);
+    // Gemini/Groq/router never got a chance: budget was consumed by CF.
+    expect(mockGeminiAdapter.chat).not.toHaveBeenCalled();
+    expect(mockGroqAdapter.chat).not.toHaveBeenCalled();
+    expect(mockFreeLlmAdapter.chat).not.toHaveBeenCalled();
+  });
+
+  it("caps per-provider timeout at the remaining wall-clock budget", async () => {
+    vi.mocked(mockCfAdapter.chat).mockRejectedValueOnce(new Error("CF down"));
+
+    const res = await gateway.chat({ ...sampleOptions, timeoutMs: 40_000 });
+
+    expect(res.provider).toBe("gemini");
+    const cfOptions = vi.mocked(mockCfAdapter.chat).mock.calls[0][0];
+    const geminiOptions = vi.mocked(mockGeminiAdapter.chat).mock.calls[0][0];
+    // Provider pertama: anggaran 40s dikurangi cadangan graceful 1.5s.
+    expect(cfOptions.timeoutMs).toBeGreaterThanOrEqual(38_000);
+    expect(cfOptions.timeoutMs).toBeLessThanOrEqual(38_500);
+    // Provider berikutnya: sisa anggaran yang tersisa (selalu > 0, <= anggaran).
+    expect(geminiOptions.timeoutMs).toBeLessThanOrEqual(38_500);
+    expect(geminiOptions.timeoutMs).toBeGreaterThan(0);
+  });
+
   it("transcribes audio via Groq Whisper", async () => {
     const res = await gateway.transcribe({
       audio: Buffer.from("fake-audio"),

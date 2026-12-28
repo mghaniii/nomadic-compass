@@ -21,6 +21,7 @@ import {
   canonicalizeSubtopic,
   hashQuizItem,
   normalizeSubtopicKey,
+  normalizeSubtopicLabel,
   parseMcqRubric,
   parseEssayRubric,
   serializeMcqRubric,
@@ -48,6 +49,17 @@ export const QUIZ_MODE_SOURCE_TAG: Record<ZenQuizMode, string> = {
   zen: 'quiz_mode:zen',
   'active-recall': 'quiz_mode:active-recall',
 };
+/** Scope soal Active Recall: per subtopik yang sudah beres vs umum sesuai topik. */
+export type ActiveRecallQuizScope = 'subtopic' | 'topic';
+export const QUIZ_SCOPE_SOURCE_TAG: Record<ActiveRecallQuizScope, string> = {
+  subtopic: 'quiz_scope:subtopic',
+  topic: 'quiz_scope:topic',
+};
+/** Jumlah soal untuk scope topik umum (belum ada subtopik beres / mode Zen). */
+export const TOPIC_GENERAL_MCQ_COUNT = 3;
+export const TOPIC_GENERAL_ESSAY_COUNT = 1;
+/** Jumlah esai Active Recall scope subtopik mengikuti kode aktif (PRD menyebut 1). */
+const ACTIVE_RECALL_SUBTOPIC_ESSAY_COUNT = 5;
 /** Batas subtopik per panggilan generator agar output AI tidak terpotong. */
 const ACTIVE_RECALL_BATCH_SIZE = 6;
 export const UUID_REGEX =
@@ -191,11 +203,66 @@ export function isBankItemUsableForMode(
   return mode === 'zen';
 }
 
+export function getQuizScopeFromSourceRefs(
+  sourceRefs: unknown
+): ActiveRecallQuizScope | null {
+  if (!Array.isArray(sourceRefs)) return null;
+  for (const entry of sourceRefs) {
+    if (entry === QUIZ_SCOPE_SOURCE_TAG.subtopic) return 'subtopic';
+    if (entry === QUIZ_SCOPE_SOURCE_TAG.topic) return 'topic';
+  }
+  return null;
+}
+
+/**
+ * Pemisahan bank Active Recall berdasarkan scope tanpa migrasi:
+ * baris lama tanpa tag scope dianggap 'subtopic' (kompatibel mundur),
+ * sehingga tidak pernah bocor ke bank soal umum topik.
+ */
+export function isBankItemUsableForScope(
+  sourceRefs: unknown,
+  scope: ActiveRecallQuizScope
+): boolean {
+  const taggedScope = getQuizScopeFromSourceRefs(sourceRefs);
+  if (taggedScope !== null) return taggedScope === scope;
+  return scope === 'subtopic';
+}
+
+/**
+ * Subtopik resmi yang sudah "beres" (dicoret di UI Area Materi yang Diuji).
+ * Sumber: signals.coveredSubtopics dari module_evaluations.result/deep_result.
+ * Pencocokan persis setelah normalisasi — sama dengan coveredSubtopics.includes(st) di UI.
+ * Urutan mengikuti daftar subtopik resmi topik.
+ */
+export function resolveEligibleSubtopics(input: {
+  subtopics: string[];
+  signals: AdaptiveQuizSignals;
+}): string[] {
+  const official: string[] = [];
+  const seenOfficial = new Set<string>();
+  for (const raw of input.subtopics) {
+    const label = normalizeSubtopicLabel(raw);
+    const key = normalizeSubtopicKey(label);
+    if (!key || seenOfficial.has(key)) continue;
+    seenOfficial.add(key);
+    official.push(label);
+  }
+  if (official.length === 0) return [];
+  const eligibleKeys = new Set(
+    input.signals.coveredSubtopics
+      .map((covered) => canonicalizeSubtopic(covered, official))
+      .filter((canonical): canonical is string => Boolean(canonical))
+      .map((canonical) => normalizeSubtopicKey(canonical))
+  );
+  return official.filter((label) => eligibleKeys.has(normalizeSubtopicKey(label))).slice(0, MAX_QUIZ_MCQ);
+}
+
 async function fetchBankItems(
   dbClient: SupabaseClient,
   learnerId: string,
   topicId: string | null,
-  mode: ZenQuizMode = 'zen'
+  mode: ZenQuizMode = 'zen',
+  scope: ActiveRecallQuizScope = 'subtopic'
 ): Promise<RecallItemRow[]> {
   let query = dbClient
     .from('recall_items')
@@ -208,8 +275,10 @@ async function fetchBankItems(
     console.warn('[horizon/recall] fetch bank items warning:', error.message);
     return [];
   }
-  return ((data ?? []) as RecallItemRow[]).filter((row) =>
-    isBankItemUsableForMode(row.source_refs, mode)
+  return ((data ?? []) as RecallItemRow[]).filter(
+    (row) =>
+      isBankItemUsableForMode(row.source_refs, mode) &&
+      (mode !== 'active-recall' || isBankItemUsableForScope(row.source_refs, scope))
   );
 }
 
@@ -330,8 +399,9 @@ function pickQuizItems(
 
   const selectedMcqs: ParsedBankMcq[] = [];
 
-  if (mode === 'active-recall') {
-    // Active Recall: tepat 1 MCQ per subtopik resmi topik (maks 12).
+  if (mode === 'active-recall' && (options.targetSubtopics?.length ?? 0) > 0) {
+    // Active Recall scope subtopik: tepat 1 MCQ per subtopik yang sudah beres (maks 12).
+    // Scope 'topic' (belum ada subtopik beres) jatuh ke cabang umum di bawah.
     // Subtopik fokus adaptif didahulukan, lalu subtopik resmi lainnya.
     const rawTargets = (options.targetSubtopics ?? []).slice(0, MAX_QUIZ_MCQ);
     const targetByKey = new Map<string, string>();
@@ -431,7 +501,9 @@ async function insertGeneratedBankItems(input: {
   focusSubtopics: string[];
   existingHashes: Set<string>;
   mode?: ZenQuizMode;
-  /** Subtopik yang perlu di-generate pada mode active-recall (default: semua). */
+  /** Scope bank Active Recall (hanya berlaku bila mode='active-recall'). */
+  scope?: ActiveRecallQuizScope;
+  /** Subtopik yang perlu di-generate pada mode active-recall scope 'subtopic'. */
   targetSubtopics?: string[];
   /** Isi bank dengan soal fallback deterministik tanpa memanggil LLM. */
   fallbackOnly?: boolean;
@@ -454,18 +526,19 @@ async function insertGeneratedBankItems(input: {
     forceRegenerate,
   } = input;
   const mode = input.mode ?? 'zen';
+  const scope: ActiveRecallQuizScope =
+    mode !== 'active-recall'
+      ? 'subtopic'
+      : input.scope ?? ((input.targetSubtopics?.length ?? 0) > 0 ? 'subtopic' : 'topic');
   const activeTargets =
-    mode === 'active-recall'
-      ? (input.targetSubtopics && input.targetSubtopics.length > 0
-          ? input.targetSubtopics
-          : subtopics
-        ).slice(0, MAX_QUIZ_MCQ)
+    mode === 'active-recall' && scope === 'subtopic'
+      ? (input.targetSubtopics ?? []).slice(0, MAX_QUIZ_MCQ)
       : [];
 
-  // Mode active-recall dipecah per batch agar output AI (hingga 12 MCQ)
-  // tidak terpotong; mode zen tetap satu panggilan (3 MCQ + 1 esai).
+  // Mode active-recall scope subtopik dipecah per batch agar output AI
+  // (hingga 12 MCQ) tidak terpotong; scope topic & mode zen satu panggilan.
   const batches: string[][] =
-    mode === 'active-recall'
+    mode === 'active-recall' && scope === 'subtopic'
       ? chunkArray(activeTargets, ACTIVE_RECALL_BATCH_SIZE)
       : [[]];
 
@@ -482,7 +555,11 @@ async function insertGeneratedBankItems(input: {
       missionTitle,
       activeTargets.length > 0 ? activeTargets : undefined,
       requestNonce,
-      mode === 'active-recall' ? 5 : 1
+      mode !== 'active-recall'
+        ? TOPIC_GENERAL_ESSAY_COUNT
+        : scope === 'topic'
+          ? TOPIC_GENERAL_ESSAY_COUNT
+          : ACTIVE_RECALL_SUBTOPIC_ESSAY_COUNT
     );
     for (const mcq of fallback.mcqs) {
       generatedMcqs.push({ mcq, origin: 'fallback' });
@@ -491,32 +568,46 @@ async function insertGeneratedBankItems(input: {
       generatedEssays.push({ essay, origin: 'fallback' });
     }
   } else {
+    // Shared deadline untuk semua batch agar total waktu generate tidak pernah
+    // menembus batas serverless; sisa batch jatuh ke fallback deterministik.
+    const generationDeadline = Date.now() + (mode === 'active-recall' ? 36_000 : 22_000);
     for (const batch of batches) {
+      const remainingMs = generationDeadline - Date.now();
+      if (remainingMs < 4_000) break;
       const batchTargets = mode === 'active-recall' ? batch : undefined;
       const quiz = await generateZenQuiz(topicTitle, subtopics, missionTitle, {
         learnerId,
         adaptive: { signals, focusSubtopics },
         ...(batchTargets ? { targetSubtopics: batchTargets } : {}),
+        ...(mode === 'active-recall' ? { scope } : {}),
         ...(requestNonce ? { requestNonce } : {}),
+        deadlineMs: remainingMs,
       });
 
       // Quality gate: jangan pernah simpan soal yang tidak lolos validasi struktur.
-      // Pada mode active-recall, validasi cakupan subtopik dibatasi pada batch ini
-      // (bukan seluruh subtopik topik) agar batch 6 / batch subtopik yang masih
-      // kurang tidak selalu ditolak saat topik punya > 6 subtopik atau bank parsial.
+      // - scope 'subtopic': cakupan divolidasi per batch (bukan seluruh subtopik topik).
+      // - scope 'topic': 3 MCQ + 1 esai umum tanpa kewajiban cakupan subtopik.
+      // - mode 'zen': gate lama tetap identik.
       const gateAllowedSubtopics =
-        mode === 'active-recall' && batchTargets && batchTargets.length > 0
-          ? batchTargets
-          : subtopics;
+        mode === 'active-recall' && scope === 'topic'
+          ? []
+          : mode === 'active-recall' && batchTargets && batchTargets.length > 0
+            ? batchTargets
+            : subtopics;
       const gate = validateGeneratedZenQuiz(quiz, {
         allowedSubtopics: gateAllowedSubtopics,
-        ...(mode === 'active-recall' && batchTargets
+        ...(mode === 'active-recall' && scope === 'topic'
           ? {
-              expectedMcqCount: batchTargets.length,
-              expectedEssayCount: 5,
-              requireEachSubtopic: true,
+              expectedMcqCount: TOPIC_GENERAL_MCQ_COUNT,
+              expectedEssayCount: TOPIC_GENERAL_ESSAY_COUNT,
             }
-          : {}),
+          : mode === 'active-recall' && batchTargets
+            ? {
+                expectedMcqCount: batchTargets.length,
+                expectedEssayCount: ACTIVE_RECALL_SUBTOPIC_ESSAY_COUNT,
+                requireEachSubtopic: true,
+              }
+            : {}),
       });
       if (!gate.valid) {
         console.warn('[horizon/recall] Generated quiz failed quality gate:', gate.errors);
@@ -540,7 +631,16 @@ async function insertGeneratedBankItems(input: {
   // Mode Active Recall memakai scope hash terpisah agar unique index
   // content_hash tidak menolak soal AR bila teksnya kebetulan sama dengan
   // bank Zen/legacy; mode Zen mempertahankan hash lama (kompatibel mundur).
-  const hashScope = mode === 'active-recall' ? 'active-recall' : undefined;
+  const hashScope =
+    mode !== 'active-recall'
+      ? undefined
+      : scope === 'topic'
+        ? 'active-recall:topic'
+        : 'active-recall';
+  const sourceRefs =
+    mode === 'active-recall'
+      ? [QUIZ_MODE_SOURCE_TAG[mode], QUIZ_SCOPE_SOURCE_TAG[scope]]
+      : [QUIZ_MODE_SOURCE_TAG[mode]];
 
   generatedMcqs.forEach(({ mcq, origin }, idx) => {
     // Saat forceRegenerate, gabungkan nonce ke input hash agar content_hash
@@ -551,10 +651,12 @@ async function insertGeneratedBankItems(input: {
     const hash = hashQuizItem('mcq', hashBase, hashScope);
     if (!forceRegenerate && (existingHashes.has(hash) || insertedHashes.has(hash))) return;
     const subtopic =
-      canonicalizeSubtopic(mcq.subtopic, subtopics) ??
-      focusSubtopics[idx % Math.max(1, focusSubtopics.length)] ??
-      subtopics[idx % Math.max(1, subtopics.length)] ??
-      null;
+      scope === 'topic'
+        ? null
+        : canonicalizeSubtopic(mcq.subtopic, subtopics) ??
+          focusSubtopics[idx % Math.max(1, focusSubtopics.length)] ??
+          subtopics[idx % Math.max(1, subtopics.length)] ??
+          null;
     rows.push({
       learner_id: learnerId,
       topic_id: topicId,
@@ -563,7 +665,7 @@ async function insertGeneratedBankItems(input: {
       item_type: 'mcq',
       subtopic,
       content_hash: hash,
-      source_refs: [QUIZ_MODE_SOURCE_TAG[mode]],
+      source_refs: sourceRefs,
       retention_estimate: 0.45,
       stability_hours: ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS,
       status: 'fog',
@@ -571,7 +673,12 @@ async function insertGeneratedBankItems(input: {
     insertedHashes.add(hash);
   });
 
-  const essayCount = mode === 'active-recall' ? 5 : 1;
+  const essayCount =
+    mode !== 'active-recall'
+      ? TOPIC_GENERAL_ESSAY_COUNT
+      : scope === 'topic'
+        ? TOPIC_GENERAL_ESSAY_COUNT
+        : ACTIVE_RECALL_SUBTOPIC_ESSAY_COUNT;
   for (let i = 0; i < Math.min(generatedEssays.length, essayCount); i++) {
     const { essay, origin } = generatedEssays[i];
     const essayHashBase = forceRegenerate && requestNonce
@@ -580,10 +687,12 @@ async function insertGeneratedBankItems(input: {
     const essayHash = hashQuizItem('essay', essayHashBase, hashScope);
     if (forceRegenerate || (!existingHashes.has(essayHash) && !insertedHashes.has(essayHash))) {
       const subtopic =
-        canonicalizeSubtopic(essay.subtopic, subtopics) ??
-        focusSubtopics[i % Math.max(1, focusSubtopics.length)] ??
-        subtopics[i % Math.max(1, subtopics.length)] ??
-        null;
+        scope === 'topic'
+          ? null
+          : canonicalizeSubtopic(essay.subtopic, subtopics) ??
+            focusSubtopics[i % Math.max(1, focusSubtopics.length)] ??
+            subtopics[i % Math.max(1, subtopics.length)] ??
+            null;
       rows.push({
         learner_id: learnerId,
         topic_id: topicId,
@@ -592,7 +701,7 @@ async function insertGeneratedBankItems(input: {
         item_type: 'essay',
         subtopic,
         content_hash: essayHash,
-        source_refs: [QUIZ_MODE_SOURCE_TAG[mode]],
+        source_refs: sourceRefs,
         retention_estimate: 0.45,
         stability_hours: ACTIVE_RECALL_CONFIG.DEFAULT_STABILITY_HOURS,
         status: 'fog',
@@ -731,8 +840,19 @@ export async function startZenFocusQuiz(
     }
   }
 
+  const eligibleSubtopics =
+    mode === 'active-recall'
+      ? resolveEligibleSubtopics({ subtopics, signals })
+      : [];
+  const scope: ActiveRecallQuizScope =
+    mode !== 'active-recall'
+      ? 'subtopic'
+      : eligibleSubtopics.length > 0
+        ? 'subtopic'
+        : 'topic';
+
   const bankTopicId = targetTopic?.id ?? null;
-  let bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode);
+  let bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode, scope);
   const retentionBySubtopic = buildRetentionBySubtopic(bankItems);
   // State kartu Active Recall (quiz_pack) meng-override fallback bank soal,
   // tetapi hanya bila kartu telah direview setidaknya sekali
@@ -757,14 +877,25 @@ export async function startZenFocusQuiz(
   });
 
   const targetSubtopics =
-    mode === 'active-recall' ? subtopics.slice(0, MAX_QUIZ_MCQ) : [];
+    mode === 'active-recall' && scope === 'subtopic'
+      ? eligibleSubtopics.slice(0, MAX_QUIZ_MCQ)
+      : [];
   const requiredMcqCount =
-    mode === 'active-recall' ? targetSubtopics.length : ZEN_FOCUS_MCQ_COUNT;
+    scope === 'topic'
+      ? TOPIC_GENERAL_MCQ_COUNT
+      : mode === 'active-recall'
+        ? targetSubtopics.length
+        : ZEN_FOCUS_MCQ_COUNT;
   const pickOptions = {
     mode,
     targetSubtopics,
     randomize: forceRegenerate,
-    essayCount: mode === 'active-recall' ? 5 : 1,
+    essayCount:
+      mode !== 'active-recall'
+        ? TOPIC_GENERAL_ESSAY_COUNT
+        : scope === 'topic'
+          ? TOPIC_GENERAL_ESSAY_COUNT
+          : ACTIVE_RECALL_SUBTOPIC_ESSAY_COUNT,
   };
 
   let selected = pickQuizItems(
@@ -786,17 +917,17 @@ export async function startZenFocusQuiz(
         .filter((h): h is string => typeof h === 'string' && h.length > 0)
     );
     const missingTargets =
-      mode === 'active-recall'
+      mode === 'active-recall' && scope === 'subtopic'
         ? findMissingTargetSubtopics(selected.mcqs, targetSubtopics)
         : [];
     const generateTargets =
-      mode === 'active-recall'
-        ? forceRegenerate
+      mode !== 'active-recall' || scope === 'topic'
+        ? undefined
+        : forceRegenerate
           ? targetSubtopics
           : missingTargets.length > 0
             ? missingTargets
-            : targetSubtopics.slice(0, 1)
-        : undefined;
+            : targetSubtopics.slice(0, 1);
     newItemIds = await insertGeneratedBankItems({
       dbClient,
       learnerId,
@@ -808,11 +939,12 @@ export async function startZenFocusQuiz(
       focusSubtopics,
       existingHashes,
       mode,
+      scope,
       targetSubtopics: generateTargets,
       requestNonce: forceRegenerate ? randomUUID() : undefined,
       forceRegenerate,
     });
-    bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode);
+    bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode, scope);
     selected = pickQuizItems(
       bankItems,
       focusSubtopics,
@@ -830,11 +962,11 @@ export async function startZenFocusQuiz(
       targetSubtopics
     );
     const fallbackTargets =
-      mode === 'active-recall'
-        ? missingForFallback.length > 0
+      mode !== 'active-recall' || scope === 'topic'
+        ? undefined
+        : missingForFallback.length > 0
           ? missingForFallback
-          : targetSubtopics.slice(0, 1)
-        : undefined;
+          : targetSubtopics.slice(0, 1);
     const fallbackIds = await insertGeneratedBankItems({
       dbClient,
       learnerId,
@@ -850,13 +982,14 @@ export async function startZenFocusQuiz(
           .filter((h): h is string => typeof h === 'string' && h.length > 0)
       ),
       mode,
+      scope,
       targetSubtopics: fallbackTargets,
       fallbackOnly: true,
       forceRegenerate,
     });
     // Gabungkan, jangan timpa ID dari batch AI sebelumnya.
     newItemIds = new Set([...newItemIds, ...fallbackIds]);
-    bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode);
+    bankItems = await fetchBankItems(dbClient, learnerId, bankTopicId, mode, scope);
     selected = pickQuizItems(
       bankItems,
       focusSubtopics,

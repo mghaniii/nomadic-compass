@@ -571,12 +571,33 @@ export function resolveFreeLlmApiBase(raw: string): string {
   return /(^|\/)v1$/.test(trimmed) ? trimmed : `${trimmed}/v1`;
 }
 
+function envPositiveInt(raw: string | undefined, fallback: number): number {
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
+}
+
+/** Model auto yang lambat dieskalasi ke tier cepat ini saat timeout/transient 5xx. */
+export const FREELLMAPI_DEFAULT_FAST_MODEL = "auto:fast";
+
+function isTransientFreeLlmFailure(err: unknown, message: string): boolean {
+  const status =
+    typeof (err as { status?: unknown } | null)?.status === "number"
+      ? ((err as { status: number }).status)
+      : undefined;
+  if (status !== undefined) return status === 408 || status === 429 || status >= 500;
+  return /timeout|timed out|abort|ETIMEDOUT|ECONNRESET|ECONNREFUSED|socket hang up|5\d\d|overloaded|temporarily unavailable/i.test(
+    message
+  );
+}
+
 export class FreeLlmApiAdapter implements ProviderAdapter {
   public readonly provider: AiProvider = "freellmapi";
   public readonly defaultTextModel =
     process.env.FREELLMAPI_MODEL || "auto";
   public readonly defaultVisionModel =
     process.env.FREELLMAPI_VISION_MODEL || process.env.FREELLMAPI_MODEL || "auto";
+  public readonly defaultFastModel =
+    process.env.FREELLMAPI_FAST_MODEL || FREELLMAPI_DEFAULT_FAST_MODEL;
 
   public supports(capability: AiCapability): boolean {
     return capability === "text" || capability === "vision" || capability === "json" || capability === "tools";
@@ -595,25 +616,24 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
       throw new Error("FreeLLMAPI router credentials missing (FREELLMAPI_BASE_URL / FREELLMAPI_API_KEY).");
     }
 
-    const envTimeout = Number(process.env.FREELLMAPI_TIMEOUT_MS);
-    // Wider than the 25s standard: the router may fail over across several upstreams itself.
-    const timeout = options.timeoutMs ??
-      (Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 45_000);
+    // Total anggaran satu panggilan: parameter pemanggil > env > 45s default.
+    // Router melakukan failover internal, jadi jangan membiarkan satu panggilan
+    // menghabiskan seluruh batas waktu serverless (~60s di Vercel Hobby).
+    const totalBudget = options.timeoutMs ?? envPositiveInt(process.env.FREELLMAPI_TIMEOUT_MS, 45_000);
+    const softTimeout = envPositiveInt(process.env.FREELLMAPI_SOFT_TIMEOUT_MS, 15_000);
+    const fastTimeout = envPositiveInt(process.env.FREELLMAPI_FAST_TIMEOUT_MS, 10_000);
 
     const isVision = options.requiredCapability === "vision" ||
       options.messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "image_url"));
 
-    const model = options.model || (isVision ? this.defaultVisionModel : this.defaultTextModel);
-
-    const client = new OpenAI({
-      apiKey,
-      baseURL,
-      timeout,
-      // Zero: the AiGateway owns failover, and a blind SDK retry against the
-      // router just re-rolls another slow upstream and burns the caller's
-      // entire wall-clock budget (e.g. Vercel's 60s function limit).
-      maxRetries: 0,
-    });
+    const primaryModel = options.model || (isVision ? this.defaultVisionModel : this.defaultTextModel);
+    // Hanya tier `auto` / `auto:smart` yang dieskalasi; model konkret yang
+    // diminta pemanggil tidak pernah ditimpa diam-diam.
+    const canEscalate =
+      !options.model &&
+      this.defaultFastModel !== primaryModel &&
+      (primaryModel === "auto" || primaryModel === "auto:smart");
+    const firstTimeout = canEscalate ? Math.min(totalBudget, softTimeout) : totalBudget;
 
     const openAiMessages = formatOpenAiMessages(options.messages);
 
@@ -626,10 +646,16 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
       },
     }));
 
-    let completion: ChatCompletion;
-    let response: Response;
-    try {
-      ({ data: completion, response } = await client.chat.completions
+    const callOnce = (model: string, timeout: number) => {
+      const client = new OpenAI({
+        apiKey,
+        baseURL,
+        timeout,
+        // Zero: eskalasi cepat & failover ditangani eksplisit di bawah / AiGateway,
+        // bukan SDK retry buta yang mengulang upstream lambat yang sama.
+        maxRetries: 0,
+      });
+      return client.chat.completions
         .create({
           model,
           messages: openAiMessages,
@@ -641,12 +667,37 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
           // gate deterministik di pemanggil, bukan oleh JSON mode upstream.
           tools: toolsParam,
         })
-        .withResponse());
+        .withResponse();
+    };
+
+    let usedModel = primaryModel;
+    let completion: ChatCompletion;
+    let response: Response;
+    try {
+      ({ data: completion, response } = await callOnce(primaryModel, firstTimeout));
     } catch (err) {
+      const elapsed = Date.now() - startTime;
+      const message = err instanceof Error ? err.message : String(err);
       console.warn(
-        `[FreeLLMAPI] POST ${baseURL}/chat/completions FAILED after ${Date.now() - startTime}ms (timeout=${timeout}): ${err instanceof Error ? err.message : String(err)}`
+        `[FreeLLMAPI] POST ${baseURL}/chat/completions FAILED after ${elapsed}ms (timeout=${firstTimeout}, model=${primaryModel}): ${message}`
       );
-      throw err;
+      const remaining = totalBudget - elapsed;
+      if (!canEscalate || !isTransientFreeLlmFailure(err, message) || remaining < 3_000) {
+        throw err;
+      }
+      usedModel = this.defaultFastModel;
+      const retryTimeout = Math.min(fastTimeout, remaining);
+      console.warn(
+        `[FreeLLMAPI] Escalating to fast model "${usedModel}" after ${elapsed}ms (timeout=${retryTimeout}ms)`
+      );
+      try {
+        ({ data: completion, response } = await callOnce(usedModel, retryTimeout));
+      } catch (fastErr) {
+        console.warn(
+          `[FreeLLMAPI] Fast model "${usedModel}" FAILED after ${Date.now() - startTime}ms (timeout=${retryTimeout}): ${fastErr instanceof Error ? fastErr.message : String(fastErr)}`
+        );
+        throw fastErr;
+      }
     }
 
     const choice = completion.choices?.[0];
@@ -659,7 +710,7 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
 
     const routedVia = response.headers.get("x-routed-via");
     console.info(
-      `[FreeLLMAPI] POST ${baseURL}/chat/completions -> ${response.status} routed-via=${routedVia ?? "?"} (model=${model}) reasoning=${reasoning ? `${reasoning.length}chars` : "none"} in ${latencyMs}ms`
+      `[FreeLLMAPI] POST ${baseURL}/chat/completions -> ${response.status} routed-via=${routedVia ?? "?"} (model=${usedModel}) reasoning=${reasoning ? `${reasoning.length}chars` : "none"} in ${latencyMs}ms`
     );
 
     const rawToolCalls = choice?.message?.tool_calls ?? [];
@@ -679,7 +730,7 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
     return {
       content,
       provider: this.provider,
-      model,
+      model: usedModel,
       reasoning: reasoning ?? undefined,
       usage: {
         promptTokens: completion.usage?.prompt_tokens,
