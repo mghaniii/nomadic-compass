@@ -8,7 +8,6 @@ import {
   Check,
   Zap,
   ShieldCheck,
-  BookMarked,
   Layers,
   ChevronLeft,
   Compass,
@@ -1125,25 +1124,6 @@ export function SocraticDialogView({
     setTimeout(() => setCopiedId(null), 2500);
   };
 
-  const handleSaveToReflection = (text: string) => {
-    try {
-      const drafts = JSON.parse(
-        localStorage.getItem('wacrm:reflections:drafts') || '[]'
-      );
-      drafts.push({
-        id: `draft-${Date.now()}`,
-        content: text,
-        savedAt: new Date().toISOString(),
-      });
-      localStorage.setItem('wacrm:reflections:drafts', JSON.stringify(drafts));
-    } catch {
-      // Ignored
-    }
-    toast.success(
-      'Sintesis ditandai untuk dimasukkan ke Jurnal Refleksi Fajar.'
-    );
-  };
-
   const handleSelectPrompt = (promptText: string) => {
     setInputMessage(promptText);
     if (textareaRef.current) {
@@ -1695,15 +1675,6 @@ export function SocraticDialogView({
                                 ? 'Tersalin'
                                 : 'Salin Sintesis'}
                             </span>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => handleSaveToReflection(displayContent)}
-                            className="hover:bg-[#2d6a4f]/08 dark:hover:bg-white/06 flex hidden items-center gap-1.5 rounded-md px-2 py-1 text-[11px] font-medium text-[#16282d]/70 transition-colors hover:text-[#2d6a4f] sm:flex dark:text-[#8ea5a0] dark:hover:text-[#52b788]"
-                          >
-                            <BookMarked className="h-3 w-3" />
-                            <span>Simpan ke Refleksi</span>
                           </button>
                         </div>
                       ) : (
