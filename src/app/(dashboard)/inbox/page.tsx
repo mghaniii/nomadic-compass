@@ -3,6 +3,11 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { SocraticDialogView } from "@/components/inbox/socratic-dialog-view";
 
+// DashboardShell menahan mount `{children}` hingga sesi `useAuth()` terkonfirmasi,
+// sehingga validasi instant navigation Next.js melihat segmen ini sebagai dropped.
+// `<Suspense>` dan `await connection()` tetap berjalan normal.
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Ruang Dialog Sokratis | Nomadic Compass",
   description:

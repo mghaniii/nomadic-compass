@@ -116,6 +116,14 @@ export function LearningContextSidebar({
   const progressPercent = totalSubtopics > 0 ? Math.round((coveredCount / totalSubtopics) * 100) : 0;
   const minToPass = Math.ceil(totalSubtopics * 0.7);
 
+  // Kuis Active Recall hanya menanyakan subtopik yang SUDAH dicoret di
+  // "Area Materi yang Diuji" (coveredSubtopics), bukan seluruh subtopik.
+  // Sama seperti logika strikethrough di bawah: coveredSubtopics.includes(st).
+  const activeRecallEligibleCount = subtopics.filter((st) =>
+    coveredSubtopics.includes(st)
+  ).length;
+  const hasActiveRecallTargets = activeRecallEligibleCount > 0;
+
   const mod01 = modules.find((m) => m.moduleNumber === '01');
   const mod02 = modules.find((m) => m.moduleNumber === '02');
   const mod03 = modules.find((m) => m.moduleNumber === '03');
@@ -704,7 +712,7 @@ export function LearningContextSidebar({
                   ? `Refleksi filosofis tercatat di Memory Vault. Retensi nalar: ${retentionRate}%.`
                   : ngrosoUnlocked
                   ? `Active Recall & Spaced Review. ${activeRecallCount} kartu subtopik dipantau retensinya.`
-                  : 'Kuis Active Recall (1 Pilihan Ganda per subtopik + esai) dan Kuis Zen Focus (3 Pilihan Ganda + esai) bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
+                  : 'Kuis Active Recall (1 Pilihan Ganda per subtopik yang sudah dicoret + 5 esai) dan Kuis Zen Focus (3 Pilihan Ganda + 1 esai) bisa dikerjakan kapan saja untuk melatih retensi nalar.'}
               </p>
 
               {(onOpenActiveRecall || onOpenQuiz) && (
@@ -713,7 +721,11 @@ export function LearningContextSidebar({
                     <button
                       type="button"
                       onClick={onOpenActiveRecall}
-                      title={`Kuis Active Recall: 1 soal pilihan ganda per subtopik (${Math.max(1, subtopics.length)} Pilihan Ganda) + 1 esai`}
+                      title={
+                        hasActiveRecallTargets
+                          ? `Kuis Active Recall: 1 soal pilihan ganda untuk setiap subtopik yang sudah dicoret (${activeRecallEligibleCount} Pilihan Ganda) + 5 esai`
+                          : 'Kuis Active Recall: belum ada subtopik tercatat beres — soal umum sesuai topik (3 Pilihan Ganda + 1 esai)'
+                      }
                       className="w-full flex items-center justify-between p-2.5 rounded-xl border border-[#2d6a4f]/30 dark:border-[#52b788]/30 bg-white/70 dark:bg-[#142327]/70 hover:bg-white dark:hover:bg-[#1a2d32] text-[#1b4332] dark:text-[#d1fae5] transition-all duration-200 group"
                     >
                       <div className="flex items-center gap-2">
@@ -726,7 +738,9 @@ export function LearningContextSidebar({
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono font-semibold text-[#2d6a4f] dark:text-[#95d5b2]">
                         <span>
-                          {Math.max(1, subtopics.length)} Pilihan Ganda + Esai
+                          {hasActiveRecallTargets
+                            ? `${activeRecallEligibleCount} Pilihan Ganda + 5 Esai`
+                            : '3 Pilihan Ganda + 1 Esai'}
                         </span>
                         <ArrowUpRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </div>
@@ -748,7 +762,7 @@ export function LearningContextSidebar({
                         </span>
                       </div>
                       <div className="flex items-center gap-1 text-[10px] font-mono text-[#95d5b2] font-semibold">
-                        <span>3 Pilihan Ganda + Esai</span>
+                        <span>3 Pilihan Ganda + 1 Esai</span>
                         <ArrowUpRight className="w-3.5 h-3.5 text-[#95d5b2] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform" />
                       </div>
                     </button>

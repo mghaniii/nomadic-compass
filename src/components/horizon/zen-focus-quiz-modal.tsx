@@ -351,7 +351,7 @@ export function ZenFocusQuizModal({
               </h4>
               <p className="text-xs text-[#16282d]/60 dark:text-[#8ea5a0] mt-0.5">
                 {isActiveRecallMode
-                  ? 'Memformulasikan soal pilihan ganda untuk setiap subtopik topik & 1 esai reflektif dari Peta Belajar.'
+                  ? 'Memformulasikan 1 soal pilihan ganda per subtopik yang sudah dicoret di Area Materi yang Diuji + esai reflektif. Bila belum ada yang dicoret, soal mengikuti tema umum topik.'
                   : 'Memformulasikan 3 Soal Nalar Pilihan Ganda & 1 Esai Reflektif dari Peta Belajar.'}
               </p>
             </div>

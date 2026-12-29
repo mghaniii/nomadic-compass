@@ -263,6 +263,32 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
     ).toBe(true);
   });
 
+  it('mode active-recall scope topic (belum ada subtopik beres) → prompt 3 MCQ + 1 esai umum topik tanpa tag subtopik', async () => {
+    chatMock.mockResolvedValue(validAiQuizResponse(3, 1));
+
+    const quiz = await generateZenQuiz('React Dasar', ['Sub A', 'Sub B'], 'Misi', {
+      scope: 'topic',
+    });
+
+    expect(quiz.origin).toBe('ai');
+    expect(quiz.mcqs).toHaveLength(3);
+    expect(quiz.essays).toHaveLength(1);
+    quiz.mcqs.forEach((m) => expect(m.subtopic).toBeUndefined());
+    quiz.essays.forEach((e) => expect(e.subtopic).toBeUndefined());
+    const prompt = chatMock.mock.calls[0][0].messages[1].content as string;
+    expect(prompt).toContain('TEPAT 3 soal Pilihan Ganda');
+    expect(prompt).toContain('belum ada area materi yang dinyatakan beres');
+    expect(prompt).toContain('JANGAN mengisi field "subtopic"');
+    expect(prompt).not.toContain('Optimasi Render');
+    expect(
+      validateGeneratedZenQuiz(quiz, {
+        allowedSubtopics: [],
+        expectedMcqCount: 3,
+        expectedEssayCount: 1,
+      }).valid
+    ).toBe(true);
+  });
+
   it('validateGeneratedZenQuiz menolak bila satu subtopik tidak terwakili', () => {
     const target = ['Sub A', 'Sub B'];
     const quiz = {

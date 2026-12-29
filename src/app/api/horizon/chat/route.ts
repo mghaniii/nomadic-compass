@@ -40,6 +40,7 @@ import {
 import { sanitizeAiText } from '@/lib/ai/sanitize';
 import { calculateEbbinghausRetention } from '@/lib/horizon/ebbinghaus';
 import {
+  ActiveRecallCardRow,
   computeRecallDue,
   ensureSubtopicRecallCards,
 } from '@/lib/horizon/active-recall-service';
@@ -243,29 +244,43 @@ export async function GET(req: Request) {
     const url = new URL(req.url);
     const requestedTopicId = url.searchParams.get('topicId');
     const listOnly = url.searchParams.get('listOnly') === 'true';
+    const isPollMode = url.searchParams.get('poll') === '1';
 
     // 1 & 2. Fetch topics and resolve target topic efficiently
     let activeTopic: TopicRecord | null = null;
     let allTopics: ActiveTopicCandidate[] | null = null;
 
     if (requestedTopicId) {
-      // Parallelize fetching all topics (for sidebar selector) and the explicitly requested topic
-      const [allRes, specificRes] = await Promise.all([
-        session.db
-          .from('topics')
-          .select(ACTIVE_TOPIC_COLUMNS)
-          .eq('learner_id', session.learnerId)
-          .order('last_activated_at', { ascending: false, nullsFirst: false })
-          .order('updated_at', { ascending: false }),
-        session.db
+      if (isPollMode) {
+        // Mode polling ringan: cukup ambil topik yang diminta, lewati daftar semua
+        // topics (sudah dimuat client saat mount / switch topik / fokus tab).
+        const { data: specificRes } = await session.db
           .from('topics')
           .select('id, title, description, ai_modules, status, updated_at')
           .eq('id', requestedTopicId)
           .eq('learner_id', session.learnerId)
-          .maybeSingle(),
-      ]);
-      allTopics = allRes.data;
-      activeTopic = specificRes.data;
+          .maybeSingle();
+        activeTopic = specificRes;
+        allTopics = null;
+      } else {
+        // Parallelize fetching all topics (for sidebar selector) and the explicitly requested topic
+        const [allRes, specificRes] = await Promise.all([
+          session.db
+            .from('topics')
+            .select(ACTIVE_TOPIC_COLUMNS)
+            .eq('learner_id', session.learnerId)
+            .order('last_activated_at', { ascending: false, nullsFirst: false })
+            .order('updated_at', { ascending: false }),
+          session.db
+            .from('topics')
+            .select('id, title, description, ai_modules, status, updated_at')
+            .eq('id', requestedTopicId)
+            .eq('learner_id', session.learnerId)
+            .maybeSingle(),
+        ]);
+        allTopics = allRes.data;
+        activeTopic = specificRes.data;
+      }
 
       if (!activeTopic) {
         const availableTopics = (allTopics || []).map((t) => ({
@@ -344,59 +359,68 @@ export async function GET(req: Request) {
       });
     }
 
-    // Pastikan kartu Active Recall subtopik topik aktif ada (best-effort,
-    // idempotent). Kegagalan ensure tidak boleh menggagalkan GET.
-    if (activeTopic.id) {
-      try {
-        await ensureSubtopicRecallCards(session.db, session.learnerId, {
-          id: activeTopic.id,
-          title: activeTopic.title,
-          ai_modules: activeTopic.ai_modules,
-        });
-      } catch (ensureErr) {
-        console.warn('[horizon/chat] ensure active recall cards warning:', ensureErr);
-      }
-    }
+    // Kolom yang dibutuhkan untuk metrik ngroso — proyeksi ringan (tanpa `*`,
+    // tanpa `rubric`) dipakai di jalur poll=1 dan fallback saat ensure gagal.
+    const RECALL_COLUMNS =
+      'id, learner_id, topic_id, prompt, retention_estimate, stability_hours, last_reviewed_at, created_at, subtopic, status, next_review_at, item_type';
 
-    // 3. Fetch module_evaluations, missions, reflections, and recall_items in parallel
-    // Pembacaan baris evaluasi memakai `updated_at DESC` (bukan `created_at`).
+    // 3. Fetch module_evaluations, missions, reflections, dan recall_items (atau
+    // hasil ensure) secara parallel. Pembacaan baris evaluasi memakai
+    // `updated_at DESC` (bukan `created_at`).
     // Alasannya: baris "hidup" ditandai oleh `updated_at` — `send-socratic:176`
     // dan cabang Sokratis webhook menyentuh kolom itu setiap kali menulis
     // giliran. Dengan begitu baris yang baru saja menerima jawaban pembelajar
     // (dan yang baru saja diset `awaiting_answer`) selalu terbaca di sini, sama
     // seperti sebelum perubahan ini.
-    const [evalRes, missionRes, reflectionRes, recallRes] = await Promise.all([
-      session.db
-        .from('module_evaluations')
-        .select('*')
-        .eq('topic_id', activeTopic.id)
-        .eq('learner_id', session.learnerId)
-        .order('updated_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      session.db
-        .from('missions')
-        .select('id, title, description, status, active_proof_id')
-        .eq('topic_id', activeTopic.id)
-        .eq('learner_id', session.learnerId)
-        .maybeSingle(),
-      session.db
-        .from('reflections')
-        .select(
-          'id, reflection_notes, difficulty_rating, confidence_rating, energy_level, created_at'
-        )
-        .eq('topic_id', activeTopic.id)
-        .eq('learner_id', session.learnerId)
-        .order('created_at', { ascending: false })
-        .limit(20),
-      session.db
-        .from('recall_items')
-        .select(
-          'id, prompt, retention_estimate, stability_hours, last_reviewed_at, created_at, subtopic, status, next_review_at, item_type'
-        )
-        .eq('topic_id', activeTopic.id)
-        .eq('learner_id', session.learnerId),
-    ]);
+    let recallItems: ActiveRecallCardRow[];
+
+    const [evalRes, missionRes, reflectionRes, recallOrEnsure] =
+      await Promise.all([
+        session.db
+          .from('module_evaluations')
+          .select('*')
+          .eq('topic_id', activeTopic.id)
+          .eq('learner_id', session.learnerId)
+          .order('updated_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        session.db
+          .from('missions')
+          .select('id, title, description, status, active_proof_id')
+          .eq('topic_id', activeTopic.id)
+          .eq('learner_id', session.learnerId)
+          .maybeSingle(),
+        session.db
+          .from('reflections')
+          .select(
+            'id, reflection_notes, difficulty_rating, confidence_rating, energy_level, created_at'
+          )
+          .eq('topic_id', activeTopic.id)
+          .eq('learner_id', session.learnerId)
+          .order('created_at', { ascending: false })
+          .limit(20),
+        isPollMode
+          ? session.db
+              .from('recall_items')
+              .select(RECALL_COLUMNS)
+              .eq('topic_id', activeTopic.id)
+              .eq('learner_id', session.learnerId)
+              .then((res: { data: unknown }) => Array.isArray(res.data) ? (res.data as ActiveRecallCardRow[]) : [])
+          : ensureSubtopicRecallCards(session.db, session.learnerId, {
+              id: activeTopic.id,
+              title: activeTopic.title,
+              ai_modules: activeTopic.ai_modules,
+            }, { throwOnFetchError: true }).then(
+              (cards) => cards,
+              (err) => {
+                console.warn(
+                  '[horizon/chat] ensure active recall cards warning:',
+                  err
+                );
+                return null as ActiveRecallCardRow[] | null;
+              }
+            ),
+      ]);
 
     const evalRecord = evalRes.data;
     const mission = missionRes.data;
@@ -422,7 +446,23 @@ export async function GET(req: Request) {
           !isZenQuizReflection(row.reflection_notes) &&
           !isMetadataOnlyReflection(row.reflection_notes)
       ) ?? null;
-    const recallItems = recallRes.data;
+
+    // Hasilkan recallItems dari hasil ensure (mode penuh) atau baca ringan
+    // (mode poll=1 / fallback saat ensure gagal).
+    if (isPollMode) {
+      recallItems = Array.isArray(recallOrEnsure) ? recallOrEnsure : [];
+    } else if (recallOrEnsure !== null) {
+      recallItems = recallOrEnsure;
+    } else {
+      // Fallback: ensure gagal, baca ringan supaya GET tetap mengembalikan 200
+      // dengan activeRecallCount yang benar.
+      const { data: fbData } = await session.db
+        .from('recall_items')
+        .select(RECALL_COLUMNS)
+        .eq('topic_id', activeTopic.id)
+        .eq('learner_id', session.learnerId);
+      recallItems = fbData ?? [];
+    }
 
     // 4. Extract subtopics from ai_modules Modul 01
     const dbModules = (activeTopic.ai_modules ?? []) as unknown as Array<

@@ -18,8 +18,12 @@ vi.mock('@/lib/ai/zen-quiz-generator', async (importOriginal) => {
 
 import {
   getQuizModeFromSourceRefs,
+  getQuizScopeFromSourceRefs,
   isBankItemUsableForMode,
+  isBankItemUsableForScope,
   QUIZ_MODE_SOURCE_TAG,
+  QUIZ_SCOPE_SOURCE_TAG,
+  resolveEligibleSubtopics,
   startZenFocusQuiz,
   ZenQuizStartError,
 } from './zen-quiz-service';
@@ -32,6 +36,14 @@ import {
 const learnerId = '22222222-2222-4222-8222-222222222222';
 const topicId = '33333333-3333-4333-8333-333333333333';
 const ACTIVE_RECALL_TAGS = [QUIZ_MODE_SOURCE_TAG['active-recall']];
+const ACTIVE_RECALL_SUBTOPIC_TAGS = [
+  ...ACTIVE_RECALL_TAGS,
+  QUIZ_SCOPE_SOURCE_TAG.subtopic,
+];
+const ACTIVE_RECALL_TOPIC_TAGS = [
+  ...ACTIVE_RECALL_TAGS,
+  QUIZ_SCOPE_SOURCE_TAG.topic,
+];
 const ZEN_TAGS = [QUIZ_MODE_SOURCE_TAG.zen];
 
 function mcqRow(
@@ -937,7 +949,7 @@ describe('startZenFocusQuiz', () => {
     expect(ids.filter((id) => id.startsWith('mcq-a'))).toHaveLength(2);
   });
 
-  it('mode active-recall: bank cukup → 1 MCQ per subtopik (5) + 1 esai tanpa generator', async () => {
+  it('mode active-recall: semua subtopik beres + bank cukup → 1 MCQ per subtopik (5) + 1 esai tanpa generator', async () => {
     const subtopics = ['Sub A', 'Sub B', 'Sub C', 'Sub D', 'Sub E'];
     const fake = makeFakeDb({
       topic: {
@@ -945,6 +957,7 @@ describe('startZenFocusQuiz', () => {
         title: 'React Dasar',
         ai_modules: [{ moduleNumber: '01', subtopics }],
       },
+      evalRow: { result: { covered_subtopics: subtopics } },
       bank: [
         ...subtopics.map((sub, idx) =>
           mcqRow(`mcq-${idx + 1}`, `Soal ${sub}`, {
@@ -976,7 +989,7 @@ describe('startZenFocusQuiz', () => {
     expect(payload?.itemIds).toHaveLength(6);
   });
 
-  it('mode active-recall: bank kurang → generate hanya subtopik yang kurang, lalu 5 MCQ + 1 esai', async () => {
+  it('mode active-recall: semua beres + bank kurang → generate hanya subtopik yang kurang, lalu 5 MCQ + 1 esai', async () => {
     generatorMocks.generateZenQuiz.mockResolvedValue({
       origin: 'ai',
       mcqs: ['Sub C', 'Sub D', 'Sub E'].map((sub, idx) => ({
@@ -1002,6 +1015,7 @@ describe('startZenFocusQuiz', () => {
         title: 'React Dasar',
         ai_modules: [{ moduleNumber: '01', subtopics }],
       },
+      evalRow: { result: { covered_subtopics: subtopics } },
       bank: [
         mcqRow('mcq-a', 'Soal Sub A', {
           subtopic: 'Sub A',
@@ -1044,7 +1058,7 @@ describe('startZenFocusQuiz', () => {
     }
   });
 
-  it('mode active-recall: 8 subtopik dipecah batch 6 + 2 dan lolos quality gate asli', async () => {
+  it('mode active-recall: semua beres (8 subtopik) dipecah batch 6 + 2 dan lolos quality gate asli', async () => {
     const actual = await vi.importActual<
       typeof import('@/lib/ai/zen-quiz-generator')
     >('@/lib/ai/zen-quiz-generator');
@@ -1117,7 +1131,8 @@ describe('startZenFocusQuiz', () => {
         title: 'React Dasar',
         ai_modules: [{ moduleNumber: '01', subtopics }],
       },
-      bank: [essayRow('essay-1', 'Esai 1', 'ai', ACTIVE_RECALL_TAGS)],
+      evalRow: { result: { covered_subtopics: subtopics } },
+      bank: [essayRow('essay-1', 'Esai 1', 'ai', ACTIVE_RECALL_SUBTOPIC_TAGS)],
     });
 
     const result = await startZenFocusQuiz({
@@ -1143,7 +1158,7 @@ describe('startZenFocusQuiz', () => {
     }
   });
 
-  it('mode active-recall: AI gagal / semua batch ditolak gate → fallback deterministik tetap menghasilkan N MCQ + esai', async () => {
+  it('mode active-recall: semua beres + AI gagal / semua batch ditolak gate → fallback deterministik tetap menghasilkan N MCQ + esai', async () => {
     const actual = await vi.importActual<
       typeof import('@/lib/ai/zen-quiz-generator')
     >('@/lib/ai/zen-quiz-generator');
@@ -1168,6 +1183,7 @@ describe('startZenFocusQuiz', () => {
         title: 'React Dasar',
         ai_modules: [{ moduleNumber: '01', subtopics }],
       },
+      evalRow: { result: { covered_subtopics: subtopics } },
       bank: [],
     });
 
@@ -1209,7 +1225,7 @@ describe('startZenFocusQuiz', () => {
     expect(result.usedFallbackThisRequest).toBe(false);
   });
 
-  it('mode active-recall: subtopik duplikat di ai_modules di-dedupe sebelum menentukan jumlah soal', async () => {
+  it('mode active-recall: subtopik beres duplikat di ai_modules di-dedupe sebelum menentukan jumlah soal', async () => {
     const fake = makeFakeDb({
       topic: {
         id: topicId,
@@ -1218,6 +1234,7 @@ describe('startZenFocusQuiz', () => {
           { moduleNumber: '01', subtopics: ['Sub A', 'sub a', 'Sub B', 'Sub B'] },
         ],
       },
+      evalRow: { result: { covered_subtopics: ['Sub A', 'Sub B'] } },
       bank: [
         mcqRow('mcq-a', 'Soal Sub A', {
           subtopic: 'Sub A',
@@ -1242,6 +1259,177 @@ describe('startZenFocusQuiz', () => {
     expect(generatorMocks.generateZenQuiz).not.toHaveBeenCalled();
     expect(result.publicQuiz.questions.mcqs).toHaveLength(2);
     expect(result.publicQuiz.questions.essays[0]).toBeTruthy();
+  });
+
+  it('mode active-recall: hanya 1 subtopik dicoret → tepat 1 MCQ subtopik itu, subtopik lain tidak ditanyakan', async () => {
+    const subtopics = ['Sub A', 'Sub B', 'Sub C'];
+    const fake = makeFakeDb({
+      topic: {
+        id: topicId,
+        title: 'React Dasar',
+        ai_modules: [{ moduleNumber: '01', subtopics }],
+      },
+      evalRow: { result: { covered_subtopics: ['Sub B'] } },
+      bank: [
+        mcqRow('mcq-a', 'Soal Sub A', {
+          subtopic: 'Sub A',
+          sourceRefs: ACTIVE_RECALL_SUBTOPIC_TAGS,
+        }),
+        mcqRow('mcq-b', 'Soal Sub B', {
+          subtopic: 'Sub B',
+          sourceRefs: ACTIVE_RECALL_SUBTOPIC_TAGS,
+        }),
+        mcqRow('mcq-c', 'Soal Sub C', {
+          subtopic: 'Sub C',
+          sourceRefs: ACTIVE_RECALL_SUBTOPIC_TAGS,
+        }),
+        essayRow('essay-1', 'Esai 1', 'ai', ACTIVE_RECALL_SUBTOPIC_TAGS),
+      ],
+    });
+
+    const result = await startZenFocusQuiz({
+      db: fake.db,
+      learnerId,
+      topicId,
+      mode: 'active-recall',
+      fallbackToLatest: false,
+    });
+
+    expect(generatorMocks.generateZenQuiz).not.toHaveBeenCalled();
+    expect(result.publicQuiz.questions.mcqs.map((m) => m.question)).toEqual([
+      'Soal Sub B',
+    ]);
+    expect(result.publicQuiz.questions.essays[0]).toBeTruthy();
+  });
+
+  it('mode active-recall: belum ada subtopik dicoret → 3 MCQ + 1 esai umum sesuai topik, tanpa tag subtopik', async () => {
+    const subtopics = ['Sub A', 'Sub B', 'Sub C'];
+    generatorMocks.generateZenQuiz.mockResolvedValue({
+      origin: 'ai',
+      mcqs: [0, 1, 2].map((idx) => ({
+        id: `gt-${idx}`,
+        question: `Soal Umum Topik ${idx + 1}`,
+        options: ['A', 'B', 'C', 'D'],
+        correctIndex: idx,
+        explanation: `Penjelasan umum ${idx + 1}`,
+      })),
+      essays: [{
+        id: 'gte',
+        question: 'Esai Umum Topik',
+        rubric: 'Rubrik umum',
+        sampleKeyPoints: ['Poin'],
+      }],
+    });
+    const fake = makeFakeDb({
+      topic: {
+        id: topicId,
+        title: 'React Dasar',
+        ai_modules: [{ moduleNumber: '01', subtopics }],
+      },
+      evalRow: { result: { covered_subtopics: [] } },
+      bank: [],
+    });
+
+    const result = await startZenFocusQuiz({
+      db: fake.db,
+      learnerId,
+      topicId,
+      mode: 'active-recall',
+      fallbackToLatest: false,
+    });
+
+    expect(generatorMocks.generateZenQuiz).toHaveBeenCalledTimes(1);
+    expect(generatorMocks.generateZenQuiz.mock.calls[0][3]).toEqual(
+      expect.objectContaining({ scope: 'topic', targetSubtopics: [] })
+    );
+    expect(generatorMocks.validateGeneratedZenQuiz).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        allowedSubtopics: [],
+        expectedMcqCount: 3,
+        expectedEssayCount: 1,
+      })
+    );
+    expect(result.publicQuiz.mode).toBe('active-recall');
+    expect(result.publicQuiz.questions.mcqs).toHaveLength(3);
+    expect(result.publicQuiz.questions.essays).toHaveLength(1);
+    const inserted = fake.getBankRows().filter((r) => String(r.id).startsWith('new-'));
+    expect(inserted.length).toBe(4);
+    for (const row of inserted) {
+      expect(row.source_refs).toEqual(ACTIVE_RECALL_TOPIC_TAGS);
+      expect(row.subtopic).toBeNull();
+    }
+  });
+
+  it('mode active-recall: transisi covered=[] → [Sub A] tidak memakai bank soal umum lama', async () => {
+    const subtopics = ['Sub A', 'Sub B'];
+    const fake = makeFakeDb({
+      topic: {
+        id: topicId,
+        title: 'React Dasar',
+        ai_modules: [{ moduleNumber: '01', subtopics }],
+      },
+      evalRow: { result: { covered_subtopics: ['Sub A'] } },
+      bank: [
+        mcqRow('topic-1', 'Soal Umum Lama', {
+          subtopic: 'Subtopik',
+          sourceRefs: ACTIVE_RECALL_TOPIC_TAGS,
+        }),
+        mcqRow('ar-a', 'Soal Sub A', {
+          subtopic: 'Sub A',
+          sourceRefs: ACTIVE_RECALL_SUBTOPIC_TAGS,
+        }),
+        essayRow('ar-essay', 'Esai Sub A', 'ai', ACTIVE_RECALL_SUBTOPIC_TAGS),
+      ],
+    });
+
+    const result = await startZenFocusQuiz({
+      db: fake.db,
+      learnerId,
+      topicId,
+      mode: 'active-recall',
+      fallbackToLatest: false,
+    });
+
+    expect(result.publicQuiz.questions.mcqs.map((m) => m.question)).toEqual([
+      'Soal Sub A',
+    ]);
+  });
+});
+
+describe('resolveEligibleSubtopics & scope bank', () => {
+  it('mencocokkan covered_subtopics secara persis seperti line-through di UI, berurutan sesuai daftar resmi', () => {
+    const signals = {
+      coveredSubtopics: ['  sub B ', 'Tidak Ada', 'Sub A'],
+      criticalMisconception: false,
+      sentimentState: null,
+    };
+    expect(
+      resolveEligibleSubtopics({
+        subtopics: ['Sub A', 'Sub B', 'Sub C'],
+        signals,
+      })
+    ).toEqual(['Sub A', 'Sub B']);
+    expect(
+      resolveEligibleSubtopics({
+        subtopics: ['Sub A', 'Sub B'],
+        signals: { ...signals, coveredSubtopics: ['sub a', 'SUB A'] },
+      })
+    ).toEqual(['Sub A']);
+    expect(
+      resolveEligibleSubtopics({ subtopics: ['Sub A'], signals: { ...signals, coveredSubtopics: [] } })
+    ).toEqual([]);
+  });
+
+  it('memisahkan scope subtopic/topic dan menjaga kompatibilitas baris lama tanpa tag scope', () => {
+    expect(getQuizScopeFromSourceRefs(ACTIVE_RECALL_SUBTOPIC_TAGS)).toBe('subtopic');
+    expect(getQuizScopeFromSourceRefs(ACTIVE_RECALL_TOPIC_TAGS)).toBe('topic');
+    expect(getQuizScopeFromSourceRefs([])).toBeNull();
+    expect(isBankItemUsableForScope(ACTIVE_RECALL_TOPIC_TAGS, 'topic')).toBe(true);
+    expect(isBankItemUsableForScope(ACTIVE_RECALL_TOPIC_TAGS, 'subtopic')).toBe(false);
+    expect(isBankItemUsableForScope(ACTIVE_RECALL_SUBTOPIC_TAGS, 'subtopic')).toBe(true);
+    expect(isBankItemUsableForScope(ACTIVE_RECALL_TAGS, 'subtopic')).toBe(true);
+    expect(isBankItemUsableForScope(ACTIVE_RECALL_TAGS, 'topic')).toBe(false);
   });
 });
 
@@ -1296,6 +1484,7 @@ describe('pemisahan bank soal per mode via source_refs', () => {
         title: 'React Dasar',
         ai_modules: [{ moduleNumber: '01', subtopics }],
       },
+      evalRow: { result: { covered_subtopics: subtopics } },
       bank: [
         mcqRow('zen-legacy', 'Soal Zen Legacy', { subtopic: 'Sub A' }),
         mcqRow('zen-tagged', 'Soal Zen Tagged', {
@@ -1322,7 +1511,7 @@ describe('pemisahan bank soal per mode via source_refs', () => {
     const inserted = fake.getBankRows().filter((r) => String(r.id).startsWith('new-'));
     expect(inserted.length).toBeGreaterThan(0);
     for (const row of inserted) {
-      expect(row.source_refs).toEqual(ACTIVE_RECALL_TAGS);
+      expect(row.source_refs).toEqual(ACTIVE_RECALL_SUBTOPIC_TAGS);
     }
   });
 

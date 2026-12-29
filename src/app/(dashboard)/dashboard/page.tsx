@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { useAuth } from "@/hooks/use-auth";
 import { useHorizonData } from "@/hooks/use-horizon-data";
-import { useCircadianTimer } from "@/hooks/use-circadian-timer";
+import { useCircadianTimerContext } from "@/contexts/circadian-timer-context";
 
 import { HorizonHeader } from "@/components/horizon/horizon-header";
 import { TopManifestationStepper } from "@/components/horizon/top-manifestation-stepper";
@@ -77,7 +77,7 @@ export default function DashboardPage() {
   } = useHorizonData(fallbackUserName);
 
   // Client-Side Active Screen Time Tracker (Auto-pauses on background tab)
-  const circadianTimer = useCircadianTimer();
+  const circadianTimer = useCircadianTimerContext();
 
   // State Modals
   const [isQuizOpen, setIsQuizOpen] = useState(false);

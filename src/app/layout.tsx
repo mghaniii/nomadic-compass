@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, Manrope } from 'next/font/google';
+import localFont from 'next/font/local';
 import Script from 'next/script';
 import './globals.css';
 import { ThemeProvider } from '@/hooks/use-theme';
@@ -13,15 +13,22 @@ import {
   THEME_IDS,
 } from '@/lib/themes';
 
-const inter = Inter({
+// Font di-self-host (next/font/local) agar build tidak bergantung pada
+// unduhan Google Fonts saat CI — runner terbatas/offline tetap sukses build
+// (lihat .github/workflows/ci.yml). Kedua file adalah variable font resmi
+// (subset latin) dengan rentang weight yang sama seperti konfigurasi lama.
+const inter = localFont({
+  src: './fonts/inter-variable.woff2',
   variable: '--font-sans',
-  subsets: ['latin'],
+  weight: '100 900',
+  display: 'swap',
 });
 
-const manrope = Manrope({
+const manrope = localFont({
+  src: './fonts/manrope-variable.woff2',
   variable: '--font-manrope',
-  subsets: ['latin'],
-  weight: ['300', '400', '500', '600', '700', '800'],
+  weight: '200 800',
+  display: 'swap',
 });
 
 export const metadata: Metadata = {

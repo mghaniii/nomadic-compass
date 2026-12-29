@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { AuthProvider, useAuth } from "@/hooks/use-auth";
 import { Sidebar } from "@/components/layout/sidebar";
 import { Header } from "@/components/layout/header";
+import { CircadianTimerProvider } from "@/contexts/circadian-timer-context";
 
 // Auth-gated dashboard shell. Extracted from the layout so the layout
 // itself can stay a server component and export metadata (noindex) —
@@ -106,7 +107,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           )}
         >
           {isContentLoaded ? (
-            children
+            <CircadianTimerProvider>{children}</CircadianTimerProvider>
           ) : (
             <div className="flex h-full w-full items-center justify-center">
               <div className="flex flex-col items-center gap-3">

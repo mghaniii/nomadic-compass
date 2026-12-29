@@ -23,11 +23,12 @@ import {
   ZenQuizStartError,
   type RecallItemRow,
 } from '@/lib/horizon/zen-quiz-service';
-import { normalizeSubtopicLabel } from '@/lib/horizon/zen-quiz-bank';
+import { normalizeSubtopicKey, normalizeSubtopicLabel } from '@/lib/horizon/zen-quiz-bank';
 import {
   SUBTOPIC_CARD_FALLBACK_SUBTOPIC,
   aggregateSubtopicUpdates,
   ensureSubtopicRecallCards,
+  resolveCardSubtopic,
   toPublicSubtopicUpdate,
   toRpcSubtopicPayload,
   type ActiveRecallCardRow,
@@ -422,9 +423,8 @@ export async function POST(req: Request) {
 
       // 5. Siapkan kartu Active Recall subtopik + agregasi hasil kuis per
       // subtopik (update kartu dilakukan atomik di RPC zen_quiz_finalize).
-      const itemSubtopics = finalizeItems
-        .map((item) => item.subtopic)
-        .filter((s): s is string => typeof s === 'string' && s.length > 0);
+      // Hanya subtopik resmi topik yang boleh meng-update kartu: soal scope
+      // 'topic' (tanpa subtopik → 'Konsep Umum') tidak boleh membuat kartu baru.
       let subtopicCards: ActiveRecallCardRow[] = [];
       if (attemptPayload.topicId) {
         try {
@@ -441,16 +441,26 @@ export async function POST(req: Request) {
             subtopicCards = await ensureSubtopicRecallCards(
               dbClient,
               learnerId,
-              topicRow as { id: string; ai_modules?: unknown },
-              { extraSubtopics: itemSubtopics }
+              topicRow as { id: string; ai_modules?: unknown }
             );
           }
         } catch (subtErr) {
           console.warn('[horizon/recall] ensure subtopic cards warning:', subtErr);
         }
       }
+      const allowedSubtopicKeys = new Set(
+        subtopicCards
+          .map((card) => normalizeSubtopicKey(resolveCardSubtopic(card)))
+          .filter((key) => key.length > 0)
+      );
+      const aggregatableItems = finalizeItems.filter(
+        (item) =>
+          typeof item.subtopic === 'string' &&
+          item.subtopic !== SUBTOPIC_CARD_FALLBACK_SUBTOPIC &&
+          allowedSubtopicKeys.has(normalizeSubtopicKey(item.subtopic))
+      );
       const subtopicUpdates = aggregateSubtopicUpdates(
-        finalizeItems.map((item) => ({
+        aggregatableItems.map((item) => ({
           subtopic: item.subtopic,
           score: item.score,
         })),

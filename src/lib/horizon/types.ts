@@ -72,6 +72,10 @@ export interface RecallVaultItem {
   prompt?: string;
   rubric?: string;
   topicId?: string | null;
+  topicTitle?: string | null;
+  /** True = subtopik sudah selesai diuji (dicoret di Area Materi yang Diuji).
+   *  undefined = tidak diketahui (tampil normal, backward compat). */
+  isCovered?: boolean;
   isDue: boolean;
 }
 

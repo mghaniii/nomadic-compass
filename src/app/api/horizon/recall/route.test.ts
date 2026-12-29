@@ -583,7 +583,7 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
     expect(body.finalScore).toBeCloseTo(0.2 + 0.32, 5);
   });
 
-  it('item tanpa subtopik → kartu Konsep Umum di p_subtopics', async () => {
+  it('item tanpa subtopik (soal scope topic) → tidak membuat kartu Konsep Umum di p_subtopics', async () => {
     const bareRows = [
       { ...mcqRow('m1', 'Soal satu', 0), subtopic: null },
       { ...mcqRow('m2', 'Soal dua', 1), subtopic: null },
@@ -610,13 +610,12 @@ describe('POST /api/horizon/recall — review jawaban setelah submit', () => {
         }),
       })
     );
-    const body = await res.json();
     expect(res.status).toBe(200);
 
     const rpcArgs = (db.rpc.mock.calls as unknown as Array<[string, Record<string, unknown>]>)[0][1];
     const subtopics = rpcArgs.p_subtopics as Array<Record<string, unknown>>;
-    expect(subtopics).toHaveLength(1);
-    expect(subtopics[0].subtopic).toBe('Konsep Umum');
+    expect(subtopics).toHaveLength(0);
+    expect(subtopics.some((s) => s.subtopic === 'Konsep Umum')).toBe(false);
   });
 
   it('mode active-recall: 5 MCQ + 1 esai dinilai dinamis (mcqScore = benar/5, totalMcqs = 5)', async () => {
