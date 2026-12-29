@@ -10,7 +10,6 @@ import {
   ShieldCheck,
   Layers,
   ChevronLeft,
-  Compass,
   HelpCircle,
   AlertTriangle,
   Code2,
@@ -1026,8 +1025,8 @@ export function SocraticDialogView({
     }
     toast.info(
       next
-        ? 'Bilah dialektika diciutkan — mode layar luas aktif'
-        : 'Panel dialektika diperluas'
+        ? 'Bilah diciutkan — mode layar luas aktif'
+        : 'Panel diperluas'
     );
   };
 
@@ -1575,9 +1574,6 @@ export function SocraticDialogView({
 
             {messages.length === 0 && (
               <div className="mx-auto flex h-full max-w-md flex-col items-center justify-center space-y-3 px-4 py-12 text-center select-none">
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-transparent bg-[#16282d] text-[#95d5b2] shadow-md dark:border-white/10 dark:bg-[#152327]">
-                  <Compass className="h-6 w-6" />
-                </div>
                 <h3 className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
                   {activeTopic?.title || 'Sesi Dialektika Sokratis'}
                 </h3>

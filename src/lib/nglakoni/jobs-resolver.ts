@@ -7,7 +7,14 @@ import {
   evaluateProofWithVision,
   evaluateProofAnswer,
 } from '@/lib/ai/vision-evaluator';
-import { PROOF_BUCKET } from '@/lib/nglakoni/domain';
+import {
+  evaluateImageEvidence,
+  evaluateTextEvidence,
+  type EvidenceEvaluation,
+} from '@/lib/ai/proof-evidence-evaluator';
+import { DEMO_EVIDENCE_ACCEPT, PROOF_BUCKET, proofFileType } from '@/lib/nglakoni/domain';
+import { fetchProjectLinkEvidence } from '@/lib/nglakoni/link-evidence';
+import { extractPdfTextFromBufferWithTimeout } from '@/lib/horizon/extract-document';
 
 export interface ResolverSession {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -91,6 +98,219 @@ export async function resolvePendingNglakoniJobs(session: ResolverSession) {
           p_worker: workerId,
           p_lease: job.attempts,
           p_result: { status: 'inconclusive', feedback: 'Migrated to deep evaluation; please resubmit.' },
+          p_retry: false,
+        });
+      } else if (job.task_type === 'proof-evidence') {
+        const proofAttemptId = job.payload?.proofAttemptId;
+        let result: EvidenceEvaluation = {
+          status: 'inconclusive',
+          ocr_text: '',
+          rubric: {
+            relevance: 0,
+            confidence: 0,
+            detected_elements: [],
+            missing_requirements: [],
+            observations: 'Bukti belum dapat diverifikasi.',
+          },
+          provider: 'unavailable',
+          feedback: 'Bukti belum dapat diverifikasi. Silakan coba lagi.',
+        };
+
+        if (proofAttemptId) {
+          const { data: proofAttempt } = await session.db
+            .from('proof_attempts')
+            .select('*')
+            .eq('id', proofAttemptId)
+            .maybeSingle();
+
+          if (proofAttempt) {
+            let missionTitle = 'Eksekusi Misi';
+            let missionDescription = '';
+            let topicTitle = '';
+
+            if (proofAttempt.mission_id) {
+              const { data: mission } = await session.db
+                .from('missions')
+                .select('id, title, description, topic_id')
+                .eq('id', proofAttempt.mission_id)
+                .maybeSingle();
+
+              if (mission) {
+                missionTitle = mission.title || missionTitle;
+                missionDescription = mission.description || '';
+                if (mission.topic_id) {
+                  const { data: topic } = await session.db
+                    .from('topics')
+                    .select('id, title')
+                    .eq('id', mission.topic_id)
+                    .maybeSingle();
+                  if (topic) topicTitle = topic.title || '';
+                }
+              }
+            }
+
+            const context = { missionTitle, missionDescription, topicTitle };
+            const evidenceKind =
+              proofAttempt.evidence_kind ||
+              (proofAttempt.media_type === 'link'
+                ? 'link'
+                : proofAttempt.media_type === 'pdf'
+                  ? 'pdf'
+                  : 'image');
+
+            if (DEMO_EVIDENCE_ACCEPT) {
+              // Mode demo: lewati analisis AI/ekstraksi/fetch. Validasi upload
+              // (auth, ukuran, magic bytes, URL) dan gate SQL tetap berjalan.
+              result = {
+                status: 'verified',
+                ocr_text: '',
+                rubric: {
+                  relevance: 1,
+                  confidence: 1,
+                  detected_elements: ['Bukti diunggah (mode demo tanpa analisis AI)'],
+                  missing_requirements: [],
+                  observations: 'Bukti karya diterima langsung dalam mode demo tanpa analisis AI.',
+                },
+                provider: 'demo-upload',
+                feedback: 'Bukti karya diterima langsung tanpa analisis AI (mode demo).',
+              };
+            } else if (evidenceKind === 'link') {
+              const sourceUrl = proofAttempt.source_url || proofAttempt.media_url;
+              try {
+                const link = await fetchProjectLinkEvidence(sourceUrl);
+                if (link.text.trim().length < 40) {
+                  result = {
+                    ...result,
+                    provider: 'extractor',
+                    feedback: 'Halaman tautan tidak memuat teks yang cukup untuk dinilai. Pastikan tautan proyek dapat diakses publik tanpa login.',
+                  };
+                } else {
+                  result = await evaluateTextEvidence({
+                    ...context,
+                    sourceLabel: 'Tautan Proyek',
+                    sourceTitle: link.title,
+                    sourceUrl: link.url,
+                    sourceText: link.text,
+                  });
+                }
+              } catch (error) {
+                const detail = error instanceof Error ? error.message : 'Tautan tidak dapat diakses.';
+                result = {
+                  ...result,
+                  provider: 'fetcher',
+                  feedback: `Tautan proyek belum dapat diverifikasi: ${detail}`,
+                };
+              }
+            } else if (evidenceKind === 'pdf') {
+              if (!proofAttempt.storage_path) {
+                result = {
+                  ...result,
+                  provider: 'extractor',
+                  feedback: 'Berkas PDF bukti tidak ditemukan di penyimpanan.',
+                };
+              } else {
+                const { data: fileBlob, error: downloadErr } = await session.db.storage
+                  .from(PROOF_BUCKET)
+                  .download(proofAttempt.storage_path);
+                if (downloadErr || !fileBlob) {
+                  result = {
+                    ...result,
+                    provider: 'extractor',
+                    feedback: 'Berkas PDF bukti gagal diunduh dari penyimpanan.',
+                  };
+                } else {
+                  const bytes = new Uint8Array(await fileBlob.arrayBuffer());
+                  if (proofFileType(bytes) !== 'application/pdf') {
+                    result = {
+                      ...result,
+                      provider: 'extractor',
+                      feedback: 'Isi berkas bukan PDF yang valid.',
+                    };
+                  } else {
+                    try {
+                      const text = await extractPdfTextFromBufferWithTimeout(Buffer.from(bytes));
+                      if (text.trim().length < 40) {
+                        result = {
+                          ...result,
+                          provider: 'extractor',
+                          feedback: 'Teks PDF terlalu sedikit untuk dinilai. Unggah PDF berbasis teks atau gambar bukti yang jelas.',
+                        };
+                      } else {
+                        result = await evaluateTextEvidence({
+                          ...context,
+                          sourceLabel: 'PDF',
+                          sourceTitle: missionTitle,
+                          sourceText: text,
+                        });
+                      }
+                    } catch (error) {
+                      result = {
+                        ...result,
+                        provider: 'extractor',
+                        feedback: error instanceof Error
+                          ? `Teks PDF belum dapat diekstraksi: ${error.message}`
+                          : 'Teks PDF belum dapat diekstraksi.',
+                      };
+                    }
+                  }
+                }
+              }
+            } else {
+              if (!proofAttempt.storage_path) {
+                result = {
+                  ...result,
+                  provider: 'extractor',
+                  feedback: 'Berkas gambar bukti tidak ditemukan di penyimpanan.',
+                };
+              } else {
+                const { data: fileBlob, error: downloadErr } = await session.db.storage
+                  .from(PROOF_BUCKET)
+                  .download(proofAttempt.storage_path);
+                if (downloadErr || !fileBlob) {
+                  result = {
+                    ...result,
+                    provider: 'extractor',
+                    feedback: 'Berkas gambar bukti gagal diunduh dari penyimpanan.',
+                  };
+                } else {
+                  const bytes = new Uint8Array(await fileBlob.arrayBuffer());
+                  const mimeType = proofFileType(bytes);
+                  if (!mimeType || mimeType === 'application/pdf') {
+                    result = {
+                      ...result,
+                      provider: 'extractor',
+                      feedback: 'Isi berkas bukan gambar bukti yang valid.',
+                    };
+                  } else {
+                    const base64 = Buffer.from(bytes).toString('base64');
+                    result = await evaluateImageEvidence({
+                      ...context,
+                      imageBase64: base64,
+                      mimeType,
+                    });
+                  }
+                }
+              }
+            }
+          } else {
+            result = {
+              ...result,
+              feedback: 'Bukti tidak ditemukan saat proses verifikasi.',
+            };
+          }
+        }
+
+        await session.db.rpc('nglakoni_finish', {
+          p_job: job.id,
+          p_worker: workerId,
+          p_lease: job.attempts,
+          p_result: {
+            status: result.status,
+            ocr_text: result.ocr_text,
+            provider: result.provider,
+            rubric: result.rubric,
+            feedback: result.feedback,
+          },
           p_retry: false,
         });
       } else if (job.task_type === 'proof-vision' || job.task_type === 'proof-upload') {

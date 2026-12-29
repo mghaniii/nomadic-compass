@@ -7,14 +7,12 @@ import {
   Rocket,
   Clock,
   MessageCircle,
-  Printer,
   CheckCircle2,
   CheckSquare,
   Square,
   Lock,
   Hourglass,
   Cpu,
-  Mic,
   ArrowRight,
   BadgeCheck,
   BookOpen,
@@ -124,13 +122,11 @@ function CompletedModule({
 // Active Module Card (expanded, prominent)
 function ActiveModule({
   module,
-  onAudioAnswer,
   onStartSocraticTest,
   onOpenDrawer,
   targetGoal,
 }: {
   module: LearningPathModule;
-  onAudioAnswer?: () => void;
   onStartSocraticTest?: () => void;
   onOpenDrawer?: () => void;
   targetGoal?: { id?: string; title?: string };
@@ -322,15 +318,6 @@ function ActiveModule({
               <span>Mulai Active Recall</span>
             </button>
           )}
-
-          <button
-            type="button"
-            onClick={onAudioAnswer}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#ebe8e1] dark:bg-[#16282d] text-[#16282d] dark:text-[#e5ede9] hover:bg-[#e5e2db] dark:hover:bg-[#1f373d] text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <Mic className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />
-            <span>Jawab Suara</span>
-          </button>
 
           {module.moduleNumber === '03' ? (
             <button
@@ -728,16 +715,6 @@ export function ActiveSprintCard({ sprint, onAudioAnswer, onStartSocraticTest, o
               )}
               <span>{isSendingWA ? 'Mengirim WA...' : 'Kirim Uji ke WA'}</span>
             </button>
-            <button
-              type="button"
-              onClick={() => window.print()}
-              title="Cetak Ringkasan"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#f6f3ec] dark:bg-[#152327] text-[#424849] dark:text-[#8ea5a0] hover:text-[#16282d] dark:hover:text-[#e5ede9] hover:bg-[#f0eee6] dark:hover:bg-[#1a2d32] text-xs font-medium border border-[#e5e2db] dark:border-white/10 transition-colors cursor-pointer"
-            >
-              <Printer className="h-4 w-4" />
-              <span className="hidden sm:inline">Cetak Kartu</span>
-            </button>
-
             {onCancelSprint && hasRealTopic && (
               <button
                 type="button"
@@ -773,7 +750,6 @@ export function ActiveSprintCard({ sprint, onAudioAnswer, onStartSocraticTest, o
                 <ActiveModule
                   key={module.id}
                   module={module}
-                  onAudioAnswer={onAudioAnswer}
                   onStartSocraticTest={triggerSocraticTest}
                   onOpenDrawer={() => openDrawerForModule(module)}
                   targetGoal={targetGoal}

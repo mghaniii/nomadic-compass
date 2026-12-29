@@ -32,7 +32,7 @@ import {
   NglakoniActionGallery,
   type ProofGalleryPayload,
 } from './nglakoni-action-gallery';
-import type { BoardContext } from '@/lib/nglakoni/domain';
+import { deriveEvidenceProgress, type BoardContext } from '@/lib/nglakoni/domain';
 
 export async function learningRequest<T>(
   url: string,
@@ -61,6 +61,7 @@ export function NglakoniWorkspace({
   emptyState,
   initialContext = null,
   initialGallery = null,
+  mode = 'socratic',
 }: {
   topicId?: string;
   compact?: boolean;
@@ -69,7 +70,10 @@ export function NglakoniWorkspace({
   initialContext?: BoardContext | null;
   /** Snapshot galeri dari Server Component untuk menghindari fetch awal. */
   initialGallery?: ProofGalleryPayload | null;
+  /** `evidence` = /pipelines (tanpa Sokratis/refleksi); `socratic` = alur lama. */
+  mode?: 'socratic' | 'evidence';
 }) {
+  const isEvidence = mode === 'evidence';
   const [context, setContext] = useState<BoardContext | null>(initialContext);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -213,6 +217,18 @@ export function NglakoniWorkspace({
   const { topic, moduleAttempt: attempt } = context;
   const hasModule = topic.ai_modules?.some(m => m.moduleNumber === '01');
   const waiting = attempt && ['queued', 'evaluating'].includes(attempt.status);
+  const flowProgress = isEvidence
+    ? (context.evidenceProgress ?? deriveEvidenceProgress({
+        hasTopic: !!context.topic,
+        missionId: context.mission?.id ?? null,
+        proof: context.proof,
+      }))
+    : {
+        currentStep: context.currentStep,
+        completedSteps: context.completedSteps,
+        canUpload: context.canUpload,
+        progressPercent: context.progressPercent,
+      };
 
   return (
     <div className="flex flex-col gap-6 w-full">
@@ -298,9 +314,10 @@ export function NglakoniWorkspace({
 
       {/* Top Banner: Heutagogical Step Progress */}
       <NglakoniExecutionFlow
-        currentStep={context.currentStep}
-        completedSteps={context.completedSteps}
+        currentStep={flowProgress.currentStep}
+        completedSteps={flowProgress.completedSteps}
         missionTitle={topic.title}
+        mode={mode}
       />
 
       {/* Main 2-Column Responsive Workspace */}
@@ -308,7 +325,7 @@ export function NglakoniWorkspace({
         {/* Left Column: 60% (~7 cols) — Execution Steps & Proof Uploader */}
         <div className="lg:col-span-7 flex flex-col gap-6">
           {/* STEP 01: Socratic Understanding Test (shown if module not yet passed) */}
-          {!context.modulePassed && (
+          {!isEvidence && !context.modulePassed && (
             <section className="flex flex-col gap-4 rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-5 sm:p-6 shadow-xs">
               <div className="flex items-center justify-between border-b border-[#ebe8e1] dark:border-white/10 pb-3">
                 <div className="flex items-center gap-2">
@@ -433,7 +450,7 @@ export function NglakoniWorkspace({
           )}
 
           {/* STEP 01 COMPLETED: Socratic Feedback Summary Card */}
-          {context.modulePassed && (
+          {!isEvidence && context.modulePassed && (
             <section className="flex flex-col gap-4 rounded-2xl border border-[#cbead9] dark:border-[#2d6a4f]/50 bg-[#fbfdfc] dark:bg-[#101c1e] p-5 sm:p-6 shadow-xs">
               <div className="flex items-center justify-between border-b border-[#cbead9]/60 dark:border-white/10 pb-3">
                 <div className="flex items-center gap-2.5">
@@ -498,7 +515,7 @@ export function NglakoniWorkspace({
           )}
 
           {/* STEP 02: Topic Reflection (shown if module 01 passed but reflection not yet saved) */}
-          {context.modulePassed && !context.reflection && (
+          {!isEvidence && context.modulePassed && !context.reflection && (
             <form
               className="flex flex-col gap-4 rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-5 sm:p-6 shadow-xs"
               onSubmit={e => {
@@ -562,9 +579,19 @@ export function NglakoniWorkspace({
                 <PenTool className="h-6 w-6" />
               </div>
               <div className="flex flex-col gap-1 max-w-sm">
-                <h3 className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">Mulai Misi Praktik Nyata</h3>
+                <h3 className="text-base font-bold text-[#16282d] dark:text-[#e5ede9]">
+                  {isEvidence ? 'Mulai Misi Karya Nyata' : 'Mulai Misi Praktik Nyata'}
+                </h3>
                 <p className="text-xs text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
-                  Hubungkan topik <strong className="text-[#16282d] dark:text-[#e5ede9]">{topic.title}</strong> ke alur pembuktian fisik untuk mulai mengunggah karya.
+                  {isEvidence ? (
+                    <>
+                      Siapkan misi untuk topik <strong className="text-[#16282d] dark:text-[#e5ede9]">{topic.title}</strong>, lalu unggah bukti karya nyata berupa berkas atau tautan proyek.
+                    </>
+                  ) : (
+                    <>
+                      Hubungkan topik <strong className="text-[#16282d] dark:text-[#e5ede9]">{topic.title}</strong> ke alur pembuktian fisik untuk mulai mengunggah karya.
+                    </>
+                  )}
                 </p>
               </div>
               <Button
@@ -575,7 +602,7 @@ export function NglakoniWorkspace({
                 className="bg-[#16282d] dark:bg-[#2d6a4f] hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-white text-xs font-bold rounded-xl h-10 px-5 shadow-2xs"
               >
                 {busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4 text-[#cbead9]" />}
-                Mulai Misi Pembuktian
+                {isEvidence ? 'Mulai Misi & Siapkan Unggah Karya' : 'Mulai Misi Pembuktian'}
               </Button>
             </section>
           ) : (
@@ -583,9 +610,10 @@ export function NglakoniWorkspace({
               key={context.mission.id}
               missionId={context.mission.id}
               missionTitle={topic.title}
-              canUpload={context.canUpload}
+              canUpload={flowProgress.canUpload}
               proof={context.proof}
               onChanged={refresh}
+              mode={mode}
             />
           )}
         </div>

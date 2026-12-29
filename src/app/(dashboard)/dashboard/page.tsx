@@ -285,11 +285,10 @@ export default function DashboardPage() {
 
   return (
     <div className="max-w-[1200px] mx-auto min-h-full space-y-8 pb-12">
-      {/* 1. Top Header Bar: Status, Streak, Search, User Avatar */}
+      {/* 1. Top Header Bar: Status, Search, User Avatar */}
       <HorizonHeader
         userName={data.learner.displayName}
         whatsappNumber={data.learner.whatsappNumber}
-        streakDays={data.learner.streakDays}
         mentalStatus={data.mentalStatus}
       />
 
