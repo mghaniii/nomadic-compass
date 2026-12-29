@@ -35,7 +35,7 @@ export function NglakoniPrincipleWidget({
       </blockquote>
 
       <div className="flex items-center justify-between pt-1 text-[11px] text-[#95a9af] border-t border-white/10">
-        <span>Manifesto Belajar Mandiri</span>
+        <span>Prinsip Belajar Mandiri</span>
         <span className="font-semibold text-[#cbead9]">Nomadic Compass Core</span>
       </div>
     </section>

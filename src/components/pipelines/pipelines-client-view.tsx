@@ -7,7 +7,7 @@ import { createClient } from '@/lib/supabase/client';
 import type { Pipeline, PipelineStage, Deal } from '@/types';
 import { NglakoniWorkspace } from '@/components/pipelines/nglakoni-workspace';
 import type { ProofGalleryPayload } from '@/components/pipelines/nglakoni-action-gallery';
-import type { BoardContext } from '@/lib/nglakoni/domain';
+import { DEMO_EVIDENCE_ACCEPT, type BoardContext } from '@/lib/nglakoni/domain';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -112,15 +112,21 @@ interface PipelinesClientViewProps {
 }
 
 const boardViews = [
-  { id: 'execution', label: 'Eksekusi & bukti fisik', icon: Layers },
+  { id: 'execution', label: 'Eksekusi & bukti karya', icon: Layers },
   { id: 'matrix', label: 'Matriks alur belajar (Kanban)', icon: SquareKanban },
 ] as const;
 
-const proofSteps = [
-  { icon: FileText, title: 'Bukti fisik', detail: 'Catat hasil praktikmu.' },
-  { icon: SquareTerminal, title: 'Validasi terminal', detail: 'Periksa hasil praktik teknis.' },
-  { icon: CheckCircle2, title: 'Verifikasi karya', detail: 'Siapkan karya untuk portofolio.' },
-];
+const proofSteps = DEMO_EVIDENCE_ACCEPT
+  ? [
+      { icon: FileText, title: 'Unggah karya', detail: 'Berkas PDF, gambar, atau tautan proyek.' },
+      { icon: SquareTerminal, title: 'Langsung diterima', detail: 'Tanpa analisis AI (mode demo).' },
+      { icon: CheckCircle2, title: 'Terverifikasi', detail: 'Karya masuk galeri portofolio.' },
+    ]
+  : [
+      { icon: FileText, title: 'Unggah karya', detail: 'Berkas PDF, gambar, atau tautan proyek.' },
+      { icon: SquareTerminal, title: 'Analisis rubrik', detail: 'Bukti diperiksa terhadap misi.' },
+      { icon: CheckCircle2, title: 'Terverifikasi', detail: 'Karya masuk galeri portofolio.' },
+    ];
 
 function EmptyActionBoard() {
   return (
@@ -159,7 +165,7 @@ function EmptyActionBoard() {
       <section className="mt-4">
         <div className="mb-2 flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">Setelah target aktif</h2>
-          <span className="text-[11px] text-[#526260] dark:text-[#b0c6c1]">3-Layer Safeguard</span>
+          <span className="text-[11px] text-[#526260] dark:text-[#b0c6c1]">Alur Bukti Karya</span>
         </div>
         <ul className="grid gap-2.5 @2xl:grid-cols-3">
           {proofSteps.map(({ icon: Icon, title, detail }) => (
@@ -213,7 +219,7 @@ export function PipelinesClientView({
   const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
   const [defaultStageId, setDefaultStageId] = useState<string>('');
 
-  // 3-Layer Proof Modal state
+  // Proof Modal state
   const [proofModalOpen, setProofModalOpen] = useState(false);
   const [activeProofDeal, setActiveProofDeal] = useState<Deal | null>(null);
 
@@ -527,6 +533,7 @@ export function PipelinesClientView({
           initialContext={initialContext}
           initialGallery={initialGallery}
           emptyState={<EmptyActionBoard />}
+          mode="evidence"
         />
       )}
 
@@ -551,7 +558,7 @@ export function PipelinesClientView({
         </div>
       )}
 
-      {/* 3-Layer Proof Modal for Kanban triggers */}
+      {/* Proof Modal for Kanban triggers */}
       {proofModalOpen && (
         <NglakoniProofModal
           isOpen={proofModalOpen}
@@ -562,6 +569,7 @@ export function PipelinesClientView({
           missionTitle={activeProofDeal?.title}
           missionId={activeProofDeal?.mission_id ?? undefined}
           onVerified={handleModalProofVerified}
+          mode="evidence"
         />
       )}
 

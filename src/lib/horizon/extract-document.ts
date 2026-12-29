@@ -185,33 +185,48 @@ export async function withExtractionTimeout<T>(
  * Returns empty `text` when the document yields no readable characters;
  * callers decide how to surface that (reject or warn).
  */
+export async function extractPdfTextFromBuffer(buffer: Buffer): Promise<string> {
+  // 1. Primary: Mozilla PDF.js standard engine (unpdf) for CID/Unicode/Tables
+  let text = '';
+  try {
+    const { text: unpdfText } = await extractPdfTextUnpdf(new Uint8Array(buffer));
+    const fullText = (Array.isArray(unpdfText) ? unpdfText.join('\n\n') : unpdfText || '').trim();
+    if (fullText.length > 15) {
+      text = fullText;
+    }
+  } catch (unpdfErr) {
+    console.warn('[extract-document] unpdf extraction notice:', unpdfErr);
+  }
+
+  // 2. Secondary fallback: native PostScript stream parser
+  if (!text || text.length < 15) {
+    text = extractPdfTextFallback(buffer);
+  }
+
+  return text.trim();
+}
+
 export async function extractFileText(file: File): Promise<ExtractedDocument> {
   const ext = (file.name.split('.').pop() || '').toLowerCase();
 
   if (ext === 'pdf') {
     const buffer = Buffer.from(await file.arrayBuffer());
-
-    // 1. Primary: Mozilla PDF.js standard engine (unpdf) for CID/Unicode/Tables
-    let text = '';
-    try {
-      const { text: unpdfText } = await extractPdfTextUnpdf(new Uint8Array(buffer));
-      const fullText = (Array.isArray(unpdfText) ? unpdfText.join('\n\n') : unpdfText || '').trim();
-      if (fullText.length > 15) {
-        text = fullText;
-      }
-    } catch (unpdfErr) {
-      console.warn('[extract-document] unpdf extraction notice:', unpdfErr);
-    }
-
-    // 2. Secondary fallback: native PostScript stream parser
-    if (!text || text.length < 15) {
-      text = extractPdfTextFallback(buffer);
-    }
-
-    return { kind: 'pdf', text };
+    return { kind: 'pdf', text: await extractPdfTextFromBuffer(buffer) };
   }
 
   return { kind: 'text', text: (await file.text()).trim() };
+}
+
+/** Ekstraksi PDF dari buffer dengan tenggat waktu agar route/job tidak menggantung. */
+export async function extractPdfTextFromBufferWithTimeout(
+  buffer: Buffer,
+  timeoutMs: number = SYLLABUS_EXTRACTION_TIMEOUT_MS
+): Promise<string> {
+  return withExtractionTimeout(
+    extractPdfTextFromBuffer(buffer),
+    timeoutMs,
+    'Ekstraksi teks dari berkas PDF memakan waktu terlalu lama.'
+  );
 }
 
 /**

@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { resolvePendingNglakoniJobs } from './jobs-resolver';
 
+const evidenceMocks = vi.hoisted(() => ({
+  evaluateImageEvidence: vi.fn(),
+  evaluateTextEvidence: vi.fn(),
+  fetchProjectLinkEvidence: vi.fn(),
+}));
+
 vi.mock('@/lib/ai/socratic-evaluator', () => ({
   generateSocraticQuestion: vi.fn().mockResolvedValue({
     question: 'Pertanyaan uji Sokratis?',
@@ -8,6 +14,15 @@ vi.mock('@/lib/ai/socratic-evaluator', () => ({
     model: 'hermes-3-llama-3.1-8b',
   }),
   getSubtopicsForTopic: vi.fn().mockReturnValue(['Subtopik A']),
+}));
+
+vi.mock('@/lib/ai/proof-evidence-evaluator', () => ({
+  evaluateImageEvidence: evidenceMocks.evaluateImageEvidence,
+  evaluateTextEvidence: evidenceMocks.evaluateTextEvidence,
+}));
+
+vi.mock('./link-evidence', () => ({
+  fetchProjectLinkEvidence: evidenceMocks.fetchProjectLinkEvidence,
 }));
 
 describe('resolvePendingNglakoniJobs - Job Isolation & Unclaim Defense', () => {
@@ -186,6 +201,74 @@ describe('resolvePendingNglakoniJobs - Job Isolation & Unclaim Defense', () => {
           provider: 'xkiro',
           model: 'hermes-3-llama-3.1-8b',
         },
+      })
+    );
+  });
+});
+
+describe('resolvePendingNglakoniJobs - mode demo bukti karya', () => {
+  function proofEvidenceSession(proofAttempt: Record<string, unknown>) {
+    const job = {
+      id: 'job-proof-123',
+      task_type: 'proof-evidence',
+      attempts: 1,
+      payload: { proofAttemptId: 'proof-123', version: 1 },
+    };
+    const finishRpcSpy = vi.fn().mockResolvedValue({ data: true, error: null });
+    const rows: Record<string, Record<string, unknown>> = {
+      proof_attempts: proofAttempt,
+      missions: { id: 'mission-123', title: 'Misi Karya', description: 'Buat karya nyata', topic_id: 'topic-123' },
+      topics: { id: 'topic-123', title: 'Topik Karya' },
+    };
+    const session = {
+      db: {
+        rpc: vi.fn().mockImplementation((fnName: string, args: Record<string, unknown>) => {
+          if (fnName === 'nglakoni_claim') return Promise.resolve({ data: [job], error: null });
+          if (fnName === 'nglakoni_finish') return finishRpcSpy(fnName, args);
+          return Promise.resolve({ data: null, error: null });
+        }),
+        from: vi.fn().mockImplementation((table: string) => ({
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          maybeSingle: vi.fn().mockResolvedValue({ data: rows[table] ?? null, error: null }),
+        })),
+      },
+    };
+    return { session, finishRpcSpy };
+  }
+
+  it.each([
+    ['link', { evidence_kind: 'link', source_url: 'https://example.com/proyek', storage_path: null }],
+    ['pdf', { evidence_kind: 'pdf', source_url: null, storage_path: 'learner/mission/file' }],
+    ['image', { evidence_kind: 'image', source_url: null, storage_path: 'learner/mission/file' }],
+  ])('langsung verified untuk bukti %s tanpa memanggil AI/fetcher', async (_kind, extra) => {
+    const { session, finishRpcSpy } = proofEvidenceSession({
+      id: 'proof-123',
+      mission_id: 'mission-123',
+      version: 1,
+      status: 'uploaded',
+      verification_mode: 'evidence',
+      ...extra,
+    });
+
+    await resolvePendingNglakoniJobs(session);
+
+    expect(evidenceMocks.fetchProjectLinkEvidence).not.toHaveBeenCalled();
+    expect(evidenceMocks.evaluateImageEvidence).not.toHaveBeenCalled();
+    expect(evidenceMocks.evaluateTextEvidence).not.toHaveBeenCalled();
+    expect(finishRpcSpy).toHaveBeenCalledWith(
+      'nglakoni_finish',
+      expect.objectContaining({
+        p_job: 'job-proof-123',
+        p_result: expect.objectContaining({
+          status: 'verified',
+          provider: 'demo-upload',
+          rubric: expect.objectContaining({
+            relevance: 1,
+            confidence: 1,
+            missing_requirements: [],
+          }),
+        }),
       })
     );
   });

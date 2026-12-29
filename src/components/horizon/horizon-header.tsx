@@ -2,7 +2,7 @@
 
 import { useState, memo } from "react";
 import Link from "next/link";
-import { Flame, Menu, MessageSquare, Disc, User, Settings, LogOut } from "lucide-react";
+import { Menu, MessageSquare, Disc, User, Settings, LogOut } from "lucide-react";
 import { WaIdentityDialog } from "@/components/horizon/wa-identity-dialog";
 import { useAuth } from "@/hooks/use-auth";
 import {
@@ -23,7 +23,6 @@ import type { MentalHealthStatus } from "@/lib/horizon/types";
 interface HorizonHeaderProps {
   userName?: string;
   whatsappNumber?: string | null;
-  streakDays?: number;
   mentalStatus?: MentalHealthStatus;
   onOpenSidebar?: () => void;
 }
@@ -40,7 +39,6 @@ function formatWaNumber(phone?: string | null): string {
 export const HorizonHeader = memo(function HorizonHeader({
   userName = "Pembelajar",
   whatsappNumber,
-  streakDays = 1,
   mentalStatus,
   onOpenSidebar,
 }: HorizonHeaderProps) {
@@ -193,11 +191,6 @@ export const HorizonHeader = memo(function HorizonHeader({
               <span className={`h-1.5 w-1.5 rounded-full ${isLinked ? "bg-[#496457]" : "bg-[#d97706]"}`} />
               <span>{isLinked ? `WA: ${displayWaNumber}` : "+ Tautkan WA"}</span>
             </button>
-
-            <div className="inline-flex items-center gap-1 bg-[#ffdbd0] px-2 py-0.5 rounded-full text-[#793019] text-[10px] font-semibold border border-[#ffb59f]/60 shrink-0">
-              <Flame className="h-3 w-3 text-[#793019]" />
-              <span>{streakDays} Hari Aksi</span>
-            </div>
           </div>
         </div>
 
@@ -236,11 +229,6 @@ export const HorizonHeader = memo(function HorizonHeader({
             >
               <Disc className="h-3 w-3 shrink-0" />
               <span className="truncate max-w-[200px]">{conditionText}</span>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#ffb59f]/60 bg-[#ffdbd0]/80 px-3 py-1 text-[11px] font-semibold text-[#793019] shrink-0 dark:border-[#ee8b6d]/30 dark:bg-[#422218]/60 dark:text-[#fca5a5]">
-              <Flame className="h-3 w-3 shrink-0" />
-              <span>Aksi nyata: {streakDays} hari</span>
             </div>
 
             <button

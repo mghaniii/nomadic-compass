@@ -11,6 +11,8 @@ import {
   Terminal,
   FileText,
   Image as ImageIcon,
+  Link2,
+  ExternalLink,
 } from 'lucide-react';
 import type { VerifiedActionEntry } from './nglakoni-proof-uploader';
 
@@ -170,7 +172,7 @@ export function NglakoniActionGallery({
       {/* Legacy provenance note if any */}
       {!!legacyCount && (
         <div className="rounded-xl bg-[#f6f3ec] dark:bg-[#152327] p-3 text-[11px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
-          <strong className="text-[#16282d] dark:text-[#e5ede9]">Catatan:</strong> {legacyCount} bukti lama belum memiliki metadata provenance 3-layer verifikasi server. Hanya karya terverifikasi penuh yang ditampilkan di portofolio ini.
+          <strong className="text-[#16282d] dark:text-[#e5ede9]">Catatan:</strong> {legacyCount} bukti lama belum memiliki metadata provenance verifikasi server. Hanya karya terverifikasi penuh yang ditampilkan di portofolio ini.
         </div>
       )}
 
@@ -192,7 +194,7 @@ export function NglakoniActionGallery({
             Belum Ada Karya Terverifikasi
           </span>
           <p className="max-w-xs text-[11px] text-[#73787a] dark:text-[#8ea5a0] leading-relaxed">
-            Selesaikan uji pemahaman, tulis refleksi topik, lalu unggah bukti aksi fisik untuk memverifikasi dan menampilkan karya Anda di sini.
+            Unggah bukti karya nyata berupa berkas PDF, gambar, atau tautan proyek untuk diverifikasi dan ditampilkan di sini.
           </p>
         </div>
       )}
@@ -216,6 +218,38 @@ export function NglakoniActionGallery({
                   loading="lazy"
                 />
               </div>
+            )}
+
+            {/* PDF Evidence Link */}
+            {!item.imageUrl && item.fileUrl && (
+              <a
+                href={item.fileUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-3 rounded-lg border border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] p-3.5 text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] transition-colors hover:border-[#496457]/50"
+              >
+                <span className="flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-[#496457] dark:text-[#95d5b2]" />
+                  Dokumen PDF
+                </span>
+                <ExternalLink className="h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
+              </a>
+            )}
+
+            {/* Project Link Evidence */}
+            {!item.imageUrl && !item.fileUrl && item.sourceUrl && (
+              <a
+                href={item.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center justify-between gap-3 rounded-lg border border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec] dark:bg-[#152327] p-3.5 text-xs font-semibold text-[#16282d] dark:text-[#e5ede9] transition-colors hover:border-[#496457]/50"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <Link2 className="h-4 w-4 shrink-0 text-[#496457] dark:text-[#95d5b2]" />
+                  <span className="truncate">{item.sourceUrl}</span>
+                </span>
+                <ExternalLink className="h-3.5 w-3.5 shrink-0 text-[#496457] dark:text-[#95d5b2]" />
+              </a>
             )}
 
             {/* Title & Metadata */}

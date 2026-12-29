@@ -16,6 +16,7 @@ import {
   ShieldAlert,
 } from 'lucide-react';
 import { PROOF_BUCKET, validateProofFile, type ProofAttempt } from '@/lib/nglakoni/domain';
+import { NglakoniEvidenceUploader } from './nglakoni-evidence-uploader';
 
 export interface VerifiedActionEntry {
   id: string;
@@ -25,6 +26,9 @@ export interface VerifiedActionEntry {
   date: string;
   verifiedLabel: string;
   imageUrl?: string;
+  fileUrl?: string;
+  sourceUrl?: string;
+  evidenceKind?: 'image' | 'pdf' | 'link';
   terminalCode?: string[];
   insightText: string;
 }
@@ -35,6 +39,7 @@ interface NglakoniProofUploaderProps {
   canUpload: boolean;
   proof: ProofAttempt | null;
   onChanged: () => void;
+  mode?: 'socratic' | 'evidence';
 }
 
 async function request(body: unknown, method = 'POST') {
@@ -50,7 +55,22 @@ async function request(body: unknown, method = 'POST') {
   return json.data;
 }
 
-export function NglakoniProofUploader({
+export function NglakoniProofUploader(props: NglakoniProofUploaderProps) {
+  if (props.mode === 'evidence') {
+    return (
+      <NglakoniEvidenceUploader
+        missionId={props.missionId}
+        missionTitle={props.missionTitle}
+        canUpload={props.canUpload}
+        proof={props.proof}
+        onChanged={props.onChanged}
+      />
+    );
+  }
+  return <NglakoniSocraticProofUploader {...props} />;
+}
+
+function NglakoniSocraticProofUploader({
   missionId,
   missionTitle,
   canUpload,
@@ -710,7 +730,7 @@ export function NglakoniProofUploader({
           className="inline-flex items-center gap-1 font-semibold text-[#496457] dark:text-[#95d5b2] hover:text-[#16282d] dark:hover:text-[#e5ede9] transition-colors"
         >
           <MessageSquare className="h-3.5 w-3.5" />
-          <span>Hermes WhatsApp</span>
+          <span>WhatsApp</span>
           <ArrowRight className="h-3 w-3" />
         </a>
       </div>

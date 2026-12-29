@@ -2,7 +2,17 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { supabaseAdmin } from '@/lib/supabase/admin';
-import { deriveProgress, imageType, PROOF_BUCKET, validateProofFile, type BoardContext, type ProofAttempt } from './domain';
+import {
+  deriveEvidenceProgress,
+  deriveProgress,
+  PROOF_BUCKET,
+  proofFileType,
+  validateProjectUrl,
+  validateProofFile,
+  type BoardContext,
+  type EvidenceKind,
+  type ProofAttempt,
+} from './domain';
 import { isGenuineReflection } from '@/lib/horizon/reflection-tags';
 
 export class LearningError extends Error {
@@ -309,10 +319,16 @@ export async function boardContext(session: LearningSession, topicId?: string): 
     if (genuine) reflection = genuine;
   }
 
-  const progress = deriveProgress({ modulePassed, hasReflection: !!reflection, proof: raw.proof ?? null, missionId: raw.mission?.id ?? null });
+  const rawProof = raw.proof ?? null;
+  const progress = deriveProgress({ modulePassed, hasReflection: !!reflection, proof: rawProof, missionId: raw.mission?.id ?? null });
+  const evidenceProgress = deriveEvidenceProgress({
+    hasTopic: !!raw.topic,
+    missionId: raw.mission?.id ?? null,
+    proof: rawProof,
+  });
   return { topic: raw.topic ?? null, mission: raw.mission ?? null, deal: raw.deal ?? null,
     modulePassed, moduleAttempt, reflection,
-    proof: raw.proof ? await preview(session, raw.proof) : null, ...progress };
+    proof: rawProof ? await preview(session, rawProof) : null, ...progress, evidenceProgress };
 }
 
 export async function submitStoredUpload(session: LearningSession, uploadId: string) {
@@ -323,10 +339,17 @@ export async function submitStoredUpload(session: LearningSession, uploadId: str
     const { data: file, error: fileError } = await session.db.storage.from(PROOF_BUCKET).download(upload.storage_path);
     if (fileError || !file) throw new LearningError('Berkas belum tersimpan. Ulangi upload.', 422);
     try { validateProofFile(file.size, upload.mime_type); } catch (e) { throw new LearningError((e as Error).message, 422); }
-    const actualType = imageType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
+    const actualType = proofFileType(new Uint8Array(await file.slice(0, 16).arrayBuffer()));
     if (file.size !== upload.byte_size || actualType !== upload.mime_type) throw new LearningError('Isi berkas tidak cocok dengan metadata upload.', 422);
   }
   return command(session, 'submit', { uploadId });
+}
+
+export async function submitProjectLink(session: LearningSession, missionId: string, projectUrl: unknown) {
+  let normalizedUrl: string;
+  try { normalizedUrl = validateProjectUrl(projectUrl); }
+  catch (error) { throw new LearningError((error as Error).message, 422); }
+  return command(session, 'submit-link', { missionId: uuid(missionId, 'Misi'), projectUrl: normalizedUrl });
 }
 
 export async function proofGallery(session: LearningSession, topicId?: string) {
@@ -373,10 +396,9 @@ export async function proofGallery(session: LearningSession, topicId?: string) {
       .in('id', activeProofIds)
       .eq('status', 'verified')
       .eq('verifier_version', 'nglakoni-v1')
-      .not('storage_path', 'is', null)
       .order('created_at', { ascending: false });
     if (error) throw new Error('Gallery lookup failed');
-    proofRows = (data ?? []) as GalleryProofRow[];
+    proofRows = ((data ?? []) as GalleryProofRow[]).filter((proof) => proof.storage_path || proof.source_url);
   }
 
   // 3. Bukti lama: terverifikasi tetapi belum memakai provenance nglakoni-v1
@@ -398,14 +420,33 @@ export async function proofGallery(session: LearningSession, topicId?: string) {
     proofRows.map(async (p) => {
       const mission = missionByProofId.get(String(p.id));
       const signed = await preview(session, p);
+      const evidenceKind: EvidenceKind =
+        p.evidence_kind === 'link' || p.evidence_kind === 'pdf'
+          ? p.evidence_kind
+          : p.media_type === 'link'
+            ? 'link'
+            : p.media_type === 'pdf'
+              ? 'pdf'
+              : 'image';
+      let sourceUrl: string | undefined;
+      if (evidenceKind === 'link') {
+        const candidate = signed.source_url ?? signed.media_url;
+        if (candidate) {
+          try { sourceUrl = validateProjectUrl(candidate); } catch { sourceUrl = undefined; }
+        }
+      }
       return {
         id: p.id,
-        title: mission?.title ?? 'Karya Fisik Nglakoni',
+        title: mission?.title ?? 'Karya Nyata Nglakoni',
         category: 'sketch' as const,
-        categoryLabel: 'Bukti Karya',
+        categoryLabel:
+          evidenceKind === 'link' ? 'Tautan Proyek' : evidenceKind === 'pdf' ? 'Dokumen PDF' : 'Bukti Gambar',
         date: new Date(p.created_at).toLocaleDateString('id-ID'),
         verifiedLabel: 'Terverifikasi',
-        imageUrl: signed.previewUrl,
+        imageUrl: evidenceKind === 'image' ? signed.previewUrl : undefined,
+        fileUrl: evidenceKind === 'pdf' ? signed.previewUrl : undefined,
+        sourceUrl,
+        evidenceKind,
         insightText: p.rubric_evaluation?.observations ?? '',
       };
     })

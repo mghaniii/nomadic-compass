@@ -1,25 +1,35 @@
 'use client';
 
 import { CheckCircle2, Circle } from 'lucide-react';
-import type { Step } from '@/lib/nglakoni/domain';
+import { DEMO_EVIDENCE_ACCEPT, type Step } from '@/lib/nglakoni/domain';
 
 interface NglakoniExecutionFlowProps {
   currentStep: Step;
   missionTitle?: string;
   completedSteps: Step[];
+  mode?: 'socratic' | 'evidence';
 }
-export function NglakoniExecutionFlow({ currentStep, missionTitle, completedSteps }: NglakoniExecutionFlowProps) {
-  const steps = [
-    { id: 1 as const, name: '01 Paham', detail: 'Evaluasi Modul 01' },
-    { id: 2 as const, name: '02 Refleksi', detail: 'Refleksi Topik' },
-    { id: 3 as const, name: '03 Aksi Fisik', detail: 'Bukti Tersimpan' },
-    { id: 4 as const, name: '04 Karya', detail: 'Verifikasi Server' },
-  ];
+export function NglakoniExecutionFlow({ currentStep, missionTitle, completedSteps, mode = 'socratic' }: NglakoniExecutionFlowProps) {
+  const steps = mode === 'evidence'
+    ? [
+        { id: 1 as const, name: '01 Topik Aktif', detail: 'Topik belajar dipilih' },
+        { id: 2 as const, name: '02 Misi Siap', detail: 'Misi karya nyata dimulai' },
+        { id: 3 as const, name: '03 Karya Diunggah', detail: 'Berkas atau tautan proyek' },
+        { id: 4 as const, name: '04 Terverifikasi', detail: DEMO_EVIDENCE_ACCEPT ? 'Diterima langsung (mode demo)' : 'Lolos rubrik bukti karya' },
+      ]
+    : [
+        { id: 1 as const, name: '01 Paham', detail: 'Evaluasi Modul 01' },
+        { id: 2 as const, name: '02 Refleksi', detail: 'Refleksi Topik' },
+        { id: 3 as const, name: '03 Aksi Fisik', detail: 'Bukti Tersimpan' },
+        { id: 4 as const, name: '04 Karya', detail: 'Verifikasi Server' },
+      ];
   const count = steps.filter(step => completedSteps.includes(step.id)).length;
   return (
     <section className="flex flex-col gap-4 rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] p-5 shadow-xs">
       <div className="flex justify-between gap-3">
-        <h2 className="font-semibold text-[#16282d] dark:text-[#e5ede9]">Alur Manifestasi Nglakoni</h2>
+        <h2 className="font-semibold text-[#16282d] dark:text-[#e5ede9]">
+          {mode === 'evidence' ? 'Alur Bukti Karya Nglakoni' : 'Alur Manifestasi Nglakoni'}
+        </h2>
         <span className="text-xs text-[#496457] dark:text-[#95d5b2] font-semibold">
           {count === 4 ? 'Siklus Selesai' : `${count}/4 selesai`}
         </span>
@@ -58,7 +68,7 @@ export function NglakoniExecutionFlow({ currentStep, missionTitle, completedStep
       </ol>
       <div
         role="progressbar"
-        aria-label="Progres Tri-Nga"
+        aria-label={mode === 'evidence' ? 'Progres Bukti Karya' : 'Progres Tri-Nga'}
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={count * 25}
