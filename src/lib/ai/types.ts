@@ -52,6 +52,17 @@ export interface ToolDefinition {
   };
 }
 
+export interface FreeLlmApiPolicy {
+  /**
+   * 'auto-escalate' = coba model utama (auto/auto:smart) dengan soft timeout,
+   * lalu eskalasi 1x ke fast model pada kegagalan transient/timeout.
+   * 'direct' = satu kali panggilan model utama dengan total timeout.
+   */
+  mode?: "auto-escalate" | "direct";
+  softTimeoutMs?: number;
+  fastTimeoutMs?: number;
+}
+
 export interface ChatCompletionOptions {
   messages: ChatMessage[];
   temperature?: number;
@@ -63,6 +74,10 @@ export interface ChatCompletionOptions {
   preferredProvider?: AiProvider;
   /** Optional model override (e.g., routing to a specific model in unified proxies) */
   model?: string;
+  /** Policy provider eksplisit per fitur; menggantikan tebakan dari string model. */
+  providerPolicy?: {
+    freellmapi?: FreeLlmApiPolicy;
+  };
   /** Pengenal pembelajar; bila diisi, AiGateway menerapkan kuota token
    *  per jendela 12 jam WIB (reserve sebelum, settle sesudah panggilan). */
   learnerId?: string | null;

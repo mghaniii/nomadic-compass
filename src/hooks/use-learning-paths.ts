@@ -6,6 +6,12 @@ import { learningRequest } from '@/components/pipelines/nglakoni-workspace';
 
 const LEARNING_PATHS_CACHE_KEY = 'nomadic_learning_paths_cache_v1';
 
+export interface AddLearningTargetResult {
+  fallback: boolean;
+  warning?: string;
+  syllabusTruncated: boolean;
+}
+
 export function useLearningPaths(userName = 'Pembelajar') {
   const buildPlaceholder = useCallback(() => {
     const initial = getDefaultLearningPathsData(userName);
@@ -75,7 +81,7 @@ export function useLearningPaths(userName = 'Pembelajar') {
       window.removeEventListener('focus', debouncedFetch);
     };
   }, [fetchData, debouncedFetch]);
-  const addLearningTarget = useCallback(async (title: string, mode: 'socratic' | 'lecture' = 'socratic', file?: File | null) => {
+  const addLearningTarget = useCallback(async (title: string, mode: 'socratic' | 'lecture' = 'socratic', file?: File | null): Promise<AddLearningTargetResult> => {
     let aiModules: LearningPathModule[] | undefined;
     let fallbackWarning: string | undefined;
 

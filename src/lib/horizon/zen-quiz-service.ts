@@ -345,6 +345,14 @@ function pickQuizItems(
     }
   }
 
+  // Acak dulu SEBELUM sort agar prioritas (soal baru dari request ini,
+  // non-fallback, subtopik fokus) tetap dihormati; stable sort menjaga urutan
+  // acak di dalam grup prioritas yang sama.
+  if (options.randomize) {
+    shuffleInPlace(mcqs);
+    shuffleInPlace(essays);
+  }
+
   const compare = <
     T extends { row: RecallItemRow; rubric: { subtopic?: string | null; origin?: string } }
   >(
@@ -367,6 +375,10 @@ function pickQuizItems(
     const bPriority = bFocus >= 0 ? bFocus : focusSubtopics.length;
     if (aPriority !== bPriority) return aPriority - bPriority;
 
+    // Saat mode acak, seri di dalam grup prioritas dibiarkan mengikuti hasil
+    // shuffle (bukan retensi/id) supaya pilihan benar-benar bervariasi.
+    if (options.randomize) return 0;
+
     const aRetention = currentRetention(a.row);
     const bRetention = currentRetention(b.row);
     if (aRetention !== bRetention) return aRetention - bRetention;
@@ -384,11 +396,6 @@ function pickQuizItems(
 
   mcqs.sort(compare);
   essays.sort(compare);
-
-  if (options.randomize) {
-    shuffleInPlace(mcqs);
-    shuffleInPlace(essays);
-  }
 
   // Diversifikasi: utamakan 1 MCQ per subtopik fokus (bila tersedia),
   // lalu isi sisanya dari urutan prioritas adaptif.
@@ -581,7 +588,7 @@ async function insertGeneratedBankItems(input: {
         ...(batchTargets ? { targetSubtopics: batchTargets } : {}),
         ...(mode === 'active-recall' ? { scope } : {}),
         ...(requestNonce ? { requestNonce } : {}),
-        deadlineMs: remainingMs,
+        budgetMs: remainingMs,
       });
 
       // Quality gate: jangan pernah simpan soal yang tidak lolos validasi struktur.

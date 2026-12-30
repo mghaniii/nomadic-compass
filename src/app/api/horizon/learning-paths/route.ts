@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { getDefaultLearningPathsData } from '@/lib/horizon/service';
 import type { LearningPathModule } from '@/lib/horizon/types';
+import { pickModuleMetadata } from '@/lib/horizon/module-metadata';
 import { sanitizeModules } from '@/lib/nglakoni/domain';
 import { boardContext, preview, LearningError, learningFailure, learningSession, readBody, uuid, activateTopic } from '@/lib/nglakoni/server';
 
@@ -155,6 +156,7 @@ export async function POST(request: Request) {
       modules = sanitizeModules(body.aiModules.map((input, index) => {
         if (!input || typeof input.title !== 'string' || typeof input.description !== 'string' || input.title.length > 300 || input.description.length > 6000) throw new LearningError('Isi modul tidak valid.');
         return { id: randomUUID(), moduleNumber: `0${index + 1}`, moduleType: (['course','project','review'] as const)[index],
+          ...pickModuleMetadata(input),
           title: input.title, description: input.description, typeLabel: `MODUL 0${index + 1}`, status: 'locked', statusLabel: 'Terkunci',
           subtopics: Array.isArray(input.subtopics) ? input.subtopics.slice(0, 10).filter((s: unknown): s is string => typeof s === 'string' && s.length <= 500) : undefined,
           checklist: Array.isArray(input.checklist) ? input.checklist.slice(0, 12).map((c: { text?: unknown }) => {

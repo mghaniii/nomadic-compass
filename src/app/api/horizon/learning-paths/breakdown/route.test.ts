@@ -188,6 +188,34 @@ describe('POST /api/horizon/learning-paths/breakdown', () => {
     expect(body.topicTitle).toBe('Analisis Data Spasial Mitigasi Bencana');
   });
 
+  it('menyertakan metadata modul AI yang sudah tersanitasi', async () => {
+    const dataDenganMetadata = aiModulesData();
+    const modul = dataDenganMetadata.modules as Array<Record<string, unknown>>;
+    modul[0].durationLabel = '  45\u202E Menit\u0007 Refleksi  ';
+    modul[1].prerequisiteLabel = 'P'.repeat(300);
+    modul[1].waitingLabel = '   ';
+    modul[2].prerequisiteLabel = 123;
+
+    mockChat.mockResolvedValue({
+      content: JSON.stringify(dataDenganMetadata),
+      provider: 'groq',
+      model: 'gpt-oss-120b',
+      isGracefulFallback: false,
+      latencyMs: 420,
+    });
+
+    const { status, body } = await run(jsonRequest({ title: 'Belajar Rust Memory Safety', mode: 'socratic' }));
+
+    expect(status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.modules[0].durationLabel).toBe('45 Menit Refleksi');
+    expect(body.modules[1].prerequisiteLabel).toBe('P'.repeat(200));
+    expect(body.modules[1].waitingLabel).toBeUndefined();
+    expect(body.modules[2].durationLabel).toBe('20 Menit Kuis');
+    expect(body.modules[2].waitingLabel).toBe('Menunggu verifikasi Aksi Nyata');
+    expect(body.modules[2].prerequisiteLabel).toBeUndefined();
+  });
+
   it('mengosongkan topicTitle ketika AI tidak mengembalikan judul yang valid', async () => {
     const dataTanpaJudul = aiModulesData();
     delete dataTanpaJudul.topicTitle;

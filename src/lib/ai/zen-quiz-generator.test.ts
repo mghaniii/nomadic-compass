@@ -99,6 +99,37 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
     expect(prompt).not.toContain('dialogue_history');
   });
 
+  it('mode zen: meneruskan budgetMs sebagai timeoutMs (bukan 4 detik) dengan policy auto-escalate', async () => {
+    chatMock.mockResolvedValue(validAiQuizResponse(3, 1));
+
+    const quiz = await generateZenQuiz(
+      'Arsitektur Event-Driven',
+      ['Event Bus', 'Idempotency'],
+      'Misi',
+      { budgetMs: 20_000 }
+    );
+
+    expect(quiz.origin).toBe('ai');
+    const callArg = chatMock.mock.calls[0][0];
+    expect(callArg.timeoutMs).toBe(20_000);
+    expect(callArg.providerPolicy).toEqual({
+      freellmapi: { mode: 'auto-escalate' },
+    });
+  });
+
+  it('mode zen: clamp budgetMs ke rentang 4-22 detik', async () => {
+    chatMock.mockResolvedValue(validAiQuizResponse(3, 1));
+
+    await generateZenQuiz('Topik', ['Sub'], 'Misi', { budgetMs: 1_000 });
+    expect(chatMock.mock.calls[0][0].timeoutMs).toBe(4_000);
+
+    await generateZenQuiz('Topik', ['Sub'], 'Misi', { budgetMs: 30_000 });
+    expect(chatMock.mock.calls[1][0].timeoutMs).toBe(22_000);
+
+    await generateZenQuiz('Topik', ['Sub'], 'Misi');
+    expect(chatMock.mock.calls[2][0].timeoutMs).toBe(22_000);
+  });
+
   it('rejects invalid or English quiz via deterministic quality gate', async () => {
     chatMock.mockResolvedValueOnce({
       content: JSON.stringify({
@@ -176,6 +207,9 @@ describe('Zen Focus Quiz Generator & Evaluator (PRD §7.3)', () => {
     expect(result.keyStrengths.length).toBeGreaterThan(0);
     expect(result.evaluationUnavailable).toBeUndefined();
     expect(chatMock.mock.calls[0][0].learnerId).toBe('learner-1');
+    expect(chatMock.mock.calls[0][0].providerPolicy).toEqual({
+      freellmapi: { mode: 'auto-escalate' },
+    });
   });
 
   it('fails closed on malformed AI evaluator output', async () => {

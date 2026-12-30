@@ -69,8 +69,8 @@ export interface GenerateZenQuizOptions {
    * Mode Zen mengabaikan opsi ini agar perilakunya tidak berubah.
    */
   scope?: 'subtopic' | 'topic';
-  /** Batas absolut (epoch ms) untuk seluruh batch generator; mencegah request di-cancel serverless. */
-  deadlineMs?: number;
+  /** Sisa anggaran waktu (durasi, ms) untuk panggilan AI ini; bukan epoch ms. */
+  budgetMs?: number;
   /** Nonce per permintaan agar AI dipaksa menghasilkan soal bervariasi pada setiap regenerasi ("Acak Soal Baru"). */
   requestNonce?: string;
 }
@@ -633,12 +633,13 @@ ${essayJsonExample}
           ? 1500
           : Math.min(600 + 300 * mcqTargetCount + 400 * essayTargetCount, 4500),
       temperature: 0.3,
-      // Batang waktu per panggilan + sisa shared deadline lintas batch.
-      // FreeLLMAPI adapter sendiri melakukan eskalasi auto → auto:fast bila lambat.
-      timeoutMs: options.deadlineMs
-        ? Math.max(4_000, Math.min(22_000, options.deadlineMs - Date.now()))
-        : 22_000,
+      // Anggaran waktu per panggilan (durasi sisa dari shared deadline lintas batch).
+      // Kuis memakai policy eksplisit: auto -> auto:fast bila lambat.
+      timeoutMs: Math.min(22_000, Math.max(4_000, options.budgetMs ?? 22_000)),
       preferredProvider: 'groq',
+      providerPolicy: {
+        freellmapi: { mode: 'auto-escalate' },
+      },
       learnerId: options.learnerId ?? null,
     });
 
@@ -792,6 +793,9 @@ Kembalikan respon HANYA dalam JSON valid:
       temperature: 0.2,
       timeoutMs: 20_000,
       preferredProvider: 'groq',
+      providerPolicy: {
+        freellmapi: { mode: 'auto-escalate' },
+      },
       learnerId: options.learnerId ?? null,
     });
 

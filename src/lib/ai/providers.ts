@@ -620,19 +620,24 @@ export class FreeLlmApiAdapter implements ProviderAdapter {
     // Router melakukan failover internal, jadi jangan membiarkan satu panggilan
     // menghabiskan seluruh batas waktu serverless (~60s di Vercel Hobby).
     const totalBudget = options.timeoutMs ?? envPositiveInt(process.env.FREELLMAPI_TIMEOUT_MS, 45_000);
-    const softTimeout = envPositiveInt(process.env.FREELLMAPI_SOFT_TIMEOUT_MS, 15_000);
-    const fastTimeout = envPositiveInt(process.env.FREELLMAPI_FAST_TIMEOUT_MS, 10_000);
+    const policy = options.providerPolicy?.freellmapi;
+    const softTimeout =
+      policy?.softTimeoutMs ?? envPositiveInt(process.env.FREELLMAPI_SOFT_TIMEOUT_MS, 15_000);
+    const fastTimeout =
+      policy?.fastTimeoutMs ?? envPositiveInt(process.env.FREELLMAPI_FAST_TIMEOUT_MS, 10_000);
 
     const isVision = options.requiredCapability === "vision" ||
       options.messages.some((m) => Array.isArray(m.content) && m.content.some((c) => c.type === "image_url"));
 
     const primaryModel = options.model || (isVision ? this.defaultVisionModel : this.defaultTextModel);
-    // Hanya tier `auto` / `auto:smart` yang dieskalasi; model konkret yang
-    // diminta pemanggil tidak pernah ditimpa diam-diam.
-    const canEscalate =
-      !options.model &&
-      this.defaultFastModel !== primaryModel &&
-      (primaryModel === "auto" || primaryModel === "auto:smart");
+    // Policy eksplisit per fitur (mis. kuis) mengalahkan inference dari string
+    // model. Tanpa policy, pertahankan perilaku lama: hanya tier auto/auto:smart
+    // tanpa `options.model` yang dieskalasi; model konkret tidak ditimpa diam-diam.
+    const canEscalate = policy
+      ? policy.mode === "auto-escalate" && this.defaultFastModel !== primaryModel
+      : !options.model &&
+        this.defaultFastModel !== primaryModel &&
+        (primaryModel === "auto" || primaryModel === "auto:smart");
     const firstTimeout = canEscalate ? Math.min(totalBudget, softTimeout) : totalBudget;
 
     const openAiMessages = formatOpenAiMessages(options.messages);

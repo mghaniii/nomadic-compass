@@ -21,7 +21,7 @@ interface CurriculumBreakdownGeneratorProps {
     prompt: string,
     mode: 'socratic' | 'lecture',
     file?: File | null
-  ) => Promise<boolean | void>;
+  ) => Promise<boolean>;
   isGenerating?: boolean;
   /** Unix ms kapan rate-limit reset; tombol menampilkan countdown selama ini. */
   rateLimitUntil?: number;
@@ -72,6 +72,13 @@ export function CurriculumBreakdownGenerator({
   const [generatingStep, setGeneratingStep] = useState<0 | 1 | 2 | 3>(0);
   const [now, setNow] = useState(() => Date.now());
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const successTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (successTimerRef.current) clearTimeout(successTimerRef.current);
+    };
+  }, []);
 
   // Countdown rate-limit: setState hanya terjadi dalam callback interval
   // (bukan sinkron di body effect), mengikuti pola langganan sumber eksternal.
@@ -133,15 +140,26 @@ export function CurriculumBreakdownGenerator({
     e.preventDefault();
     if (!prompt.trim() || isGenerating || isRateLimited) return;
 
+    if (successTimerRef.current) {
+      clearTimeout(successTimerRef.current);
+      successTimerRef.current = null;
+    }
+    setSuccessNotif(false);
+
     try {
       setGeneratingStep(1); // Validating
       await new Promise((r) => setTimeout(r, 400));
       setGeneratingStep(2); // AI Generating
-      await onGenerate(prompt, mode, selectedFile);
+      const ok = await onGenerate(prompt, mode, selectedFile);
+      if (!ok) {
+        setGeneratingStep(0);
+        return;
+      }
       setGeneratingStep(3); // Saving
       await new Promise((r) => setTimeout(r, 500));
       setSuccessNotif(true);
-      setTimeout(() => {
+      successTimerRef.current = setTimeout(() => {
+        successTimerRef.current = null;
         setSuccessNotif(false);
         setGeneratingStep(0);
       }, 3000);
@@ -150,6 +168,7 @@ export function CurriculumBreakdownGenerator({
       if (fileInputRef.current) fileInputRef.current.value = '';
     } catch (err) {
       console.error(err);
+      setSuccessNotif(false);
       setGeneratingStep(0);
     }
   };
