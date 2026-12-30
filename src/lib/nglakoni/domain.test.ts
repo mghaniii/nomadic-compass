@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   deriveEvidenceProgress,
   deriveProgress,
+  filterVisibleKanbanDeals,
   imageType,
   proofFileType,
   sanitizeModules,
   validateProjectUrl,
   validateProofFile,
+  type KanbanMissionRef,
+  type KanbanTopicRef,
   type ProofAttempt,
 } from './domain';
 
@@ -100,6 +103,83 @@ describe('evidence progress (/pipelines)', () => {
       canUpload: false,
     });
     expect(deriveEvidenceProgress({ hasTopic: true, missionId: 'mission-a', proof: { ...verified, verifier_version: null } }).completedSteps).toEqual([1, 2, 3]);
+  });
+});
+
+describe('filterVisibleKanbanDeals', () => {
+  const missions = (...rows: KanbanMissionRef[]) =>
+    new Map(rows.map((row) => [row.id, row]));
+  const topics = (...rows: KanbanTopicRef[]) =>
+    new Map(rows.map((row) => [row.id, row]));
+
+  it('menampilkan deal manual tanpa mission_id', () => {
+    const result = filterVisibleKanbanDeals(
+      [{ id: 'deal-manual', mission_id: null, notes: null }],
+      missions(),
+      topics()
+    );
+    expect(result.map((deal) => deal.id)).toEqual(['deal-manual']);
+  });
+
+  it('menampilkan deal topik active, paused, dan draft', () => {
+    const result = filterVisibleKanbanDeals(
+      [
+        { id: 'active', mission_id: 'm-active', notes: null },
+        { id: 'paused', mission_id: 'm-paused', notes: null },
+        { id: 'draft', mission_id: 'm-draft', notes: null },
+      ],
+      missions(
+        { id: 'm-active', topic_id: 't-active' },
+        { id: 'm-paused', topic_id: 't-paused' },
+        { id: 'm-draft', topic_id: 't-draft' }
+      ),
+      topics(
+        { id: 't-active', status: 'active' },
+        { id: 't-paused', status: 'paused' },
+        { id: 't-draft', status: 'draft' }
+      )
+    );
+    expect(result.map((deal) => deal.id)).toEqual(['active', 'paused', 'draft']);
+  });
+
+  it('menyembunyikan mission yatim sisa topik terhapus tanpa catatan kategori', () => {
+    const result = filterVisibleKanbanDeals(
+      [{ id: 'orphan', mission_id: 'm-orphan', notes: null }],
+      missions({ id: 'm-orphan', topic_id: null }),
+      topics()
+    );
+    expect(result).toEqual([]);
+  });
+
+  it('menyembunyikan deal untuk topik archived atau topik yang sudah tidak ada', () => {
+    const result = filterVisibleKanbanDeals(
+      [
+        { id: 'archived', mission_id: 'm-archived', notes: null },
+        { id: 'missing-topic', mission_id: 'm-missing-topic', notes: null },
+        { id: 'missing-mission', mission_id: 'm-missing', notes: null },
+      ],
+      missions(
+        { id: 'm-archived', topic_id: 't-archived' },
+        { id: 'm-missing-topic', topic_id: 't-gone' }
+      ),
+      topics({ id: 't-archived', status: 'archived' })
+    );
+    expect(result).toEqual([]);
+  });
+
+  it('tetap menampilkan misi manual ber-kategori walau topic_id null', () => {
+    const result = filterVisibleKanbanDeals(
+      [
+        {
+          id: 'manual-mission',
+          mission_id: 'm-manual',
+          notes: 'Catatan\n[Kategori: reminder]\n[Motivasi Hermes: Semangat]',
+        },
+      ],
+      missions({ id: 'm-manual', topic_id: null }),
+      topics()
+    );
+    expect(result.map((deal) => deal.id)).toEqual(['manual-mission']);
   });
 });
 

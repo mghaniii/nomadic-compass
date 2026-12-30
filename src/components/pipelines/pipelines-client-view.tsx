@@ -7,7 +7,13 @@ import { createClient } from '@/lib/supabase/client';
 import type { Pipeline, PipelineStage, Deal } from '@/types';
 import { NglakoniWorkspace } from '@/components/pipelines/nglakoni-workspace';
 import type { ProofGalleryPayload } from '@/components/pipelines/nglakoni-action-gallery';
-import { DEMO_EVIDENCE_ACCEPT, type BoardContext } from '@/lib/nglakoni/domain';
+import {
+  DEMO_EVIDENCE_ACCEPT,
+  filterVisibleKanbanDeals,
+  type BoardContext,
+  type KanbanMissionRef,
+  type KanbanTopicRef,
+} from '@/lib/nglakoni/domain';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -192,7 +198,6 @@ export function PipelinesClientView({
 }: PipelinesClientViewProps) {
   const supabase = createClient();
   const canEditSettings = useCan('edit-settings');
-  const canCreateDeals = useCan('send-messages');
   const { accountId } = useAuth();
 
   // Tab mode: "execution" (Primary Design code.html) vs "matrix" (Kanban Board)
@@ -217,7 +222,6 @@ export function PipelinesClientView({
   // Mission form state
   const [dealFormOpen, setDealFormOpen] = useState(false);
   const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
-  const [defaultStageId, setDefaultStageId] = useState<string>('');
 
   // Proof Modal state
   const [proofModalOpen, setProofModalOpen] = useState(false);
@@ -249,12 +253,71 @@ export function PipelinesClientView({
 
   const loadDeals = useCallback(
     async (pipelineId: string) => {
-      const { data } = await supabase
+      const { data, error } = await supabase
         .from('deals')
         .select('*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)')
         .eq('pipeline_id', pipelineId)
         .order('created_at', { ascending: false });
-      return (data ?? []) as Deal[];
+      if (error) {
+        console.error('Failed to load deals:', error.message);
+        return [];
+      }
+      const allDeals = (data ?? []) as Deal[];
+      const missionIds = Array.from(
+        new Set(
+          allDeals
+            .map((deal) => deal.mission_id)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        )
+      );
+      if (missionIds.length === 0) return allDeals;
+
+      const { data: missionRows, error: missionError } = await supabase
+        .from('missions')
+        .select('id, topic_id')
+        .in('id', missionIds);
+      if (missionError) {
+        console.error('Failed to load deal missions:', missionError.message);
+        return allDeals;
+      }
+      const missionsById = new Map<string, KanbanMissionRef>();
+      for (const row of (missionRows ?? []) as Array<{ id?: unknown; topic_id?: unknown }>) {
+        if (typeof row.id === 'string') {
+          missionsById.set(row.id, {
+            id: row.id,
+            topic_id: typeof row.topic_id === 'string' ? row.topic_id : null,
+          });
+        }
+      }
+
+      const topicIds = Array.from(
+        new Set(
+          Array.from(missionsById.values())
+            .map((mission) => mission.topic_id)
+            .filter((id): id is string => typeof id === 'string' && id.length > 0)
+        )
+      );
+      const topicsById = new Map<string, KanbanTopicRef>();
+      if (topicIds.length > 0) {
+        const { data: topicRows, error: topicError } = await supabase
+          .from('topics')
+          .select('id, status')
+          .in('id', topicIds);
+        if (topicError) {
+          console.error('Failed to load deal topics:', topicError.message);
+          return allDeals;
+        }
+        for (const row of (topicRows ?? []) as Array<{ id?: unknown; status?: unknown }>) {
+          if (typeof row.id === 'string') {
+            topicsById.set(row.id, {
+              id: row.id,
+              status: typeof row.status === 'string' ? row.status : null,
+            });
+          }
+        }
+      }
+
+      return filterVisibleKanbanDeals(allDeals, missionsById, topicsById);
     },
     [supabase]
   );
@@ -352,35 +415,8 @@ export function PipelinesClientView({
     setDeals(await loadDeals(selectedPipelineId));
   }, [loadDeals, selectedPipelineId]);
 
-  const handleDealMoved = useCallback(
-    async (dealId: string, newStageId: string) => {
-      setDeals((prev) =>
-        prev.map((d) => (d.id === dealId ? { ...d, stage_id: newStageId } : d))
-      );
-      const { error } = await supabase
-        .from('deals')
-        .update({ stage_id: newStageId })
-        .eq('id', dealId);
-      if (error) {
-        toast.error('Gagal memindahkan misi');
-        void refreshDeals();
-      }
-    },
-    [supabase, refreshDeals]
-  );
-
-  const handleAddDeal = useCallback(
-    (stageId?: string) => {
-      setEditingDeal(null);
-      setDefaultStageId(stageId ?? stages[0]?.id ?? '');
-      setDealFormOpen(true);
-    },
-    [stages]
-  );
-
   const handleEditDeal = useCallback((deal: Deal) => {
     setEditingDeal(deal);
-    setDefaultStageId(deal.stage_id);
     setDealFormOpen(true);
   }, []);
 
@@ -511,16 +547,6 @@ export function PipelinesClientView({
               Alur Baru
             </GatedButton>
 
-            <GatedButton
-              canAct={canCreateDeals}
-              gateReason="membuat misi"
-              disabled={!selectedPipelineId || stages.length === 0}
-              onClick={() => handleAddDeal()}
-              className="bg-[#16282d] dark:bg-[#2d6a4f] text-white hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-xs font-bold rounded-xl shadow-2xs h-8 px-3"
-            >
-              <Plus className="mr-1 h-3 w-3" />
-              Tambah Misi
-            </GatedButton>
           </div>
         )}
       </div>
@@ -548,8 +574,6 @@ export function PipelinesClientView({
               <PipelineBoard
                 stages={stages}
                 deals={deals}
-                onDealMoved={handleDealMoved}
-                onAddDeal={handleAddDeal}
                 onEditDeal={handleEditDeal}
                 onVerifyProof={handleOpenProofModal}
               />
@@ -644,7 +668,6 @@ export function PipelinesClientView({
           deal={editingDeal}
           pipelineId={selectedPipelineId}
           stages={stages}
-          defaultStageId={defaultStageId}
           onSaved={refreshDeals}
         />
       )}
