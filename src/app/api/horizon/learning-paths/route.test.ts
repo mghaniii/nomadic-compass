@@ -32,9 +32,67 @@ vi.mock('@/lib/horizon/service', () => ({
   getDefaultLearningPathsData: vi.fn(),
 }));
 
-import { POST } from './route';
+import { DELETE, POST } from './route';
 
 const ENDPOINT = 'http://localhost/api/horizon/learning-paths';
+
+function makeDeleteDb(opts: {
+  missionIds?: string[];
+  failTable?: string;
+  deletedTopics?: boolean;
+} = {}) {
+  const calls: string[] = [];
+  const db = {
+    from: (table: string) => {
+      let op = '';
+      let selectCalled = false;
+      const result = () => {
+        if (opts.failTable === table) {
+          return { data: null, error: { message: `boom ${table}` } };
+        }
+        if (table === 'missions' && op === 'select') {
+          return {
+            data: (opts.missionIds ?? []).map((id) => ({ id })),
+            error: null,
+          };
+        }
+        if (table === 'topics' && op === 'delete') {
+          return {
+            data: opts.deletedTopics === false ? [] : [{ id: 'topic-1' }],
+            error: null,
+          };
+        }
+        return { data: null, error: null };
+      };
+      const builder: Record<string, unknown> = {
+        select: () => {
+          selectCalled = true;
+          if (!op) op = 'select';
+          return builder;
+        },
+        update: () => {
+          op = 'update';
+          calls.push(`update:${table}`);
+          return builder;
+        },
+        delete: () => {
+          op = 'delete';
+          calls.push(`delete:${table}`);
+          return builder;
+        },
+        eq: () => builder,
+        in: () => builder,
+        then: (
+          resolve: (value: unknown) => unknown,
+          reject?: (error: unknown) => unknown
+        ) => Promise.resolve(result()).then(resolve, reject),
+      };
+      void selectCalled;
+      return builder;
+    },
+  };
+  return { db, calls };
+}
 
 function jsonRequest(body: unknown): Request {
   return new Request(ENDPOINT, {
@@ -144,5 +202,61 @@ describe('POST /api/horizon/learning-paths', () => {
     expect(body.success).toBe(false);
     expect(body.error).toContain('tiga modul');
     expect(insertedPayloads).toHaveLength(0);
+  });
+});
+
+describe('DELETE /api/horizon/learning-paths (hard delete)', () => {
+  function deleteRequest(): Request {
+    return new Request(`${ENDPOINT}?topicId=topic-1&hard=true`, {
+      method: 'DELETE',
+    });
+  }
+
+  it('menghapus child yang memblokir FK lebih dulu sebelum topik', async () => {
+    const { db, calls } = makeDeleteDb({ missionIds: ['mission-1'] });
+    mockLearningSession.mockResolvedValue({ learnerId: 'learner-1', db });
+
+    const response = await DELETE(deleteRequest());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(calls).toEqual([
+      'update:missions',
+      'delete:deals',
+      'delete:nglakoni_uploads',
+      'delete:nglakoni_xp_ledger',
+      'delete:proof_attempts',
+      'delete:module_evaluations',
+      'delete:recall_items',
+      'delete:missions',
+      'delete:topics',
+    ]);
+  });
+
+  it('tidak mengembalikan 200 palsu saat delete DB gagal', async () => {
+    const { db, calls } = makeDeleteDb({
+      missionIds: ['mission-1'],
+      failTable: 'deals',
+    });
+    mockLearningSession.mockResolvedValue({ learnerId: 'learner-1', db });
+
+    const response = await DELETE(deleteRequest());
+    const body = await response.json();
+
+    expect(response.status).toBe(500);
+    expect(body.success).toBe(false);
+    expect(calls).not.toContain('delete:topics');
+  });
+
+  it('mengembalikan 404 bila topik tidak terhapus', async () => {
+    const { db } = makeDeleteDb({ deletedTopics: false });
+    mockLearningSession.mockResolvedValue({ learnerId: 'learner-1', db });
+
+    const response = await DELETE(deleteRequest());
+    const body = await response.json();
+
+    expect(response.status).toBe(404);
+    expect(body.success).toBe(false);
   });
 });

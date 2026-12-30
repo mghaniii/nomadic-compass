@@ -110,16 +110,28 @@ async function readBreakdownRequest(request: Request): Promise<BreakdownRequest>
   return { ...parsedBody.data, syllabusText: null, syllabusTruncated: false };
 }
 
+// Output JSON 3 modul lengkap (deskripsi + subtopik + checklist) sering
+// melewati 3000 token sehingga terpotong (finish_reason=length). Beri ruang
+// cukup dan retry ringkas bila tetap terpotong.
+const BREAKDOWN_MAX_TOKENS = 6_000;
+const BREAKDOWN_TIMEOUT_MS = 30_000;
+const BREAKDOWN_RETRY_TIMEOUT_MS = 20_000;
+const BREAKDOWN_TOTAL_BUDGET_MS = 55_000;
+
 // Prompt generator for AI curriculum breakdown
 function buildBreakdownPrompt(
   title: string,
   mode: 'socratic' | 'lecture',
-  syllabusText?: string | null
+  syllabusText?: string | null,
+  compact = false
 ): string {
   const modeInstruction =
     mode === 'socratic'
       ? 'Gunakan metode Sokratis: bimbing dengan pertanyaan pemantik dan dialog nalar reflektif.'
       : 'Gunakan metode Direct Lecture: penjelasan langsung, sistematis, dan komprehensif.';
+  const compactInstruction = compact
+    ? '\nPENTING (mode ringkas untuk retry): balas JSON RINGKAS agar tidak terpotong. Setiap description maksimal 1 kalimat, Modul 01 cukup 5 subtopik singkat, setiap checklist cukup 2 item singkat, topicSummary 1 kalimat. Tetap JSON valid tanpa markdown.'
+    : '';
 
   // Konten dokumen pengguna adalah untrusted input (PRD §5.6): dibungkus tag
   // dan diberi peringatan agar tidak bisa menjadi instruksi sistem.
@@ -215,6 +227,7 @@ Kembalikan HANYA JSON valid tanpa penjelasan tambahan, dengan format persis:
     }
   ]
 }
+${compactInstruction}
 `;
 }
 
@@ -230,6 +243,26 @@ function sanitizeTopicTitle(raw: unknown): string {
   if (typeof raw !== 'string') return '';
   const cleaned = sanitizeUntrustedText(raw, 300);
   return cleaned.length >= 3 ? cleaned : '';
+}
+
+interface ParsedBreakdownAi {
+  modules?: unknown;
+  topicSummary?: string;
+  topicTitle?: unknown;
+}
+
+function parseBreakdownAiContent(content: string): ParsedBreakdownAi | null {
+  try {
+    let clean = content.trim();
+    if (clean.startsWith('```')) {
+      clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+    }
+    const parsed: unknown = JSON.parse(clean);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    return parsed as ParsedBreakdownAi;
+  } catch {
+    return null;
+  }
 }
 
 // Fallback modules when AI fails
@@ -292,6 +325,7 @@ function buildFallbackModules(title: string): LearningPathModule[] {
 }
 
 export async function POST(request: Request) {
+  const requestStartedAt = Date.now();
   try {
     // Auth check
     const supabase = await createClient();
@@ -332,29 +366,38 @@ export async function POST(request: Request) {
     // Attempt AI generation
     try {
       const gateway = new AiGateway();
-      const prompt = buildBreakdownPrompt(title, mode, syllabusText);
-
-      const aiResponse = await gateway.chat({
-        messages: [
-          {
-            role: 'system',
-            content:
-              'Anda adalah perancang kurikulum heutagogi. Selalu balas HANYA dengan JSON valid, tanpa markdown, tanpa komentar, tanpa penjelasan.',
-          },
-          { role: 'user', content: prompt },
-        ],
-        requiredCapability: 'json',
-        responseFormat: { type: 'json_object' },
-        maxTokens: 3000,
-        temperature: 0.3,
-        timeoutMs: 30_000,
-        // Prefer Groq for speed on JSON tasks
-        preferredProvider: 'groq',
+      const fastModel = process.env.FREELLMAPI_FAST_MODEL || 'auto:fast';
+      const callBreakdownAi = (compact: boolean, timeoutMs: number) =>
+        gateway.chat({
+          messages: [
+            {
+              role: 'system',
+              content:
+                'Anda adalah perancang kurikulum heutagogi. Selalu balas HANYA dengan JSON valid, tanpa markdown, tanpa komentar, tanpa penjelasan.',
+            },
+            { role: 'user', content: buildBreakdownPrompt(title, mode, syllabusText, compact) },
+          ],
+          requiredCapability: 'json',
+          responseFormat: { type: 'json_object' },
+          maxTokens: BREAKDOWN_MAX_TOKENS,
+          temperature: compact ? 0.2 : 0.3,
+          timeoutMs,
+          // Prefer Groq for speed on JSON tasks
+          preferredProvider: 'groq',
         // Tier cepat router (default auto:fast): tugas JSON struktural ini
         // menukar kualitas demi kecepatan. Percakapan inbox tetap memakai
         // FREELLMAPI_MODEL — tier kualitas (lihat src/lib/ai/providers.ts).
-        model: process.env.FREELLMAPI_FAST_MODEL || 'auto:fast',
+        model: fastModel,
       });
+
+      const remainingForPrimary = Math.max(
+        5_000,
+        BREAKDOWN_TOTAL_BUDGET_MS - (Date.now() - requestStartedAt)
+      );
+      let aiResponse = await callBreakdownAi(
+        false,
+        Math.min(BREAKDOWN_TIMEOUT_MS, remainingForPrimary)
+      );
 
       if (aiResponse.isGracefulFallback) {
         // AI unavailable — return structured fallback
@@ -367,21 +410,50 @@ export async function POST(request: Request) {
         });
       }
 
-      // Parse AI JSON output with markdown fence stripping
-      let parsedAi: { modules?: unknown; topicSummary?: string; topicTitle?: unknown };
-      try {
-        let clean = aiResponse.content.trim();
-        if (clean.startsWith('```')) {
-          clean = clean.replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '').trim();
+      const isUsable = (parsed: ParsedBreakdownAi | null, finishReason?: string) =>
+        parsed !== null &&
+        Array.isArray(parsed.modules) &&
+        parsed.modules.length > 0 &&
+        finishReason !== 'length';
+
+      let parsedAi = parseBreakdownAiContent(aiResponse.content);
+      let truncated = aiResponse.finishReason === 'length';
+
+      // Retry sekali dengan prompt ringkas bila output terpotong / bukan JSON
+      // valid / struktur modul tidak lengkap. Request valid tetap 1 panggilan.
+      if (!isUsable(parsedAi, aiResponse.finishReason)) {
+        const remainingForRetry =
+          BREAKDOWN_TOTAL_BUDGET_MS - (Date.now() - requestStartedAt);
+        if (remainingForRetry >= 5_000) {
+          try {
+            const retryResponse = await callBreakdownAi(
+              true,
+              Math.min(BREAKDOWN_RETRY_TIMEOUT_MS, remainingForRetry)
+            );
+            if (!retryResponse.isGracefulFallback) {
+              const retryParsed = parseBreakdownAiContent(retryResponse.content);
+              aiResponse = retryResponse;
+              parsedAi = retryParsed;
+              truncated = retryResponse.finishReason === 'length';
+            }
+          } catch (retryErr) {
+            console.warn('[breakdown] compact retry failed:', retryErr);
+          }
         }
-        parsedAi = JSON.parse(clean);
-      } catch {
+      }
+
+      const truncatedWarning =
+        'Jawaban AI terpotong sebelum selesai, menggunakan modul template.';
+
+      if (!parsedAi) {
         return NextResponse.json({
           success: true,
           modules: buildFallbackModules(title),
           source: 'fallback',
           syllabusTruncated,
-          warning: 'Output AI tidak valid, menggunakan modul template.',
+          warning: truncated
+            ? truncatedWarning
+            : 'Output AI tidak valid, menggunakan modul template.',
         });
       }
 
@@ -392,7 +464,9 @@ export async function POST(request: Request) {
           modules: buildFallbackModules(title),
           source: 'fallback',
           syllabusTruncated,
-          warning: 'Struktur modul AI tidak valid, menggunakan modul template.',
+          warning: truncated
+            ? truncatedWarning
+            : 'Struktur modul AI tidak valid, menggunakan modul template.',
         });
       }
 
