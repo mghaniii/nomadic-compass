@@ -416,7 +416,7 @@ export function DealForm({
                   </div>
                   <div className="space-y-1">
                     <span className="text-[10px] font-semibold text-[#16282d]/70 dark:text-[#8ea5a0]">
-                      Jam Pelaksanaan:
+                      Jam Pengingat:
                     </span>
                     <TimePicker value={dueTime} onChange={setDueTime} />
                   </div>
