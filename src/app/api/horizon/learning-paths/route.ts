@@ -228,10 +228,70 @@ export async function DELETE(request: Request) {
     const isHard = params.get('hard') === 'true';
 
     if (isHard) {
-      // Hard delete from database
-      await session.db.from('missions').delete().eq('topic_id', validId).eq('learner_id', session.learnerId);
-      await session.db.from('module_evaluations').delete().eq('topic_id', validId).eq('learner_id', session.learnerId);
-      await session.db.from('topics').delete().eq('id', validId).eq('learner_id', session.learnerId);
+      const { data: missionRows, error: missionLookupError } = await session.db
+        .from('missions')
+        .select('id')
+        .eq('topic_id', validId)
+        .eq('learner_id', session.learnerId);
+      if (missionLookupError) {
+        throw new Error(`Gagal memuat mission topik: ${missionLookupError.message}`);
+      }
+      const missionIds = ((missionRows ?? []) as Array<{ id?: unknown }>)
+        .map((row) => (typeof row.id === 'string' ? row.id : ''))
+        .filter(Boolean);
+
+      if (missionIds.length > 0) {
+        // Putus siklus missions.active_proof_id -> proof_attempts sebelum child dihapus.
+        const clearActiveProof = await session.db
+          .from('missions')
+          .update({ active_proof_id: null })
+          .in('id', missionIds);
+        if (clearActiveProof.error) {
+          throw new Error(`Gagal melepas active_proof_id mission: ${clearActiveProof.error.message}`);
+        }
+        // FK child yang tidak memakai ON DELETE CASCADE harus dihapus lebih dulu.
+        const dealDelete = await session.db.from('deals').delete().in('mission_id', missionIds);
+        if (dealDelete.error) throw new Error(`Gagal menghapus deal topik: ${dealDelete.error.message}`);
+        const uploadDelete = await session.db.from('nglakoni_uploads').delete().in('mission_id', missionIds);
+        if (uploadDelete.error) throw new Error(`Gagal menghapus upload topik: ${uploadDelete.error.message}`);
+        const xpDelete = await session.db.from('nglakoni_xp_ledger').delete().in('mission_id', missionIds);
+        if (xpDelete.error) throw new Error(`Gagal menghapus XP topik: ${xpDelete.error.message}`);
+        const proofDelete = await session.db.from('proof_attempts').delete().in('mission_id', missionIds);
+        if (proofDelete.error) throw new Error(`Gagal menghapus bukti topik: ${proofDelete.error.message}`);
+      }
+
+      const evalDelete = await session.db
+        .from('module_evaluations')
+        .delete()
+        .eq('topic_id', validId)
+        .eq('learner_id', session.learnerId);
+      if (evalDelete.error) throw new Error(`Gagal menghapus evaluasi topik: ${evalDelete.error.message}`);
+
+      const recallDelete = await session.db
+        .from('recall_items')
+        .delete()
+        .eq('topic_id', validId)
+        .eq('learner_id', session.learnerId);
+      if (recallDelete.error) throw new Error(`Gagal menghapus bank soal topik: ${recallDelete.error.message}`);
+
+      const missionDelete = await session.db
+        .from('missions')
+        .delete()
+        .eq('topic_id', validId)
+        .eq('learner_id', session.learnerId);
+      if (missionDelete.error) throw new Error(`Gagal menghapus mission topik: ${missionDelete.error.message}`);
+
+      const { data: deletedTopics, error: topicDeleteError } = await session.db
+        .from('topics')
+        .delete()
+        .eq('id', validId)
+        .eq('learner_id', session.learnerId)
+        .select('id');
+      if (topicDeleteError) throw new Error(`Gagal menghapus topik: ${topicDeleteError.message}`);
+      if (!deletedTopics || deletedTopics.length === 0) {
+        throw new LearningError('Target belajar tidak ditemukan atau sudah dihapus.', 404);
+      }
+
       return NextResponse.json({ success: true, message: 'Target belajar berhasil dihapus permanen dari database.' });
     }
 

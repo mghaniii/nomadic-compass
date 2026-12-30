@@ -267,7 +267,64 @@ describe('POST /api/horizon/learning-paths/breakdown', () => {
 
     expect(status).toBe(200);
     expect(body.source).toBe('fallback');
+    expect(body.warning).toContain('Output AI tidak valid');
     expect(body.modules).toHaveLength(3);
+    expect(mockChat).toHaveBeenCalledTimes(2);
+  });
+
+  it('retry dengan prompt ringkas saat output AI terpotong (finishReason length)', async () => {
+    mockChat
+      .mockResolvedValueOnce({
+        content: '{"modules":[{"moduleNumber":"01","title":"Terpotong',
+        provider: 'freellmapi',
+        model: 'auto:fast',
+        finishReason: 'length',
+        isGracefulFallback: false,
+        latencyMs: 19808,
+      })
+      .mockResolvedValueOnce({
+        content: aiModulesJson(),
+        provider: 'freellmapi',
+        model: 'auto:fast',
+        finishReason: 'stop',
+        isGracefulFallback: false,
+        latencyMs: 12000,
+      });
+
+    const { status, body } = await run(jsonRequest({ title: 'Belajar Rust', mode: 'socratic' }));
+
+    expect(status).toBe(200);
+    expect(body.source).toBe('freellmapi');
+    expect(body.modules[0].title).toBe('Modul Satu Spesifik');
+    expect(mockChat).toHaveBeenCalledTimes(2);
+    const firstOptions = mockChat.mock.calls[0][0] as { maxTokens: number };
+    expect(firstOptions.maxTokens).toBe(6000);
+    const secondOptions = mockChat.mock.calls[1][0] as {
+      maxTokens: number;
+      messages: { role: string; content: string }[];
+    };
+    expect(secondOptions.maxTokens).toBe(6000);
+    const retryPrompt = secondOptions.messages.find((m) => m.role === 'user')?.content ?? '';
+    expect(retryPrompt).toContain('mode ringkas');
+  });
+
+  it('memberi warning jujur saat output AI tetap terpotong setelah retry', async () => {
+    mockChat.mockResolvedValue({
+      content: '{"modules":[{"moduleNumber":"01"',
+      provider: 'freellmapi',
+      model: 'auto:fast',
+      finishReason: 'length',
+      isGracefulFallback: false,
+      latencyMs: 19000,
+    });
+
+    const { status, body } = await run(jsonRequest({ title: 'Belajar Rust', mode: 'socratic' }));
+
+    expect(status).toBe(200);
+    expect(body.source).toBe('fallback');
+    expect(body.warning).toContain('terpotong');
+    expect(body.modules).toHaveLength(3);
+    expect(mockChat).toHaveBeenCalledTimes(2);
   });
 
   it('mengakomodasi mode lecture ke dalam prompt AI', async () => {
