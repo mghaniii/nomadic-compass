@@ -19,6 +19,9 @@ export const THEME_IDS = [
   "cobalt",
   "amber",
   "rose",
+  "orchid",
+  "coral",
+  "slate",
 ] as const;
 
 export type ThemeId = (typeof THEME_IDS)[number];
@@ -67,6 +70,9 @@ export interface ThemeMeta {
 }
 
 export const THEMES: ReadonlyArray<ThemeMeta> = [
+  { id: "orchid", name: "Anggrek", tagline: "Ungu anggrek", swatch: "#9948c8" },
+  { id: "coral", name: "Koral", tagline: "Jingga koral", swatch: "#ef634a" },
+  { id: "slate", name: "Batu", tagline: "Abu kebiruan", swatch: "#53657a" },
   {
     id: "violet",
     name: "Violet",

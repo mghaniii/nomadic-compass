@@ -44,7 +44,8 @@ interface ThemeContextValue {
   theme: ThemeId;
   setTheme: (next: ThemeId) => void;
   mode: Mode;
-  setMode: (next: Mode) => void;
+  systemMode: boolean;
+  setMode: (next: Mode | "system") => void;
   toggleMode: () => void;
 }
 
@@ -79,6 +80,11 @@ function readInitialMode(): Mode {
   return DEFAULT_MODE;
 }
 
+function applyMode(mode: Mode) {
+  document.documentElement.dataset.mode = mode;
+  document.documentElement.classList.toggle("dark", mode === "dark");
+}
+
 export function ThemeProvider({ children }: { children: ReactNode }) {
   // Initialize to the SSR defaults so the server's HTML matches the client's
   // first render byte-for-byte. The boot script in layout.tsx has already
@@ -93,6 +99,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   // the React UI catch up to what the boot script already painted.
   const [theme, setThemeState] = useState<ThemeId>(DEFAULT_THEME);
   const [mode, setModeState] = useState<Mode>(DEFAULT_MODE);
+  const [systemMode, setSystemMode] = useState(false);
 
   // Adopt what the boot script applied (falling back to localStorage, then
   // the defaults) once, after mount. This is what the React UI controls read.
@@ -100,6 +107,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const resolvedTheme = readInitialTheme();
     if (resolvedTheme !== theme) setThemeState(resolvedTheme);
     const resolvedMode = readInitialMode();
+    setSystemMode(document.documentElement.dataset.systemMode === "true");
     if (resolvedMode !== mode) setModeState(resolvedMode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -117,18 +125,32 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const setMode = useCallback((next: Mode) => {
-    setModeState(next);
-    if (typeof document !== "undefined") {
-      document.documentElement.dataset.mode = next;
-      document.documentElement.classList.toggle("dark", next === "dark");
-    }
+  const adoptMode = useCallback((next: Mode | "system") => {
+    setSystemMode(next === "system");
+    document.documentElement.dataset.systemMode = String(next === "system");
+    const resolved = next === "system"
+      ? window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"
+      : next;
+    setModeState(resolved);
+    applyMode(resolved);
+  }, []);
+
+  useEffect(() => {
+    if (!systemMode) return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const sync = () => adoptMode("system");
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, [adoptMode, systemMode]);
+
+  const setMode = useCallback((next: Mode | "system") => {
+    adoptMode(next);
     try {
       localStorage.setItem(MODE_STORAGE_KEY, next);
     } catch {
       // Same private-browsing edge case as above.
     }
-  }, []);
+  }, [adoptMode]);
 
   const toggleMode = useCallback(() => {
     setMode(mode === "dark" ? "light" : "dark");
@@ -146,19 +168,15 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         return;
       }
       if (e.key === MODE_STORAGE_KEY) {
-        if (isMode(e.newValue) && e.newValue !== mode) {
-          setModeState(e.newValue);
-          document.documentElement.dataset.mode = e.newValue;
-          document.documentElement.classList.toggle("dark", e.newValue === "dark");
-        }
+        if (isMode(e.newValue) || e.newValue === "system") adoptMode(e.newValue);
       }
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
-  }, [theme, mode]);
+  }, [theme, adoptMode]);
 
   return (
-    <ThemeContext.Provider value={{ theme, setTheme, mode, setMode, toggleMode }}>
+    <ThemeContext.Provider value={{ theme, setTheme, mode, systemMode, setMode, toggleMode }}>
       {children}
     </ThemeContext.Provider>
   );
@@ -174,6 +192,7 @@ export function useTheme(): ThemeContextValue {
       theme: DEFAULT_THEME,
       setTheme: () => {},
       mode: DEFAULT_MODE,
+      systemMode: false,
       setMode: () => {},
       toggleMode: () => {},
     };

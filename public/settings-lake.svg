@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1073 185" preserveAspectRatio="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#ace1d9"/><stop offset=".72" stop-color="#fff4cc"/>
+    </linearGradient>
+    <radialGradient id="sun">
+      <stop stop-color="#fff1a7"/><stop offset="1" stop-color="#fff1a7" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lake" x2="0" y2="1">
+      <stop stop-color="#b5e8db"/><stop offset="1" stop-color="#54aca5"/>
+    </linearGradient>
+    <path id="pine" d="M0 0l-3 15 1.6-1-4.8 10 3.7-2-6.2 12 5-2-8 14 7-2-9 13H14L5 44l7 2-8-14 5 2-6-12 3.5 2-5-10 1.5 1z"/>
+    <g id="grove">
+      <use href="#pine" transform="translate(0 9) scale(.23)"/>
+      <use href="#pine" transform="translate(5 6) scale(.29)"/>
+      <use href="#pine" transform="translate(10 10) scale(.23)"/>
+      <use href="#pine" transform="translate(14 3) scale(.33)"/>
+      <use href="#pine" transform="translate(20 8) scale(.26)"/>
+      <use href="#pine" transform="translate(25 1) scale(.38)"/>
+      <use href="#pine" transform="translate(30 9) scale(.25)"/>
+      <use href="#pine" transform="translate(35 6) scale(.3)"/>
+    </g>
+    <g id="forest">
+      <use href="#grove"/><use href="#grove" x="38" y="3"/>
+      <use href="#grove" x="75" y="-1"/><use href="#grove" x="113" y="1"/>
+    </g>
+    <path id="bird" d="M0 0q6 0 8 4 2-5 8-5" fill="none" stroke="#286761" stroke-width="1.6" stroke-linecap="round"/>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h1073v185H0z"/>
+  <ellipse fill="url(#sun)" cx="762" cy="68" rx="135" ry="110"/>
+  <circle fill="#fffce0" cx="760" cy="77" r="35"/>
+  <g fill="#ffffef" opacity=".68">
+    <path d="M795 33q29-5 56-4 12-9 32-6 16-14 38 0 24-5 35 5 33 0 51 5z"/>
+    <path d="M482 54q28-5 50-4 14-13 33-7 25-26 48-3 27-7 44 7 48 2 60 7zM622 67q70-8 142 0z"/>
+  </g>
+  <use href="#bird" x="647" y="34"/><use href="#bird" transform="translate(672 27) scale(.7)"/>
+  <use href="#bird" transform="translate(682 42) scale(.6)"/><use href="#bird" transform="translate(806 56) scale(.73)"/>
+  <use href="#bird" transform="translate(826 47) scale(.5)"/>
+  <path fill="#add5c9" d="M300 107l150-31 20 5 22-4 8 2 7-2 39 8 16-6 9-1 8-5 12-3 10-6 5 1 6-4 7 2 7 3 5-3 4 1 7-5 5 2 5-3 5 3 10 2 11 7 11 4 15 8 5-1 26 15 22-9 13 4 24-12 80 35-548 27z"/>
+  <path fill="#8dc2b8" d="M305 100l131-26 8 2 7-3 41 10 14 1 31 10 13-3 23-9 16 5 11 1 46 14 55-16 20 14 22 8 39-12 20-4 13-10 5-5 10-1 12 3 23-13 23-10 8-6 11-2 10-9 8 1 7 4 16-4 10-8 30 27 16-2 55 31v48H305z"/>
+  <path fill="#60aaa1" d="M417 118l71-27 45 13 41-3 21-3 33 6 13-4 9 1 48 13 48-5 34-9 16-7 11 3 17 5 26-4 22-8 21-19 23-9 9-10 13-8 15 7 19-17 10 6 12-3 24 22 32 8 33-8v80H417z"/>
+  <path fill="#e7edd4" d="M816 100l45-29 36-11 22-18-15 21-39 14-18 14zm91-26 47-36-11 14-13 7-8 14 24-33 7 6 4-13zm36-4 33-34 15 12-14-7-6 5-3 9-10-1zm36-25 31 16 17 3-13 6-26-14 5 5z"/>
+  <g fill="#3b9189">
+    <path d="M450 95l119 15 62-6 78 16 79-12 66-21 22-2 42-14 57 21 98-38v87H450z"/>
+    <use href="#forest" transform="translate(754 107) rotate(-15) scale(.76 .38)"/>
+    <use href="#forest" transform="translate(863 85) rotate(-12) scale(.4 .29)"/>
+    <use href="#forest" transform="translate(918 68) rotate(19) scale(.45 .31)"/>
+    <use href="#forest" transform="translate(1001 78) rotate(-27) scale(.56 .45)"/>
+  </g>
+  <g fill="#287b76">
+    <path d="M300 92l152-6 80 21 59-5 107 25 95-6 75-17 91 1 73-29 41-4v63H300z"/>
+    <use href="#forest" transform="translate(456 81) rotate(15) scale(.64 .5)"/>
+    <use href="#forest" transform="translate(572 95) rotate(12) scale(.9 .54)"/>
+    <use href="#forest" transform="translate(691 122) rotate(-4) scale(.74 .36)"/>
+    <use href="#forest" transform="translate(787 117) rotate(-13) scale(.62 .4)"/>
+    <use href="#forest" transform="translate(864 98) scale(.66 .5)"/>
+    <use href="#forest" transform="translate(952 101) rotate(-22) scale(.58 .49)"/>
+  </g>
+  <path fill="url(#lake)" d="M450 130h623v55H450z"/>
+  <path stroke="#e4f6df" opacity=".66" stroke-width=".7" d="M565 133h70m35-1h48m-70 8h30m-89 13h85m-21 3h43m-12-13h69m-56 17h55m-22 9h45m-22 10h34m11-47h58m-50 8h96m-115 16h60m-23 8h86m-119 15h28m23-33h50m-28 6h67"/>
+  <path stroke="#fffbd0" stroke-width="1.1" opacity=".95" d="M739 135h50m-42 2h29m-24 3h30m-47 2h28m-24 3h34m-23 2h21m-26 5h25m-20 2h18m-12 4h23m-36 5h31m-25 2h18m-28 7h21m-9 3h32m-27 5h15"/>
+  <path fill="#fffde5" d="M781 154l13-24v24zm15 0v-19l11 19z"/>
+  <path fill="#29746f" d="M778 156h32l-6 4h-20z"/>
+  <path fill="#fffbd2" opacity=".45" d="M784 163h20l-10 8z"/>
+  <g fill="#155f5b">
+    <path d="M854 144l81-9 69-40 69-9v58l-104 5zM454 109l137 19 88 23H450z"/>
+    <use href="#forest" transform="translate(854 134) rotate(-6) scale(.65 .5)"/>
+    <use href="#forest" transform="translate(577 120) rotate(14) scale(.7 .68)"/>
+    <use href="#forest" transform="translate(934 124) rotate(-27) scale(.98 .86)"/>
+  </g>
+  <g fill="#0b4f4d">
+    <path d="M250 83l266 34 78 39 118 25v4H250zm586 102 83-26 85-45 44-29 25-3v103z"/>
+    <use href="#pine" transform="translate(506 74) scale(1.34)"/>
+    <use href="#pine" transform="translate(563 101) scale(1.24)"/>
+    <use href="#forest" transform="translate(474 106) rotate(15) scale(1.24 1.95)"/>
+    <use href="#forest" transform="translate(567 135) rotate(13) scale(1 1.04)"/>
+    <use href="#forest" transform="translate(832 175) rotate(-17) scale(.7 .75)"/>
+    <use href="#forest" transform="translate(920 148) rotate(-28) scale(.86 1.42)"/>
+    <use href="#forest" transform="translate(919 150) rotate(-26) scale(.84 .96)"/>
+    <use href="#pine" transform="translate(1017 51) scale(1.68)"/>
+    <use href="#pine" transform="translate(1039 70) scale(1.39)"/>
+    <use href="#pine" transform="translate(1061 27) scale(2.48)"/>
+  </g>
+  <g fill="#073d3c">
+    <path d="M884 185l86-18 94-34 9 9v43z"/>
+    <use href="#forest" transform="translate(884 180) rotate(-12) scale(.7 .72)"/>
+    <use href="#forest" transform="translate(977 153) rotate(-16) scale(.68 .62)"/>
+  </g>
+</svg>

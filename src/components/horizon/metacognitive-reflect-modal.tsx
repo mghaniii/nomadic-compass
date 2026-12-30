@@ -20,7 +20,7 @@ import type {
   EmotionalDynamicsPoint,
   ContemplationQuote,
 } from "@/lib/horizon/types";
-import { DEFAULT_CONTEMPLATION_QUOTES } from "@/lib/horizon/service";
+import { DEFAULT_CONTEMPLATION_QUOTES } from "@/lib/horizon/dashboard-defaults";
 
 interface MetacognitiveReflectModalProps {
   isOpen: boolean;

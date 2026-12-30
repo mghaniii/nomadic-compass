@@ -1,10 +1,8 @@
 'use client';
 
-import { useMemo, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter, useSearchParams } from 'next/navigation';
 
-import { useTheme } from '@/hooks/use-theme';
 import { SettingsRail } from '@/components/settings/settings-rail';
 import {
   resolveSection,
@@ -75,7 +73,6 @@ const FieldsAndTagsPanel = dynamic(
 export default function SettingsPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { mode } = useTheme();
 
   // The URL (`?tab=`) is the single source of truth for the active
   // section — deep-linkable, and it keeps the existing links in the
@@ -85,15 +82,8 @@ export default function SettingsPage() {
   const go = (next: SettingsSection) => {
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', next);
-    router.replace(`/settings?${params.toString()}`, { scroll: false });
+    router.replace(`/settings?${params.toString()}`);
   };
-
-  const hints: Partial<Record<SettingsSection, ReactNode>> = useMemo(
-    () => ({
-      appearance: mode.charAt(0).toUpperCase() + mode.slice(1),
-    }),
-    [mode]
-  );
 
   const renderActivePanel = () => {
     switch (section) {
@@ -111,29 +101,13 @@ export default function SettingsPage() {
         return <TemplateManager />;
       case 'fields':
         return <FieldsAndTagsPanel />;
-      default:
-        return <SettingsOverview onSelect={go} />;
     }
   };
 
   return (
-    <div>
-      <div className="print:hidden">
-        <h1 className="text-foreground text-2xl font-bold tracking-tight">
-          Settings
-        </h1>
-        <p className="text-muted-foreground mt-1 text-sm">
-          Everything in one place — your account and your workspace. Pick a
-          section to manage it.
-        </p>
-      </div>
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-[236px_minmax(0,1fr)] lg:items-start">
-        <div className="print:hidden">
-          <SettingsRail active={section} onSelect={go} hints={hints} />
-        </div>
-        <div className="min-w-0">{renderActivePanel()}</div>
-      </div>
+    <div className="settings-page @container mx-auto max-w-[1296px] px-[clamp(16px,4.8%,62px)] pt-6 pb-12 text-[#162725] sm:pt-10 dark:text-[#e5ede9] print:p-0">
+      <SettingsRail active={section} onSelect={go} />
+      {renderActivePanel()}
     </div>
   );
 }

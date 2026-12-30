@@ -1,184 +1,191 @@
 'use client';
-
 import { useState } from 'react';
-import { toast } from '@/components/ui/app-toast';
-import { Plus, X, Tag } from 'lucide-react';
-
+import Link from 'next/link';
+import {
+  Globe,
+  Languages,
+  Moon,
+  Pencil,
+  Plus,
+  Sparkles,
+  Tag,
+  X,
+} from 'lucide-react';
 import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent } from '@/components/ui/card';
-import { glassCard } from './surfaces';
-import { SettingsPanelHead } from './settings-panel-head';
+import { toast } from '@/components/ui/app-toast';
+import { loadTags, TAG_KEY, saveList } from './learning-preferences';
+import {
+  stack,
+  panel,
+  primary,
+  secondary,
+  muted,
+  divider,
+  heading,
+  field,
+  tones,
+  QuietHours,
+} from './settings-ui';
 
-const STORAGE_KEY = 'nomadic-compass:learning-tags';
+const colors = [tones.green, tones.blue, tones.purple, tones.amber, tones.pink];
 
-const DEFAULT_TAGS = [
-  'Self-Directed Learning',
-  'Heutagogy',
-  'Active Recall',
-  'Spaced Repetition',
-  'Tri-Nga',
-];
-
-/**
- * Read stored tags once. Returns defaults when storage is
- * unavailable or empty.
- */
-function loadTags(): string[] {
-  if (typeof window === 'undefined') return DEFAULT_TAGS;
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as string[];
-      if (Array.isArray(parsed)) return parsed;
-    }
-  } catch {
-    // Private browsing / sandboxed storage — fall through to defaults.
-  }
-  return DEFAULT_TAGS;
-}
-
-/**
- * Learning tags & preferences — topic tags that describe the learner's
- * focus areas. MVP uses localStorage (device-scoped); a later phase can
- * promote these to the learners table if cross-device sync is needed.
- */
 export function FieldsAndTagsPanel() {
   const { learner } = useAuth();
-
-  const [tags, setTags] = useState<string[]>(loadTags);
-  const [newTag, setNewTag] = useState('');
-
-  const persist = (next: string[]) => {
+  const [tags, setTags] = useState(loadTags);
+  const [draft, setDraft] = useState('');
+  function persist(next: string[]) {
+    if (!saveList(TAG_KEY, next)) {
+      toast.error('Tag gagal disimpan. Periksa izin penyimpanan browser.');
+      return false;
+    }
     setTags(next);
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    } catch {
-      // Storage may be unavailable; ignore.
-    }
-  };
-
-  const handleAddTag = (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = newTag.trim();
-    if (!trimmed) return;
-    if (tags.some((t) => t.toLowerCase() === trimmed.toLowerCase())) {
-      toast.error('Tag sudah ada');
-      return;
-    }
-
-    persist([...tags, trimmed]);
-    setNewTag('');
-    toast.success('Tag ditambahkan');
-  };
-
-  const handleRemoveTag = (tag: string) => {
-    persist(tags.filter((t) => t !== tag));
-    toast.success('Tag dihapus');
-  };
-
+    return true;
+  }
+  const preferences = [
+    {
+      icon: Sparkles,
+      color: tones.purple,
+      label: 'Persona AI',
+      value: learner?.persona_mode,
+    },
+    {
+      icon: Globe,
+      color: tones.blue,
+      label: 'Zona waktu',
+      value: learner?.timezone,
+    },
+    {
+      icon: Languages,
+      color: tones.green,
+      label: 'Bahasa',
+      value:
+        learner?.locale === 'id-ID'
+          ? 'Bahasa Indonesia (id-ID)'
+          : learner?.locale,
+    },
+    {
+      icon: Moon,
+      color: tones.amber,
+      label: 'Jam bebas gangguan',
+      value: <QuietHours learner={learner} />,
+    },
+  ];
   return (
-    <section className="max-w-3xl animate-in fade-in-50 duration-200">
-      <SettingsPanelHead
-        title="Learning tags"
-        description="Tag fokus pembelajaran Anda. Digunakan Hermes untuk menyesuaikan konteks dialog."
-      />
-
-      <div className="space-y-4">
-        {/* Learning Tags */}
-        <Card className={glassCard}>
-          <CardContent className="space-y-4 pt-6">
-            <div className="flex items-center gap-2">
-              <Tag className="size-4 text-muted-foreground" />
-              <h3 className="text-sm font-semibold text-foreground">
-                Topik Fokus
-              </h3>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              {tags.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  Belum ada tag. Tambahkan topik fokus Anda di bawah.
-                </p>
-              ) : (
-                tags.map((tag) => (
-                  <Badge
-                    key={tag}
-                    variant="secondary"
-                    className="gap-1.5 py-1.5 pl-3 pr-1.5"
-                  >
-                    <span>{tag}</span>
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveTag(tag)}
-                      className="rounded-full p-0.5 hover:bg-muted-foreground/20 transition-colors"
-                      aria-label={`Hapus ${tag}`}
-                    >
-                      <X className="size-3" />
-                    </button>
-                  </Badge>
-                ))
-              )}
-            </div>
-
-            <form onSubmit={handleAddTag} className="flex gap-2">
-              <Input
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                placeholder="Tambah topik fokus..."
-                maxLength={40}
-                className="flex-1"
-              />
-              <Button type="submit" variant="outline" className="shrink-0">
-                <Plus className="size-4" />
-                <span className="hidden sm:inline">Tambah</span>
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Learner Preferences (Read-Only) */}
-        <Card className={glassCard}>
-          <CardContent className="space-y-4 pt-6">
-            <h3 className="text-sm font-semibold text-foreground">
-              Preferensi Pembelajaran
-            </h3>
-            <dl className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-muted-foreground">Persona</dt>
-                <dd className="mt-0.5 font-mono text-foreground">
-                  {learner?.persona_mode ?? 'sokratis'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Timezone</dt>
-                <dd className="mt-0.5 text-foreground">
-                  {learner?.timezone ?? 'Asia/Jakarta'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">Locale</dt>
-                <dd className="mt-0.5 text-foreground">
-                  {learner?.locale ?? 'id-ID'}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted-foreground">DND Window</dt>
-                <dd className="mt-0.5 text-foreground">22:00 - 07:00</dd>
-              </div>
-            </dl>
-            <p className="text-xs text-muted-foreground">
-              Preferensi ini dapat diubah di{' '}
-              <a href="/settings?tab=profile" className="text-primary hover:underline">
-                halaman profil
-              </a>
-              .
+    <div className={stack}>
+      <section className={panel}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className={heading}>Topik fokus</h2>
+            <p className={muted + ' mt-1.5'}>
+              Kelola tag topik belajarmu untuk Dialog Sokratis di perangkat ini.
             </p>
-          </CardContent>
-        </Card>
-      </div>
-    </section>
+          </div>
+          <span
+            aria-live="polite"
+            className={
+              tones.green +
+              ' rounded-full px-3 py-1.5 text-[13px] font-semibold'
+            }
+          >
+            {tags.length} tag aktif
+          </span>
+        </div>
+        <div className="my-[26px] flex flex-wrap gap-3">
+          {!tags.length && (
+            <p className={muted}>
+              Belum ada tag. Tambahkan topik fokus di bawah.
+            </p>
+          )}
+          {tags.map((tag, index) => (
+            <span
+              key={tag}
+              className={
+                colors[index % 5] +
+                ' flex min-h-[41px] max-w-full items-center gap-2.5 rounded-[10px] pr-1.5 pl-3.5 text-sm font-semibold'
+              }
+            >
+              <Tag size={15} className="shrink-0" />
+              <span className="wrap-anywhere">{tag}</span>
+              <button
+                type="button"
+                className="grid size-8 shrink-0 place-items-center rounded-lg hover:bg-black/5"
+                aria-label={'Hapus ' + tag}
+                onClick={() => persist(tags.filter((t) => t !== tag))}
+              >
+                <X size={15} />
+              </button>
+            </span>
+          ))}
+        </div>
+        <form
+          className="flex flex-wrap gap-3"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const tag = draft.trim();
+            if (!tag) return toast.error('Masukkan topik fokus.');
+            if (tags.some((t) => t.toLowerCase() === tag.toLowerCase()))
+              return toast.error('Tag sudah ada');
+            if (persist([...tags, tag])) setDraft('');
+          }}
+        >
+          <label className="relative min-w-0 flex-1 basis-48">
+            <Tag className="absolute top-3.5 left-4 text-[#748480]" size={17} />
+            <input
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              maxLength={40}
+              required
+              aria-label="Topik fokus"
+              placeholder="Tambah topik fokus..."
+              className={field + ' pl-11!'}
+            />
+          </label>
+          <button className={primary}>
+            <Plus size={18} />
+            Tambah tag
+          </button>
+        </form>
+      </section>
+      <section className={panel}>
+        <div className="mb-[26px] flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className={heading}>Preferensi belajar</h2>
+            <p className={muted + ' mt-1.5'}>
+              Pengaturan yang digunakan bersama topik fokus kamu.
+            </p>
+          </div>
+          <Link href="/settings?tab=profile" className={secondary}>
+            <Pencil size={16} />
+            Edit profil
+          </Link>
+        </div>
+        <dl className="grid @2xl:grid-cols-2">
+          {preferences.map(({ icon: Icon, color, label, value }) => (
+            <div
+              key={label}
+              className={
+                divider +
+                ' grid grid-cols-[44px_1fr] items-center gap-x-3.5 gap-y-1 border-t py-5 last:pb-1 @2xl:py-6 @2xl:[&:nth-last-child(2)]:pb-1'
+              }
+            >
+              <dt className="contents">
+                <span
+                  className={
+                    color +
+                    ' row-span-2 grid size-11 place-items-center rounded-xl'
+                  }
+                >
+                  <Icon size={21} />
+                </span>
+                <span className={muted}>{label}</span>
+              </dt>
+              <dd className="font-semibold first-letter:uppercase">
+                {value || '—'}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </section>
+    </div>
   );
 }

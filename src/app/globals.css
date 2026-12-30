@@ -203,6 +203,18 @@ html[data-theme="amber"] {
   --sidebar-ring: oklch(0.745 0.16 65);
 }
 
+html[data-theme="orchid"] { --primary: #9948c8; }
+html[data-theme="coral"] { --primary: #ef634a; }
+html[data-theme="slate"] { --primary: #53657a; }
+html:is([data-theme="orchid"],[data-theme="coral"],[data-theme="slate"]) {
+  --primary-foreground: white;
+  --primary-hover: color-mix(in srgb, var(--primary) 90%, white);
+  --primary-soft: color-mix(in srgb, var(--primary) 12%, transparent);
+  --primary-soft-2: color-mix(in srgb, var(--primary) 22%, transparent);
+  --ring: var(--primary);
+  --chart-1: var(--primary);
+}
+
 html[data-theme="rose"] {
   --primary: oklch(0.645 0.22 16);
   --primary-foreground: oklch(0.985 0 0);
@@ -227,6 +239,29 @@ html[data-theme="rose"] {
   html {
     @apply font-sans;
   }
+}
+
+.settings-page {
+  --settings-accent: #047b5d;
+  --panel-pad: clamp(18px, 2.8cqi, 30px);
+  --panel-gap: 22px;
+  letter-spacing: -0.015em;
+}
+html:not([data-theme="emerald"]) .settings-page {
+  --settings-accent: color-mix(in srgb, var(--primary) 80%, black);
+}
+html[data-density="compact"] .settings-page {
+  --panel-pad: 16px;
+  --panel-gap: 12px;
+}
+html[data-density="compact"] .settings-page .settings-row {
+  min-height: 72px;
+}
+html[data-motion="reduced"] :is(main, [role="dialog"]) * {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
 }
 
 @utility no-scrollbar {

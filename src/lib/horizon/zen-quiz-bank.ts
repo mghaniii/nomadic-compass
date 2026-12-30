@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import { normalizeSubtopicLabel, normalizeSubtopicKey } from './subtopic-label';
+export { normalizeSubtopicLabel, normalizeSubtopicKey };
 import type { ZenQuizMCQ, ZenQuizEssay } from '@/lib/ai/zen-quiz-generator';
 
 export interface McqBankRubric {
@@ -28,16 +30,6 @@ export function hashQuizItem(
   const normalized = question.replace(/\s+/g, ' ').trim().toLowerCase();
   const prefix = scope ? `${itemType}:${scope}:` : `${itemType}:`;
   return createHash('sha256').update(`${prefix}${normalized}`).digest('hex');
-}
-
-/** Label subtopik yang rapi: spasi dirapatkan + trim (kapitalisasi dipertahankan). */
-export function normalizeSubtopicLabel(subtopic: string): string {
-  return subtopic.replace(/\s+/g, ' ').trim();
-}
-
-/** Kunci pembanding subtopik: lowercase + spasi rapat + trim. */
-export function normalizeSubtopicKey(subtopic: string): string {
-  return normalizeSubtopicLabel(subtopic).toLowerCase();
 }
 
 /**

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { learningSession, learningFailure } from '@/lib/nglakoni/server';
 import {
   updateLearnerProfileSchema,
+  updatePersonaSchema,
   normalizeTimeToDb,
 } from '@/lib/settings/profile-schema';
 
@@ -72,7 +73,9 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const validation = updateLearnerProfileSchema.safeParse(body);
+    const validation = body && typeof body === 'object' && 'personaMode' in body
+      ? updatePersonaSchema.safeParse(body)
+      : updateLearnerProfileSchema.safeParse(body);
     if (!validation.success) {
       const firstIssue =
         validation.error.issues[0]?.message || 'Data input tidak valid.';
@@ -86,26 +89,23 @@ export async function PATCH(request: Request) {
       );
     }
 
-    const {
-      displayName,
-      timezone,
-      schedulerMode,
-      activeStartTime,
-      activeEndTime,
-      dndStartTime,
-      dndEndTime,
-    } = validation.data;
+    const input = validation.data;
+    const changes = 'personaMode' in input
+      ? { persona_mode: input.personaMode }
+      : {
+          display_name: input.displayName,
+          timezone: input.timezone,
+          scheduler_mode: input.schedulerMode,
+          active_start_time: normalizeTimeToDb(input.activeStartTime, '07:00:00'),
+          active_end_time: normalizeTimeToDb(input.activeEndTime, '22:00:00'),
+          dnd_start_time: normalizeTimeToDb(input.dndStartTime, '22:00:00'),
+          dnd_end_time: normalizeTimeToDb(input.dndEndTime, '07:00:00'),
+        };
 
     const { data: updated, error } = await session.db
       .from('learners')
       .update({
-        display_name: displayName,
-        timezone,
-        scheduler_mode: schedulerMode,
-        active_start_time: normalizeTimeToDb(activeStartTime, '07:00:00'),
-        active_end_time: normalizeTimeToDb(activeEndTime, '22:00:00'),
-        dnd_start_time: normalizeTimeToDb(dndStartTime, '22:00:00'),
-        dnd_end_time: normalizeTimeToDb(dndEndTime, '07:00:00'),
+        ...changes,
         updated_at: new Date().toISOString(),
       })
       .eq('id', session.learnerId)
