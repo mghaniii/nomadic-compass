@@ -33,7 +33,8 @@ import type {
   ActiveRecallCardListResponse,
   ActiveRecallCardPublic,
 } from '@/lib/horizon/active-recall-types';
-import { normalizeSubtopicKey } from '@/lib/horizon/zen-quiz-bank';
+import { normalizeSubtopicKey } from '@/lib/horizon/subtopic-label';
+import { useAuth } from '@/hooks/use-auth';
 import {
   LearningContextSidebar,
   type HermesStatusData,
@@ -480,7 +481,9 @@ export function SocraticDialogView({
   initialOpenQuiz = false,
   initialQuizMode = 'zen',
 }: SocraticDialogViewProps = {}) {
-  const [activePersona, setActivePersona] = useState<PersonaType>('sokratis');
+  const { learner } = useAuth();
+  const [sessionPersona, setActivePersona] = useState<PersonaType | null>(null);
+  const activePersona = sessionPersona ?? learner?.persona_mode ?? 'sokratis';
   const [activeTopic, setActiveTopic] = useState<ActiveTopicState | null>(null);
   const [availableTopics, setAvailableTopics] = useState<TopicSummary[]>([]);
   const [pedagogicalFlow, setPedagogicalFlow] = useState<

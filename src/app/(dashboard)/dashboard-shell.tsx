@@ -71,11 +71,7 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
     pathname === "/learning-paths" ||
     pathname === "/inbox" ||
     pathname === "/pipelines";
-  const hideGlobalHeader =
-    pathname === "/dashboard" ||
-    pathname === "/learning-paths" ||
-    pathname === "/inbox" ||
-    pathname === "/pipelines";
+  const isSettings = pathname === "/settings";
 
   return (
     <div
@@ -94,16 +90,19 @@ function DashboardShellInner({ children }: { children: React.ReactNode }) {
           isCollapsed ? "lg:pl-[6.5rem]" : "lg:pl-[17rem]"
         )}
       >
-        {/* On /dashboard, /learning-paths, /inbox, and /pipelines, custom page layout handles header cleanly */}
-        {!hideGlobalHeader && <Header onOpenSidebar={() => setSidebarOpen(true)} />}
+        {!isCompactNav && (
+          <Header onOpenSidebar={() => setSidebarOpen(true)} />
+        )}
         <main
           className={cn(
             "flex-1 overflow-y-auto no-scrollbar [scrollbar-width:none] [-ms-overflow-style:none] [&::-webkit-scrollbar]:hidden bg-[#fcf9f2] dark:bg-[#0c1416] text-[#1c1c17] dark:text-[#e5ede9]",
-            pathname === "/inbox"
-              ? "p-0 overflow-hidden h-full"
-              : isCompactNav
-                ? "p-4 sm:p-5 lg:px-6 xl:px-8"
-                : "p-4 sm:p-6",
+            isSettings
+              ? "p-0"
+              : pathname === "/inbox"
+                ? "p-0 overflow-hidden h-full"
+                : isCompactNav
+                  ? "p-4 sm:p-5 lg:px-6 xl:px-8"
+                  : "p-4 sm:p-6",
           )}
         >
           {isContentLoaded ? (

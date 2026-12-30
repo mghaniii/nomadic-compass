@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { Suspense } from "react";
+import { usePathname, useSearchParams } from "next/navigation";
+import { SECTION_META, resolveSection } from "@/components/settings/settings-sections";
 import { useAuth } from "@/hooks/use-auth";
-import { LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
+import { ChevronDown, ChevronRight, LogOut, Menu, Settings as SettingsIcon, User } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Avatar,
   AvatarFallback,
@@ -39,18 +42,36 @@ interface HeaderProps {
   onOpenSidebar?: () => void;
 }
 
+function SettingsBreadcrumb() {
+  const section = resolveSection(useSearchParams().get("tab"));
+  return (
+    <div className="flex min-w-0 items-center gap-3 text-[15px] tracking-tight">
+      <Link href="/settings" className="hidden text-[#60716e] hover:underline sm:block dark:text-slate-300">Ritme &amp; Preferensi</Link>
+      <ChevronRight className="hidden size-4 text-[#879894] sm:block" />
+      <span className="truncate font-semibold">{SECTION_META[section].label}</span>
+    </div>
+  );
+}
+
 export function Header({ onOpenSidebar }: HeaderProps) {
   const pathname = usePathname();
-  const { profile, signOut } = useAuth();
+  const settings = pathname === "/settings";
+  const { profile, learner, signOut } = useAuth();
+  const displayName = (settings && learner?.display_name) || profile?.full_name;
   const title = getPageTitle(pathname);
 
   const initial =
-    profile?.full_name?.charAt(0)?.toUpperCase() ??
+    displayName?.charAt(0)?.toUpperCase() ??
     profile?.email?.charAt(0)?.toUpperCase() ??
     "U";
 
   return (
-    <header className="flex h-14 shrink-0 items-center justify-between gap-3 rounded-2xl mx-3 mt-3 border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec]/80 dark:bg-slate-900/60 backdrop-blur-xl shadow-sm text-[#16282d] dark:text-slate-200 px-4 lg:px-6 transition-colors duration-200">
+    <header className={cn(
+      "flex shrink-0 items-center justify-between gap-3 text-[#16282d] dark:text-slate-200 transition-colors duration-200",
+      settings
+        ? "mx-4 h-16 border-b border-[#ebe8e1] sm:px-6 dark:border-white/8 print:hidden"
+        : "h-14 rounded-2xl mx-3 mt-3 border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec]/80 dark:bg-slate-900/60 backdrop-blur-xl shadow-sm px-4 lg:px-6",
+    )}>
       <div className="flex min-w-0 items-center gap-2">
         {/* Hamburger — mobile only. 44×44 hit target per Apple HIG. */}
         <button
@@ -61,9 +82,13 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <Menu className="h-5 w-5" />
         </button>
-        <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
+        {settings ? (
+          <Suspense fallback={<span>{title}</span>}>
+            <SettingsBreadcrumb />
+          </Suspense>
+        ) : <h1 className="truncate text-base font-semibold text-foreground sm:text-lg">
           {title}
-        </h1>
+        </h1>}
       </div>
 
       <div className="flex items-center gap-1 sm:gap-2">
@@ -74,20 +99,21 @@ export function Header({ onOpenSidebar }: HeaderProps) {
           className="flex items-center gap-2 rounded-md px-1 py-1 transition-colors hover:bg-muted/70 focus:bg-muted/70 focus:outline-none data-popup-open:bg-muted/70 sm:gap-3 sm:pl-1 sm:pr-3"
           aria-label="Open account menu"
         >
-          <Avatar className="size-8">
+          <Avatar className={settings ? "size-9" : "size-8"}>
             {profile?.avatar_url ? (
               <AvatarImage
                 src={profile.avatar_url}
                 alt={profile.full_name ?? "Avatar"}
               />
             ) : null}
-            <AvatarFallback className="bg-primary/10 text-sm font-medium text-primary">
+            <AvatarFallback className={settings ? "bg-[#dff5ec] text-base font-bold text-[#00785b]" : "bg-primary/10 text-sm font-medium text-primary"}>
               {initial}
             </AvatarFallback>
           </Avatar>
-          <span className="hidden text-sm font-medium text-foreground sm:inline">
-            {profile?.full_name ?? "User"}
+          <span className="hidden max-w-36 truncate text-sm font-medium text-foreground sm:inline">
+            {displayName ?? "User"}
           </span>
+          {settings && <ChevronDown className="hidden size-4 sm:block" />}
         </DropdownMenuTrigger>
         <DropdownMenuContent
           align="end"
@@ -96,7 +122,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
         >
           <div className="px-2 py-1.5">
             <p className="truncate text-sm font-medium text-foreground">
-              {profile?.full_name ?? "User"}
+              {displayName ?? "User"}
             </p>
             <p className="truncate text-xs text-muted-foreground">
               {profile?.email ?? ""}
@@ -112,7 +138,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             }
           >
             <User className="size-4" />
-            Profile
+            {settings ? "Profil Saya" : "Profile"}
           </DropdownMenuItem>
           <DropdownMenuItem
             render={
@@ -123,7 +149,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             }
           >
             <SettingsIcon className="size-4" />
-            Settings
+            {settings ? "WhatsApp" : "Settings"}
           </DropdownMenuItem>
           <DropdownMenuSeparator className="bg-border" />
           <DropdownMenuItem
@@ -131,7 +157,7 @@ export function Header({ onOpenSidebar }: HeaderProps) {
             className="text-popover-foreground focus:bg-accent focus:text-accent-foreground"
           >
             <LogOut className="size-4" />
-            Sign out
+            {settings ? "Keluar" : "Sign out"}
           </DropdownMenuItem>
         </DropdownMenuContent>
         </DropdownMenu>

@@ -37,6 +37,10 @@ export function normalizeTimeToDb(
   return `${match[1]}:${match[2]}:${ss}`;
 }
 
+export const updatePersonaSchema = z.object({
+  personaMode: z.enum(['sokratis', 'santai', 'sarkas']),
+}).strict();
+
 export const updateLearnerProfileSchema = z.object({
   displayName: z
     .string()

@@ -81,6 +81,12 @@ const THEME_BOOT_SCRIPT = `
     var MODES = ${JSON.stringify(MODES)};
     var savedMode = localStorage.getItem(MODE_KEY);
     var activeMode = MODES.indexOf(savedMode) !== -1 ? savedMode : MODE_DEFAULT;
+    if (savedMode === 'system') {
+      activeMode = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      d.dataset.systemMode = 'true';
+    }
+    d.dataset.density = localStorage.getItem('wacrm.density') === 'compact' ? 'compact' : 'comfortable';
+    d.dataset.motion = localStorage.getItem('wacrm.motion') === 'reduced' ? 'reduced' : 'normal';
     d.dataset.mode = activeMode;
     if (activeMode === 'dark') {
       d.classList.add('dark');

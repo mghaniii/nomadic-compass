@@ -1,225 +1,187 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
-import { ChevronRight, Loader2 } from 'lucide-react';
-
-import { createClient } from '@/lib/supabase/client';
+import { useEffect, useState } from 'react';
+import { ChevronRight, Pencil } from 'lucide-react';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useAuth } from '@/hooks/use-auth';
 import { useTheme } from '@/hooks/use-theme';
-import { THEMES } from '@/lib/themes';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { Card } from '@/components/ui/card';
-import { cn } from '@/lib/utils';
-
-import { SECTION_META, type SettingsSection } from './settings-sections';
-import { SettingsChip, StatusDot } from './settings-chip';
+import { loadTags, loadTemplates } from './learning-preferences';
 import { ROLE_META } from './role-meta';
-import { glassCard } from './surfaces';
+import { SECTION_META, type SettingsSection } from './settings-sections';
+import { loadStatus } from './whatsapp-status';
 
-interface OverviewCounts {
-  templates: number | null;
-  tags: number | null;
-}
+const groups = [
+  { title: 'Akun', items: ['profile', 'security', 'appearance'] },
+  { title: 'Ruang kerja', items: ['whatsapp', 'templates', 'fields'] },
+] as const;
 
-interface WhatsAppStatus {
-  configured: boolean;
-  connected: boolean;
-}
+const colors = {
+  profile: 'bg-[#e0f6ee] text-[#00795b]',
+  security: 'bg-[#eaf0ff] text-[#2862e8]',
+  appearance: 'bg-[#f1ebff] text-[#7540d6]',
+  whatsapp: 'bg-[#def9e9] text-[#009d50]',
+  templates: 'bg-[#fff3da] text-[#ab6200]',
+  fields: 'bg-[#fceaf0] text-[#be3764]',
+};
 
 export function SettingsOverview({
   onSelect,
 }: {
-  onSelect: (section: SettingsSection) => void;
+  onSelect: (id: SettingsSection) => void;
 }) {
-  const { user, profile, accountId, accountRole } = useAuth();
-  const { mode, theme } = useTheme();
-
-  const [counts, setCounts] = useState<OverviewCounts | null>(null);
-  const [countsLoading, setCountsLoading] = useState(true);
-  // WhatsApp status is tracked separately: its health check decrypts the
-  // token and pings Meta, which is far slower than the cheap count
-  // queries. Gating it independently keeps a slow/flaky Meta round-trip
-  // from blanking the rest of the landing.
-  const [whatsapp, setWhatsapp] = useState<WhatsAppStatus | null>(null);
-  const [whatsappLoading, setWhatsappLoading] = useState(true);
+  const { user, learner, learnerLoading, profile, accountRole } = useAuth();
+  const { mode } = useTheme();
+  const email = profile?.email || user?.email;
+  const name =
+    learner?.display_name ||
+    profile?.full_name ||
+    email?.split('@')[0] ||
+    'Pembelajar';
+  const role = accountRole && ROLE_META[accountRole];
+  const [counts] = useState(() => ({
+    templates: loadTemplates().length,
+    tags: loadTags().length,
+  }));
+  const [whatsapp, setWhatsapp] = useState<
+    'loading' | 'error' | 'connected' | 'unlinked'
+  >('loading');
 
   useEffect(() => {
-    if (!user || !accountId) return;
-    let cancelled = false;
-    const supabase = createClient();
-    const userId = user.id;
-    const acctId = accountId;
+    if (learnerLoading) return;
+    const controller = new AbortController();
+    void loadStatus(controller.signal).then(({ state, phone }) => {
+      if (!controller.signal.aborted) {
+        setWhatsapp(
+          state === 'error' ? 'error' : phone ? 'connected' : 'unlinked'
+        );
+      }
+    });
+    return () => controller.abort();
+  }, [learnerLoading, user?.id]);
 
-    // Cheap counts — resolve fast, render immediately.
-    (async () => {
-      setCountsLoading(true);
-      const [templatesTotal, tagsRes] = await Promise.allSettled([
-        supabase
-          .from('message_templates')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId),
-        supabase
-          .from('tags')
-          .select('id', { count: 'exact', head: true })
-          .eq('user_id', userId),
-      ]);
-
-      if (cancelled) return;
-
-      setCounts({
-        templates:
-          templatesTotal.status === 'fulfilled'
-            ? templatesTotal.value.count ?? null
-            : null,
-        tags: tagsRes.status === 'fulfilled' ? tagsRes.value.count ?? null : null,
-      });
-      setCountsLoading(false);
-    })();
-
-    // WhatsApp connection status — slower, independent.
-    (async () => {
-      setWhatsappLoading(true);
-      const [row, health] = await Promise.allSettled([
-        supabase
-          .from('whatsapp_config')
-          .select('phone_number_id')
-          .eq('account_id', acctId)
-          .maybeSingle(),
-        fetch('/api/whatsapp/config', { cache: 'no-store' }).then((r) => r.json()),
-      ]);
-      if (cancelled) return;
-      setWhatsapp({
-        configured: row.status === 'fulfilled' && !!row.value.data?.phone_number_id,
-        connected: health.status === 'fulfilled' && !!health.value?.connected,
-      });
-      setWhatsappLoading(false);
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [user, accountId]);
-
-  const displayName = profile?.full_name || profile?.email || 'Your account';
-  const initial = (profile?.full_name || profile?.email || 'U').charAt(0).toUpperCase();
-  const roleMeta = accountRole ? ROLE_META[accountRole] : null;
-  const RoleIcon = roleMeta?.icon;
-
-  const themeName = THEMES.find((t) => t.id === theme)?.name ?? theme;
-  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-
-  // Per-tile loading + subtitle. `null` counts render as a graceful
-  // fallback so a single failed query never blanks a tile.
-  const tiles: {
-    section: SettingsSection;
-    loading: boolean;
-    subtitle: ReactNode;
-  }[] = [
-    {
-      section: 'whatsapp',
-      loading: whatsappLoading,
-      subtitle: !whatsapp?.configured ? (
-        'Not set up yet'
-      ) : whatsapp.connected ? (
-        <>
-          <StatusDot tone="ok" /> Connected
-        </>
-      ) : (
-        <>
-          <StatusDot tone="muted" /> Needs reconnecting
-        </>
-      ),
-    },
-    {
-      section: 'templates',
-      loading: countsLoading,
-      subtitle:
-        counts?.templates == null
-          ? 'Prompt template pembelajaran'
-          : `${counts.templates} template${counts.templates === 1 ? '' : 's'}`,
-    },
-    {
-      section: 'fields',
-      loading: countsLoading,
-      subtitle:
-        counts?.tags == null
-          ? 'Topik fokus pembelajaran'
-          : `${counts?.tags ?? 0} tag${counts?.tags === 1 ? '' : 's'}`,
-    },
-    {
-      section: 'appearance',
-      loading: false,
-      subtitle: `${cap(mode)} mode · ${themeName} accent`,
-    },
-  ];
+  const status: Partial<Record<SettingsSection, string>> = {
+    appearance: mode === 'light' ? 'Terang' : 'Gelap',
+    whatsapp: {
+      loading: 'Memeriksa…',
+      error: 'Gagal diperiksa',
+      connected: 'Terhubung',
+      unlinked: 'Belum terhubung',
+    }[whatsapp],
+    templates: `${counts.templates} templat`,
+    fields: `${counts.tags} tag`,
+  };
 
   return (
-    <section className="animate-in fade-in-50 duration-200">
-      {/* Identity */}
-      <Card className="flex-row items-center gap-4 px-5 py-5 glassCard">
-        <Avatar size="lg" className="size-14">
-          {profile?.avatar_url ? (
-            <AvatarImage src={profile.avatar_url} alt={displayName} />
-          ) : null}
-          <AvatarFallback className="bg-primary/10 text-xl text-primary">
-            {initial}
+    <>
+      <section
+        aria-label="Profil"
+        className="relative isolate flex min-h-[170px] items-center gap-4 overflow-hidden rounded-[18px] bg-[#e2f5ee] p-5 text-[#10392f] ring-1 ring-black/5 ring-inset @2xl:min-h-[185px] @2xl:gap-[22px] @2xl:px-[34px] dark:bg-[#163834] dark:text-white"
+      >
+        <div
+          aria-hidden
+          className="absolute inset-0 -z-10 bg-[url('/settings-lake.svg')] [mask-image:linear-gradient(to_right,transparent_40%,black)] bg-size-[690px_100%] bg-[74%_bottom] bg-no-repeat opacity-55 @2xl:[mask-image:linear-gradient(to_right,transparent_32%,black_70%)] @2xl:bg-size-[100%_100%] @2xl:opacity-100 dark:opacity-65"
+        />
+        <Avatar className="size-16 border-4 border-white/95 shadow-[0_3px_12px_#0646321a] @2xl:size-[86px]">
+          {profile?.avatar_url && (
+            <AvatarImage src={profile.avatar_url} alt="" />
+          )}
+          <AvatarFallback className="bg-linear-to-br from-[#10af82] to-[#00664e] text-2xl font-bold text-white @2xl:text-[34px]">
+            {name.charAt(0).toUpperCase()}
           </AvatarFallback>
         </Avatar>
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-base font-semibold text-foreground">
-            {displayName}
-          </div>
-          {profile?.email ? (
-            <div className="truncate text-sm text-muted-foreground">
-              {profile.email}
-            </div>
-          ) : null}
-        </div>
-        {roleMeta && RoleIcon ? (
-          <SettingsChip variant={roleMeta.variant}>
-            <RoleIcon />
-            {roleMeta.label}
-          </SettingsChip>
-        ) : null}
-      </Card>
-
-      {/* Status tiles */}
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {tiles.map(({ section, loading, subtitle }) => {
-          const meta = SECTION_META[section];
-          const Icon = meta.icon;
-          return (
-            <button
-              key={section}
-              type="button"
-              onClick={() => onSelect(section)}
-              className={cn(
-                'group flex items-start gap-3.5 rounded-xl border border-[#e5e2db] dark:border-white/10 bg-[#f6f3ec] dark:bg-slate-900/60 p-4 text-left transition-colors',
-                'hover:border-primary-soft-2 hover:bg-[#ebe8e1] dark:hover:bg-white/8',
-              )}
+        <div className="min-w-0 flex-1 @2xl:max-w-[40%]">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <h2
+              className="truncate text-xl font-bold tracking-[-0.04em] @2xl:text-2xl"
+              title={name}
             >
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary-soft text-primary">
-                <Icon className="size-4" />
+              {name}
+            </h2>
+            {role && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#f8d888] bg-[#fff5db] px-2 py-0.5 text-xs font-medium text-[#965e00]">
+                <role.icon size={14} />
+                {role.label}
               </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-foreground">
-                  {meta.label}
-                </span>
-                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                  {loading ? (
-                    <>
-                      <Loader2 className="size-3 animate-spin" /> Loading…
-                    </>
-                  ) : (
-                    subtitle
-                  )}
-                </span>
-              </span>
-              <ChevronRight className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
-            </button>
-          );
-        })}
+            )}
+          </div>
+          {email && (
+            <p
+              title={email}
+              className="mt-0.5 truncate text-sm text-[#496a62] @2xl:text-[15px] dark:text-[#c1ddd6]"
+            >
+              {email}
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => onSelect('profile')}
+            className="mt-4 inline-flex min-h-9 items-center gap-2 rounded-[9px] border border-[#caddd6] bg-white/95 px-3.5 text-sm font-semibold text-[#10392f] shadow-xs transition-colors hover:bg-emerald-50"
+          >
+            <Pencil size={14} />
+            Edit profil
+          </button>
+        </div>
+      </section>
+      <div className="mt-7 grid gap-6 @4xl:grid-cols-2">
+        {groups.map(({ title, items }) => (
+          <section key={title} className="min-w-0">
+            <h2 className="mb-4 text-xl font-bold tracking-[-0.035em]">
+              {title}
+            </h2>
+            <div className="@container/list divide-y divide-[#dfe8e5] rounded-2xl border border-[#dfe8e5] bg-white px-4 shadow-xs @3xl:px-6 dark:divide-white/10 dark:border-white/10 dark:bg-[#162325]">
+              {items.map((id) => {
+                const { label, icon: Icon, description } = SECTION_META[id];
+                const warning =
+                  id === 'whatsapp' &&
+                  (whatsapp === 'unlinked' || whatsapp === 'error');
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => onSelect(id)}
+                    className="settings-row group flex min-h-24 w-full items-center gap-3 py-4 text-left tracking-[-0.02em] @sm/list:gap-[15px]"
+                  >
+                    <span
+                      className={`grid size-10 shrink-0 place-items-center rounded-[13px] @sm/list:size-11 ${colors[id]}`}
+                    >
+                      <Icon className="size-[21px]" />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
+                      <span>
+                        <span className="block font-semibold transition-colors group-hover:text-[#00785b] dark:group-hover:text-emerald-300">
+                          {label === 'WhatsApp'
+                            ? label
+                            : label[0] + label.slice(1).toLowerCase()}
+                        </span>
+                        <span className="mt-1 block text-sm text-[#60716e] dark:text-[#afc4bf]">
+                          {description}
+                        </span>
+                      </span>
+                      {status[id] && (
+                        <span
+                          className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium ${
+                            warning
+                              ? 'bg-[#fff4de] text-[#9c5600] dark:bg-amber-900/40 dark:text-amber-200'
+                              : 'bg-[#f2f6f5] text-[#455855] dark:bg-white/10 dark:text-[#cfdfdb]'
+                          }`}
+                        >
+                          {(id === 'appearance' ||
+                            (id === 'whatsapp' &&
+                              whatsapp === 'connected')) && (
+                            <span className="size-2 rounded-full bg-[#009872]" />
+                          )}
+                          {status[id]}
+                        </span>
+                      )}
+                    </span>
+                    <ChevronRight className="size-[18px] shrink-0 text-[#879994] transition-transform group-hover:translate-x-0.5 motion-reduce:transition-none" />
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
       </div>
-    </section>
+    </>
   );
 }

@@ -1,110 +1,81 @@
 'use client';
-
 import { useState } from 'react';
+import { Laptop, LogOut } from 'lucide-react';
 import { toast } from '@/components/ui/app-toast';
-import { Loader2, LogOut } from 'lucide-react';
-
 import { createClient } from '@/lib/supabase/client';
-import { Button } from '@/components/ui/button';
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from '@/components/ui/card';
-import { glassCard } from './surfaces';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
   DialogTitle,
   DialogDescription,
   DialogFooter,
 } from '@/components/ui/dialog';
+import { panel, muted, secondary, PanelTitle } from './settings-ui';
 
 export function SessionsCard() {
-  const supabase = createClient();
   const [open, setOpen] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-
-  const onConfirm = async () => {
-    setSigningOut(true);
+  const [busy, setBusy] = useState(false);
+  async function signOut() {
+    setBusy(true);
     try {
-      // scope: 'global' revokes every refresh token for this user
-      // across all devices; the next auth-state change on this tab
-      // triggers the usual redirect.
-      const { error } = await supabase.auth.signOut({ scope: 'global' });
-      if (error) {
-        toast.error(`Sign-out failed: ${error.message}`);
-        return;
-      }
+      const { error } = await createClient().auth.signOut({ scope: 'global' });
+      if (error) throw error;
       window.location.href = '/login';
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      toast.error(msg);
-    } finally {
-      setSigningOut(false);
+    } catch {
+      toast.error('Gagal mengakhiri sesi. Silakan coba lagi.');
+      setBusy(false);
     }
-  };
-
+  }
+  const danger =
+    secondary +
+    ' border-[#f6bab6]! text-[#c83835] hover:bg-red-50! dark:text-red-300 dark:hover:bg-red-950!';
   return (
-    <>
-      <Card className={glassCard}>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2 text-foreground">
-            <LogOut className="size-4 text-primary" />
-            Active sessions
-          </CardTitle>
-          <CardDescription className="text-muted-foreground">
-            Sign out of every device where you&apos;re logged in — including
-            this one. Useful if you lost a laptop or shared your password.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={() => setOpen(true)}
-          >
-            <LogOut className="size-4" />
-            Sign out of all devices
-          </Button>
-        </CardContent>
-      </Card>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Sign out everywhere?</DialogTitle>
-            <DialogDescription>
-              Every device logged into this account will be signed out and
-              will need to log in again. You will be redirected to the login
-              page.
-            </DialogDescription>
-          </DialogHeader>
+    <section className={panel}>
+      <PanelTitle icon={Laptop} tone="blue">
+        Sesi aktif
+      </PanelTitle>
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-4">
+        <p className={muted}>
+          Keluar dari semua perangkat yang terhubung ke akunmu, termasuk
+          perangkat ini.
+        </p>
+        <button type="button" className={danger} onClick={() => setOpen(true)}>
+          <LogOut size={16} />
+          Keluar dari semua perangkat
+        </button>
+      </div>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!busy) setOpen(next);
+        }}
+      >
+        <DialogContent showCloseButton={false}>
+          <DialogTitle>Keluar dari semua perangkat?</DialogTitle>
+          <DialogDescription>
+            Kamu harus masuk kembali untuk melanjutkan belajar di perangkat mana
+            pun.
+          </DialogDescription>
           <DialogFooter>
-            <Button
+            <button
               type="button"
-              variant="ghost"
+              disabled={busy}
               onClick={() => setOpen(false)}
-              disabled={signingOut}
+              className={secondary}
             >
-              Cancel
-            </Button>
-            <Button type="button" onClick={onConfirm} disabled={signingOut}>
-              {signingOut ? (
-                <>
-                  <Loader2 className="size-4 animate-spin" />
-                  Signing out…
-                </>
-              ) : (
-                'Sign out everywhere'
-              )}
-            </Button>
+              Batal
+            </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={signOut}
+              className={danger}
+            >
+              {busy ? 'Keluar…' : 'Ya, keluar'}
+            </button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </section>
   );
 }
