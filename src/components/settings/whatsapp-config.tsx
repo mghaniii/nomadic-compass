@@ -1,245 +1,188 @@
 'use client';
-
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
-  CheckCircle2,
-  XCircle,
-  Loader2,
-  Phone,
-  ArrowUpRight,
-  ShieldCheck,
+  CheckCheck,
+  Clock,
+  Compass,
+  Moon,
   RefreshCw,
-  AlertTriangle,
+  ShieldCheck,
+  Sparkles,
 } from 'lucide-react';
-import { toast } from '@/components/ui/app-toast';
-
 import { useAuth } from '@/hooks/use-auth';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent } from '@/components/ui/card';
-import { glassCard } from './surfaces';
-import { Badge } from '@/components/ui/badge';
-import { SettingsPanelHead } from './settings-panel-head';
 import { WaIdentityDialog } from '@/components/horizon/wa-identity-dialog';
+import { WhatsAppIcon } from './whatsapp-icon';
+import { loadStatus } from './whatsapp-status';
+import {
+  stack,
+  panel,
+  PanelTitle,
+  QuietHours,
+  muted,
+  primary,
+  ChatLink,
+} from './settings-ui';
 
-/**
- * Format phone number for display, mirroring the HorizonHeader
- * convention: +62 812-****-8821.
- */
-function formatWaNumber(phone?: string | null): string {
-  if (!phone) return 'Belum Ditautkan';
-  const clean = phone.replace(/\s+/g, '');
-  if (clean.length >= 10) {
-    return clean.replace(/(\+?\d{2,4})(\d{3,4})\d{3,4}(\d{3,4})/, '$1 $2-****-$4');
-  }
-  return phone;
+function PhonePreview() {
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute right-[3%] -bottom-[110px] hidden size-[408px] rounded-full border border-[#99ddc9] text-[#133c36] @max-4xl:origin-bottom-right @max-4xl:scale-75 @2xl:block"
+    >
+      <div className="absolute inset-7 rounded-full border border-dashed border-[#7dcdb5]" />
+      <div className="absolute inset-14 rounded-full bg-[#b4ead9]" />
+      <div className="absolute top-14 left-[120px] h-[340px] w-[184px] rotate-[8deg] overflow-hidden rounded-[32px] border-[6px] border-[#133d37] bg-[#f1faf7] shadow-lg">
+        <div className="border-b border-[#d9ede5] bg-white p-3 pt-1">
+          <div className="mx-auto mb-1 h-2.5 w-12 rounded-full bg-[#133d37]" />
+          <div className="flex items-center gap-2 text-sm font-bold">
+            <Compass className="size-7 rounded-lg bg-[#007c60] p-1 text-white" />
+            Hermes
+          </div>
+        </div>
+        <div className="m-4 mr-6 rounded-2xl rounded-tl-sm bg-white p-3 text-xs shadow-sm">
+          <b className="text-[#007759]">Refleksi hari ini</b>
+          <p className="mt-2">Apa yang kamu pelajari hari ini?</p>
+          <p className="text-right text-[10px]">19.00</p>
+        </div>
+        <div className="mr-4 ml-auto w-14 rounded-2xl rounded-tr-sm bg-[#c3efde] py-1 text-center tracking-widest text-[#319073]">
+          •••
+        </div>
+      </div>
+      <WhatsAppIcon className="absolute top-[104px] left-16 size-[74px] -rotate-[10deg] rounded-[20px] border-4 border-white bg-[#12b968] p-3 text-white shadow-md" />
+      <CheckCheck className="absolute top-[181px] right-16 h-12 w-[76px] rotate-[8deg] rounded-2xl rounded-br-sm bg-[#037b60] p-2 text-white shadow-lg" />
+      <Sparkles className="absolute top-20 right-12 text-emerald-700" />
+      <Sparkles className="absolute top-56 left-14 size-4 text-emerald-700" />
+    </div>
+  );
 }
-
-type LoadState = 'loading' | 'ok' | 'error';
-
-/**
- * Learner-facing WhatsApp connection panel.
- *
- * Status comes from `/api/horizon/whatsapp/status`, which reads
- * `whatsapp_identities` with the service-role client (the table is server-only
- * under RLS — migration 025) and repairs a misfiled identity row in the same
- * request. This replaced the previous practice of piggybacking on the whole
- * dashboard aggregate, where any unrelated query failure silently fell back to
- * `whatsappNumber: null` and the panel reported "Offline" for a connected
- * learner.
- */
 export function WhatsAppConfig() {
   const { learner, learnerLoading } = useAuth();
-
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [phone, setPhone] = useState<string | null>(null);
-  const [loadState, setLoadState] = useState<LoadState>('loading');
-  // Set after a successful link so the UI re-fetches immediately instead of
-  // waiting for the dialog's own window.location.reload().
-  const [justLinked, setJustLinked] = useState(false);
-
-  const loadStatus = useCallback(async () => {
-    try {
-      const res = await fetch('/api/horizon/whatsapp/status', {
-        headers: { 'Content-Type': 'application/json' },
-        cache: 'no-store',
-      });
-      const json = await res.json();
-      if (json?.success && json?.data) {
-        return { phone: (json.data.phoneNumber as string | null) ?? null, state: 'ok' as LoadState };
-      }
-      return { phone: null, state: 'error' as LoadState };
-    } catch {
-      return { phone: null, state: 'error' as LoadState };
-    }
-  }, []);
-
-  const applyStatus = useCallback(
-    async (result: { phone: string | null; state: LoadState }) => {
-      setPhone(result.phone);
-      setLoadState(result.state);
-    },
-    []
-  );
-
+  const [open, setOpen] = useState(false);
+  const [revision, reload] = useState(0);
+  const [status, setStatus] = useState<Awaited<
+    ReturnType<typeof loadStatus>
+  > | null>(null);
   useEffect(() => {
     if (learnerLoading) return;
-    let cancelled = false;
-    // No setState before the first await keeps this off the
-    // set-state-in-effect path; `cancelled` discards late results on unmount.
-    void (async () => {
-      const result = await loadStatus();
-      if (cancelled) return;
-      void applyStatus(result);
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [learnerLoading, justLinked, loadStatus, applyStatus]);
-
-  const handleRetry = useCallback(async () => {
-    setLoadState('loading');
-    void applyStatus(await loadStatus());
-  }, [loadStatus, applyStatus]);
-
-  const isConnected = loadState === 'ok' && !!phone && phone.trim().length > 5;
-  const displayNumber = formatWaNumber(phone);
-
-  const handleSuccess = (updated: { name: string; phone: string }) => {
-    setPhone(updated.phone);
-    setJustLinked((v) => !v);
-    toast.success('WhatsApp terhubung', {
-      description: `Akun terhubung ke ${updated.phone}.`,
+    const controller = new AbortController();
+    void loadStatus(controller.signal).then((result) => {
+      if (!controller.signal.aborted) setStatus(result);
     });
-  };
-
-  if (learnerLoading || loadState === 'loading') {
-    return (
-      <section className="animate-in fade-in-50 duration-200">
-        <SettingsPanelHead
-          title="WhatsApp connection"
-          description="Status kanal pembelajaran WhatsApp Anda."
-        />
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="size-6 animate-spin text-primary" />
-        </div>
-      </section>
-    );
-  }
-
+    return () => controller.abort();
+  }, [learnerLoading, learner?.id, revision]);
+  const phone = status?.phone;
+  const failed = status?.state === 'error';
   return (
-    <section className="max-w-2xl animate-in fade-in-50 duration-200">
-      <SettingsPanelHead
-        title="WhatsApp connection"
-        description="Status kanal pembelajaran WhatsApp Anda. Hermes mengirim misi dan prompt refleksi melalui kanal ini."
-      />
-
-      <div className="space-y-4">
-        {/* Connection Status */}
-<Card className={glassCard}>
-            <CardContent className="space-y-4 pt-6">
-              <div className="flex items-center gap-3">
-                <div
-                  className={`flex size-10 items-center justify-center rounded-xl ${
-                    isConnected
-                      ? 'bg-secondary/15 text-secondary'
-                      : 'bg-muted text-muted-foreground'
-                  }`}
-              >
-                {isConnected ? (
-                  <CheckCircle2 className="size-5" />
-                ) : (
-                  <XCircle className="size-5" />
-                )}
-              </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-2">
-                  <h3 className="text-sm font-semibold text-foreground">
-                    {isConnected ? 'WhatsApp Terhubung' : 'WhatsApp Belum Ditautkan'}
-                  </h3>
-                  <Badge variant={isConnected ? 'secondary' : 'outline'}>
-                    {isConnected ? 'Aktif' : 'Offline'}
-                  </Badge>
-                </div>
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {isConnected
-                    ? `Terhubung ke ${displayNumber}`
-                    : 'Hubungkan nomor WhatsApp Anda untuk menerima misi dan prompt refleksi.'}
-                </p>
-              </div>
-            </div>
-
-            {loadState === 'error' ? (
-              <div className="space-y-3">
-                <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-700 dark:text-amber-300">
-                  <AlertTriangle className="mt-0.5 size-3.5 shrink-0" />
-                  <span>
-                    Gagal memeriksa status koneksi. Pastikan Anda terhubung ke
-                    internet, lalu coba lagi.
-                  </span>
-                </div>
-                <Button
-                  onClick={() => loadStatus()}
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                >
-                  <RefreshCw className="size-4" />
-                  Coba lagi
-                </Button>
-              </div>
-            ) : isConnected ? (
-              <div className="rounded-lg border border-border bg-muted p-3 text-xs text-muted-foreground">
-                Nomor Anda disimpan dengan hash SHA-256 dan hanya digunakan
-                untuk sesi belajar mandiri, refleksi, dan verifikasi bukti.
-              </div>
-            ) : (
-              <Button
-                onClick={() => setDialogOpen(true)}
-                className="w-full sm:w-auto"
-              >
-                <Phone className="size-4" />
-                Hubungkan WhatsApp
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* Privacy Note */}
-        <Card className={glassCard}>
-          <CardContent className="space-y-3 pt-6">
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="size-4 text-secondary" />
-              <h3 className="text-sm font-semibold text-foreground">
-                Kedaulatan &amp; Privasi Data
-              </h3>
-            </div>
-            <p className="text-xs text-muted-foreground leading-relaxed">
-              Nomor WhatsApp Anda disimpan dalam bentuk hash SHA-256, bukan
-              plaintext. Identitas hanya digunakan untuk menghubungkan sesi
-              browser Anda dengan data pembelajaran — tidak dibagikan ke pihak ketiga.
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Quick Action */}
-        <Card className={glassCard}>
-          <CardContent className="pt-6">
-            <a href="/inbox">
-              <Button variant="outline" className="w-full justify-between">
-                <span>Buka Halaman Chat Web</span>
-                <ArrowUpRight className="size-4" />
-              </Button>
-            </a>
-          </CardContent>
-        </Card>
+    <div className={stack}>
+      <section className="relative isolate flex min-h-[282px] items-center overflow-hidden rounded-2xl border border-[#c8e9dc] bg-linear-to-r from-[#f2fcf8] to-[#d1f1e6] p-6 shadow-xs @3xl:px-[38px] dark:border-white/10 dark:from-[#16312e] dark:to-[#174b41]">
+        <div className="relative z-10 @2xl:w-[55%] @4xl:w-1/2">
+          <span
+            role="status"
+            className={
+              'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[13px] font-semibold ' +
+              (phone
+                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                : 'border-[#ffdc99] bg-[#fff6df] text-[#995400]')
+            }
+          >
+            <span className="size-1.5 rounded-full bg-current" />
+            {!status
+              ? 'Memeriksa…'
+              : failed
+                ? 'Gagal diperiksa'
+                : phone
+                  ? 'Terhubung'
+                  : 'Belum terhubung'}
+          </span>
+          <h2 className="mt-4 text-2xl font-bold tracking-[-.045em] text-[#113d33] @2xl:text-[28px] dark:text-white">
+            {phone
+              ? 'WhatsApp terhubung'
+              : failed
+                ? 'Periksa koneksi WhatsApp'
+                : 'Hubungkan WhatsApp'}
+          </h2>
+          <p className="mt-2.5 max-w-[435px] leading-[26px] text-[#41665b] dark:text-[#c1ddd6]">
+            {failed
+              ? 'Status koneksi belum tersedia. Periksa koneksi internet dan coba lagi.'
+              : phone
+                ? 'Nomor berakhiran ' +
+                  phone.slice(-4) +
+                  ' terhubung untuk misi belajar dan refleksi dari Hermes.'
+                : 'Terima misi belajar dan pertanyaan refleksi dari Hermes langsung di WhatsApp.'}
+          </p>
+          {status && (
+            <button
+              type="button"
+              className={primary + ' mt-[25px]'}
+              onClick={() => {
+                if (failed) {
+                  setStatus(null);
+                  reload((v) => v + 1);
+                } else setOpen(true);
+              }}
+            >
+              {failed ? (
+                <RefreshCw size={16} />
+              ) : (
+                <WhatsAppIcon className="size-[17px]" />
+              )}
+              {failed
+                ? 'Coba lagi'
+                : phone
+                  ? 'Perbarui nomor'
+                  : 'Hubungkan WhatsApp'}
+            </button>
+          )}
+        </div>
+        <PhonePreview />
+      </section>
+      <div className="grid gap-[var(--panel-gap)] @3xl:grid-cols-[1.32fr_1fr]">
+        <section className={panel}>
+          <PanelTitle tone="blue" icon={ShieldCheck}>
+            Privasi data
+          </PanelTitle>
+          <p className={muted + ' mt-4 leading-[26px]'}>
+            Nomor WhatsApp digunakan untuk menghubungkan akun dengan sesi
+            belajar dan mengirim pengingat. Di halaman ini, hanya empat digit
+            terakhir yang ditampilkan setelah nomor terhubung.
+          </p>
+        </section>
+        <section className={panel}>
+          <PanelTitle tone="purple" icon={Moon}>
+            Jam bebas gangguan
+          </PanelTitle>
+          <p className="mt-4 text-2xl font-bold tracking-tight">
+            <QuietHours learner={learner} />
+          </p>
+          <p className={muted + ' mt-2'}>
+            Notifikasi dijeda selama jam istirahat.
+          </p>
+          <Link
+            href="/settings?tab=profile"
+            className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-[#00775b] hover:underline dark:text-emerald-300"
+          >
+            <Clock size={16} />
+            Atur jadwal di profil
+          </Link>
+        </section>
       </div>
-
-      <WaIdentityDialog
-        isOpen={dialogOpen}
-        onClose={() => setDialogOpen(false)}
-        currentName={learner?.display_name ?? 'Pembelajar'}
-        currentPhone={phone}
-        onSuccess={handleSuccess}
+      <ChatLink
+        title="Belajar lewat web"
+        description="Kamu tetap bisa berdialog dengan Hermes tanpa menghubungkan WhatsApp."
       />
-    </section>
+      {open && (
+        <WaIdentityDialog
+          isOpen={open}
+          currentName={learner?.display_name ?? 'Pembelajar'}
+          currentPhone={phone ?? null}
+          onClose={() => setOpen(false)}
+          onSuccess={({ phone }) => {
+            setStatus({ state: 'ok', phone });
+            reload((v) => v + 1);
+          }}
+        />
+      )}
+    </div>
   );
 }

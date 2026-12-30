@@ -1,7 +1,7 @@
 'use client';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { LearningPathsPageData, LearningPathModule } from '@/lib/horizon/types';
-import { getDefaultLearningPathsData } from '@/lib/horizon/service';
+import { getDefaultLearningPathsData } from '@/lib/horizon/dashboard-defaults';
 import { learningRequest } from '@/components/pipelines/nglakoni-workspace';
 
 const LEARNING_PATHS_CACHE_KEY = 'nomadic_learning_paths_cache_v1';

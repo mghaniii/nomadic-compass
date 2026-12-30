@@ -156,6 +156,22 @@ describe('/api/horizon/learner', () => {
       expect(json.data.scheduler_mode).toBe('fixed');
     });
 
+    it('updates only the persona for the current learner', async () => {
+      const db = fakeAdminWithUpdate({ ...sampleLearner, persona_mode: 'santai' });
+      const table = db.from();
+      const update = vi.spyOn(table, 'update');
+      mockLearningSession.mockResolvedValueOnce({ learnerId: LEARNER_A, db: { from: () => table } });
+      const { status, json } = await callLearnerPatch({ personaMode: 'santai' });
+      expect(status).toBe(200);
+      expect(json.data.persona_mode).toBe('santai');
+      expect(update).toHaveBeenCalledWith({ persona_mode: 'santai', updated_at: expect.any(String) });
+    });
+
+    it('rejects an unsupported persona or a mixed payload', async () => {
+      expect((await callLearnerPatch({ personaMode: 'lecture' })).status).toBe(400);
+      expect((await callLearnerPatch({ personaMode: 'santai', ...validPayload })).status).toBe(400);
+    });
+
     it('rejects empty display name', async () => {
       const { status, json } = await callLearnerPatch({
         ...validPayload,

@@ -6,7 +6,8 @@ import type {
   SubmitReflectionPayload,
   SubmitProofPayload,
 } from '@/lib/horizon/types';
-import { getDefaultHorizonDashboardData, isMetadataOnlyReflection, isZenQuizReflection } from '@/lib/horizon/service';
+import { getDefaultHorizonDashboardData } from '@/lib/horizon/dashboard-defaults';
+import { isMetadataOnlyReflection, isZenQuizReflection } from '@/lib/horizon/reflection-tags';
 import { createClient } from '@/lib/supabase/client';
 
 const HORIZON_CACHE_KEY = 'nomadic_horizon_dashboard_cache_v1';
