@@ -120,7 +120,7 @@ export default function LearningPathsPage() {
     prompt: string,
     mode: 'socratic' | 'lecture',
     file?: File | null
-  ) => {
+  ): Promise<boolean> => {
     setIsGenerating(true);
     try {
       const result = await addLearningTarget(prompt, mode, file);
@@ -133,8 +133,10 @@ export default function LearningPathsPage() {
         );
       }
       toast.success('Target kurikulum aktif! Modul Tri-Nga siap dipelajari di sprint belajar Anda.');
+      return true;
     } catch (err) {
       toast.error((err as Error).message || 'Gagal membuat target kurikulum. Silakan coba lagi.');
+      return false;
     } finally {
       setIsGenerating(false);
     }

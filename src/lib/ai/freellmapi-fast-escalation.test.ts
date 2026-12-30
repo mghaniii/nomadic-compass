@@ -101,6 +101,78 @@ describe('FreeLlmApiAdapter fast escalation on slow auto tier', () => {
     expect(state.instances[0].timeout).toBe(40_000);
   });
 
+  it('policy eksplisit auto-escalate: auto -> auto:fast memakai timeout policy/env', async () => {
+    state.create
+      .mockReturnValueOnce(failResponse(new Error('Request timed out.')))
+      .mockReturnValueOnce(okResponse());
+
+    const adapter = new FreeLlmApiAdapter();
+    const result = await adapter.chat({
+      messages: [{ role: 'user', content: 'Buat JSON' }],
+      requiredCapability: 'json',
+      timeoutMs: 22_000,
+      providerPolicy: { freellmapi: { mode: 'auto-escalate' } },
+    });
+
+    expect(state.create).toHaveBeenCalledTimes(2);
+    expect(state.create.mock.calls[0][0].model).toBe('auto');
+    expect(state.create.mock.calls[1][0].model).toBe('auto:fast');
+    expect(state.instances.map((i) => i.timeout)).toEqual([15_000, 10_000]);
+    expect(result.model).toBe('auto:fast');
+  });
+
+  it('policy eksplisit auto-escalate: softTimeoutMs/fastTimeoutMs menimpa env', async () => {
+    state.create
+      .mockReturnValueOnce(failResponse(new Error('Request timed out.')))
+      .mockReturnValueOnce(okResponse());
+
+    const adapter = new FreeLlmApiAdapter();
+    await adapter.chat({
+      messages: [{ role: 'user', content: 'Buat JSON' }],
+      timeoutMs: 22_000,
+      providerPolicy: {
+        freellmapi: {
+          mode: 'auto-escalate',
+          softTimeoutMs: 5_000,
+          fastTimeoutMs: 4_000,
+        },
+      },
+    });
+
+    expect(state.instances.map((i) => i.timeout)).toEqual([5_000, 4_000]);
+  });
+
+  it('policy eksplisit direct: tidak eskalasi walau model auto dan error transient', async () => {
+    state.create.mockReturnValueOnce(failResponse(new Error('Request timed out.')));
+
+    const adapter = new FreeLlmApiAdapter();
+    await expect(
+      adapter.chat({
+        messages: [{ role: 'user', content: 'Halo' }],
+        timeoutMs: 22_000,
+        providerPolicy: { freellmapi: { mode: 'direct' } },
+      })
+    ).rejects.toThrow('Request timed out');
+    expect(state.create).toHaveBeenCalledTimes(1);
+    expect(state.instances[0].timeout).toBe(22_000);
+  });
+
+  it('regresi tombol modul: auto:fast + timeout 30s tanpa policy = satu panggilan tanpa eskalasi', async () => {
+    state.create.mockReturnValueOnce(failResponse(new Error('Request timed out.')));
+
+    const adapter = new FreeLlmApiAdapter();
+    await expect(
+      adapter.chat({
+        messages: [{ role: 'user', content: 'Buat 3 modul Tri-Nga' }],
+        model: 'auto:fast',
+        timeoutMs: 30_000,
+      })
+    ).rejects.toThrow('Request timed out');
+    expect(state.create).toHaveBeenCalledTimes(1);
+    expect(state.create.mock.calls[0][0].model).toBe('auto:fast');
+    expect(state.instances[0].timeout).toBe(30_000);
+  });
+
   it('tidak eskalasi bila sisa anggaran waktu terlalu kecil', async () => {
     state.create.mockReturnValueOnce(failResponse(new Error('Request timed out.')));
 

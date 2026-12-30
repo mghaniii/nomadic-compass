@@ -8,6 +8,7 @@ import { createClient } from '@/lib/supabase/server';
 import { AiGateway } from '@/lib/ai/gateway';
 import { getSubtopicsForTopic } from '@/lib/ai/socratic-evaluator';
 import type { LearningPathModule } from '@/lib/horizon/types';
+import { pickModuleMetadata } from '@/lib/horizon/module-metadata';
 import {
   extractFileTextWithTimeout,
   sanitizeUntrustedText,
@@ -474,8 +475,11 @@ export async function POST(request: Request) {
               })
             : fallbackChecklists[idx];
 
+          const metadata = pickModuleMetadata(m as unknown as Record<string, unknown>);
+
           return {
             ...m,
+            ...metadata,
             id: `mod-ai-${timestamp}-${idx + 1}`,
             moduleNumber: `0${idx + 1}` as LearningPathModule['moduleNumber'],
             moduleType: m?.moduleType || moduleTypes[idx],
