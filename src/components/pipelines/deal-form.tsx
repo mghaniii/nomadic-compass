@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { DatePicker } from '@/components/ui/date-picker';
+import { TimePicker } from '@/components/ui/time-picker';
 import {
   Check,
   X,
@@ -406,24 +408,17 @@ export function DealForm({
                     <span className="text-[10px] font-semibold text-[#16282d]/70 dark:text-[#8ea5a0]">
                       Tanggal Agenda:
                     </span>
-                    <Input
-                      type="date"
+                    <DatePicker
                       value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                      className="h-9 rounded-xl border-[#ebe8e1] bg-white text-xs text-[#16282d] dark:border-white/10 dark:bg-[#152327] dark:text-[#e5ede9]"
+                      onChange={setDueDate}
+                      placeholder="Pilih tanggal agenda"
                     />
                   </div>
                   <div className="space-y-1">
                     <span className="text-[10px] font-semibold text-[#16282d]/70 dark:text-[#8ea5a0]">
                       Jam Pelaksanaan:
                     </span>
-                    <Input
-                      type="time"
-                      value={dueTime}
-                      onChange={(e) => setDueTime(e.target.value)}
-                      placeholder="11:00"
-                      className="h-9 rounded-xl border-[#ebe8e1] bg-white text-xs text-[#16282d] dark:border-white/10 dark:bg-[#152327] dark:text-[#e5ede9]"
-                    />
+                    <TimePicker value={dueTime} onChange={setDueTime} />
                   </div>
                 </div>
               </div>
@@ -435,11 +430,11 @@ export function DealForm({
                     <Calendar className="h-3.5 w-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
                     <span>Target Tanggal Selesai</span>
                   </Label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="h-9 rounded-xl border-[#ebe8e1] bg-[#faf8f5] text-xs text-[#16282d] dark:border-white/10 dark:bg-[#152327] dark:text-[#e5ede9]"
+                    onChange={setDueDate}
+                    placeholder="Pilih target tanggal"
+                    className="bg-[#faf8f5]"
                   />
                 </div>
 
