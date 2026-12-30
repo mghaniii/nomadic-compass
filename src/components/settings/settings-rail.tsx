@@ -7,20 +7,11 @@ import {
   searchSections,
   type SettingsSection,
 } from './settings-sections';
-import { tones } from './settings-ui';
 
 const categories = [
   { title: 'Akun', items: ['profile', 'security', 'appearance'] },
   { title: 'Ruang kerja', items: ['whatsapp', 'templates', 'fields'] },
 ] as const;
-const colors = {
-  profile: tones.green,
-  security: tones.blue,
-  appearance: tones.purple,
-  whatsapp: tones.whatsapp,
-  templates: tones.amber,
-  fields: tones.pink,
-};
 
 function SettingsSearch({
   onSelect,
@@ -196,14 +187,7 @@ function SettingsSearch({
                         onClick={() => select(id)}
                         className="flex min-h-[60px] w-full items-center gap-3.5 rounded-xl px-[13px] py-2 text-left aria-selected:bg-[#e8f7f1] aria-selected:text-[#006f54] dark:aria-selected:bg-emerald-900/50 dark:aria-selected:text-emerald-200"
                       >
-                        <span
-                          className={
-                            colors[id] +
-                            ' grid size-[38px] shrink-0 place-items-center rounded-[10px]'
-                          }
-                        >
-                          <Icon className="size-5" />
-                        </span>
+                        <Icon className="size-5 shrink-0 text-[#424849] dark:text-[#a3b5b2]" />
                         <span className="min-w-0 flex-1">
                           <span className="block text-[15px] font-semibold">
                             {id === 'whatsapp'
