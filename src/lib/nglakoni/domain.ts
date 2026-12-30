@@ -132,6 +132,16 @@ export function filterVisibleKanbanDeals<
   });
 }
 
+/**
+ * Hanya misi yang dibuat lewat form manual "Tambah Misi -> Simpan Misi"
+ * (`POST /api/horizon/missions`) yang boleh diedit dari kartu Kanban.
+ * Misi hasil topik belajar (RPC nglakoni_command) tidak punya metadata
+ * `[Kategori: ...]` di notes dan harus read-only dari Kanban.
+ */
+export function isEditableKanbanDeal<T extends { notes?: string | null }>(deal: T): boolean {
+  return typeof deal.notes === 'string' && deal.notes.includes('[Kategori:');
+}
+
 export function validateProofFile(size: number, type: string) {
   if (!Number.isInteger(size) || size <= 0 || size > MAX_PROOF_BYTES) throw new Error('Ukuran bukti harus 1 byte–10 MiB.');
   if (!(PROOF_TYPES as readonly string[]).includes(type)) throw new Error('Gunakan JPEG, PNG, WebP, atau PDF.');

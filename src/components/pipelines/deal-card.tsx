@@ -14,6 +14,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { isEditableKanbanDeal } from '@/lib/nglakoni/domain';
 
 interface DealCardProps {
   deal: Deal;
@@ -45,6 +46,7 @@ export function DealCard({
   isOverlay,
 }: DealCardProps) {
   const contactLabel = deal.contact?.name || deal.contact?.phone || 'Pembelajar Mandiri';
+  const canEdit = !isOverlay && isEditableKanbanDeal(deal);
 
   const isStageAksi =
     stage?.name?.toLowerCase().includes('aksi') ||
@@ -81,15 +83,18 @@ export function DealCard({
   return (
     <div
       onClick={(e) => {
-        if (isOverlay) return;
+        if (!canEdit) return;
         e.stopPropagation();
         onEdit(deal);
       }}
+      title={canEdit ? undefined : 'Misi topik belajar hanya bisa dilihat, tidak dapat diedit'}
       className={cn(
-        'group relative w-full cursor-pointer rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] pl-4 pr-3.5 py-3.5 text-left shadow-2xs transition-all space-y-2.5',
+        'group relative w-full rounded-2xl border border-[#ebe8e1] dark:border-white/10 bg-white dark:bg-[#101c1e] pl-4 pr-3.5 py-3.5 text-left shadow-2xs transition-all space-y-2.5',
         isOverlay
           ? 'shadow-xl border-[#2d6a4f]'
-          : 'hover:-translate-y-0.5 hover:border-[#cbead9] dark:hover:border-[#2d6a4f] hover:shadow-md'
+          : canEdit
+            ? 'cursor-pointer hover:-translate-y-0.5 hover:border-[#cbead9] dark:hover:border-[#2d6a4f] hover:shadow-md'
+            : 'cursor-default'
       )}
     >
       {/* 4px Left Accent Bar */}
@@ -148,7 +153,12 @@ export function DealCard({
       </div>
 
       {/* Mission Title */}
-      <h4 className="text-xs sm:text-[13px] font-bold leading-snug text-[#16282d] dark:text-[#e5ede9] break-words group-hover:text-[#2d6a4f] dark:group-hover:text-[#95d5b2] transition-colors">
+      <h4
+        className={cn(
+          'text-xs sm:text-[13px] font-bold leading-snug text-[#16282d] dark:text-[#e5ede9] break-words transition-colors',
+          canEdit && 'group-hover:text-[#2d6a4f] dark:group-hover:text-[#95d5b2]',
+        )}
+      >
         {deal.title}
       </h4>
 

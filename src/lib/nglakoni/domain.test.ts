@@ -4,6 +4,7 @@ import {
   deriveProgress,
   filterVisibleKanbanDeals,
   imageType,
+  isEditableKanbanDeal,
   proofFileType,
   sanitizeModules,
   validateProjectUrl,
@@ -180,6 +181,24 @@ describe('filterVisibleKanbanDeals', () => {
       topics()
     );
     expect(result.map((deal) => deal.id)).toEqual(['manual-mission']);
+  });
+});
+
+describe('isEditableKanbanDeal', () => {
+  it('hanya deal misi manual hasil Simpan Misi yang boleh diedit', () => {
+    expect(
+      isEditableKanbanDeal({
+        notes: 'Catatan\n[Kategori: action]\n[Motivasi: Semangat]',
+      })
+    ).toBe(true);
+    expect(isEditableKanbanDeal({ notes: '[Kategori: reminder]' })).toBe(true);
+  });
+
+  it('kartu misi topik belajar (tanpa metadata kategori) tidak boleh diedit', () => {
+    expect(isEditableKanbanDeal({ notes: null })).toBe(false);
+    expect(isEditableKanbanDeal({ notes: '' })).toBe(false);
+    expect(isEditableKanbanDeal({ notes: 'Catatan bebas tanpa kategori' })).toBe(false);
+    expect(isEditableKanbanDeal({})).toBe(false);
   });
 });
 

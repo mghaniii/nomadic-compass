@@ -10,6 +10,7 @@ import type { ProofGalleryPayload } from '@/components/pipelines/nglakoni-action
 import {
   DEMO_EVIDENCE_ACCEPT,
   filterVisibleKanbanDeals,
+  isEditableKanbanDeal,
   type BoardContext,
   type KanbanMissionRef,
   type KanbanTopicRef,
@@ -427,6 +428,7 @@ export function PipelinesClientView({
   );
 
   const handleEditDeal = useCallback((deal: Deal) => {
+    if (!isEditableKanbanDeal(deal)) return;
     setEditingDeal(deal);
     setDefaultStageId(deal.stage_id);
     setDealFormOpen(true);
