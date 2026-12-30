@@ -3,10 +3,13 @@
 import { useMemo } from "react";
 import type { Deal, PipelineStage } from "@/types";
 import { DealCard } from "./deal-card";
+import { Button } from "@/components/ui/button";
+import { Plus } from "lucide-react";
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
   deals: Deal[];
+  onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
   onVerifyProof?: (deal: Deal) => void;
 }
@@ -14,6 +17,7 @@ interface PipelineBoardProps {
 export function PipelineBoard({
   stages,
   deals,
+  onAddDeal,
   onEditDeal,
   onVerifyProof,
 }: PipelineBoardProps) {
@@ -39,6 +43,7 @@ export function PipelineBoard({
           key={stage.id}
           stage={stage}
           deals={dealsByStage.get(stage.id) ?? []}
+          onAddDeal={onAddDeal}
           onEditDeal={onEditDeal}
           onVerifyProof={onVerifyProof}
         />
@@ -81,11 +86,13 @@ export function PipelineBoard({
 function StageColumn({
   stage,
   deals,
+  onAddDeal,
   onEditDeal,
   onVerifyProof,
 }: {
   stage: PipelineStage;
   deals: Deal[];
+  onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
   onVerifyProof?: (deal: Deal) => void;
 }) {
@@ -108,7 +115,7 @@ function StageColumn({
         {deals.length > 0 ? `${deals.length} Misi Aktif` : "Belum ada misi"}
       </p>
 
-      <div className="mt-3 flex flex-1 flex-col gap-2 min-h-[140px]">
+      <div className="mt-3 flex flex-1 flex-col gap-2 rounded-lg transition-all min-h-[140px]">
         {deals.length === 0 ? (
           <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#e5e2db] dark:border-white/10 py-10 text-center text-xs text-[#73787a] dark:text-[#8ea5a0]">
             Belum ada misi pada tahap ini
@@ -125,6 +132,16 @@ function StageColumn({
           ))
         )}
       </div>
+
+      <Button
+        variant="ghost"
+        size="sm"
+        onClick={() => onAddDeal(stage.id)}
+        className="mt-3 w-full justify-start border border-dashed border-[#e5e2db] dark:border-white/10 bg-[#ffffff] dark:bg-[#101c1e] text-[#424849] dark:text-[#8ea5a0] hover:border-[#cbead9] dark:hover:border-[#52b788]/40 hover:bg-[#ffffff] dark:hover:bg-[#152327] hover:text-[#16282d] dark:hover:text-[#e5ede9] text-xs font-medium"
+      >
+        <Plus className="mr-1.5 h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
+        <span>Tambah Misi</span>
+      </Button>
     </div>
   );
 }

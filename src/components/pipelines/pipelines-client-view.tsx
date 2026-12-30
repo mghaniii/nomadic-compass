@@ -198,6 +198,7 @@ export function PipelinesClientView({
 }: PipelinesClientViewProps) {
   const supabase = createClient();
   const canEditSettings = useCan('edit-settings');
+  const canCreateDeals = useCan('send-messages');
   const { accountId } = useAuth();
 
   // Tab mode: "execution" (Primary Design code.html) vs "matrix" (Kanban Board)
@@ -222,6 +223,7 @@ export function PipelinesClientView({
   // Mission form state
   const [dealFormOpen, setDealFormOpen] = useState(false);
   const [editingDeal, setEditingDeal] = useState<Deal | null>(null);
+  const [defaultStageId, setDefaultStageId] = useState<string>('');
 
   // Proof Modal state
   const [proofModalOpen, setProofModalOpen] = useState(false);
@@ -415,8 +417,18 @@ export function PipelinesClientView({
     setDeals(await loadDeals(selectedPipelineId));
   }, [loadDeals, selectedPipelineId]);
 
+  const handleAddDeal = useCallback(
+    (stageId?: string) => {
+      setEditingDeal(null);
+      setDefaultStageId(stageId ?? stages[0]?.id ?? '');
+      setDealFormOpen(true);
+    },
+    [stages]
+  );
+
   const handleEditDeal = useCallback((deal: Deal) => {
     setEditingDeal(deal);
+    setDefaultStageId(deal.stage_id);
     setDealFormOpen(true);
   }, []);
 
@@ -547,6 +559,16 @@ export function PipelinesClientView({
               Alur Baru
             </GatedButton>
 
+            <GatedButton
+              canAct={canCreateDeals}
+              gateReason="membuat misi"
+              disabled={!selectedPipelineId || stages.length === 0}
+              onClick={() => handleAddDeal()}
+              className="bg-[#16282d] dark:bg-[#2d6a4f] text-white hover:bg-[#2c3e43] dark:hover:bg-[#3b8564] text-xs font-bold rounded-xl shadow-2xs h-8 px-3"
+            >
+              <Plus className="mr-1 h-3 w-3" />
+              Tambah Misi
+            </GatedButton>
           </div>
         )}
       </div>
@@ -574,6 +596,7 @@ export function PipelinesClientView({
               <PipelineBoard
                 stages={stages}
                 deals={deals}
+                onAddDeal={handleAddDeal}
                 onEditDeal={handleEditDeal}
                 onVerifyProof={handleOpenProofModal}
               />
@@ -668,6 +691,7 @@ export function PipelinesClientView({
           deal={editingDeal}
           pipelineId={selectedPipelineId}
           stages={stages}
+          defaultStageId={defaultStageId}
           onSaved={refreshDeals}
         />
       )}
