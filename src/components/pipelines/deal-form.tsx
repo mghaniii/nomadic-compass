@@ -22,6 +22,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { DatePicker } from '@/components/ui/date-picker';
+import { TimePicker } from '@/components/ui/time-picker';
 import {
   Check,
   X,
@@ -102,7 +104,7 @@ export function DealForm({
       }
 
       // Extract motivation if saved
-      const motMatch = rawNotes.match(/\[Motivasi Hermes:\s*([^\]]+)\]/);
+      const motMatch = rawNotes.match(/\[Motivasi(?:\s+[^\]:]+)?:\s*([^\]]+)\]/);
       if (motMatch && motMatch[1]) {
         setMotivationText(motMatch[1]);
       } else {
@@ -112,7 +114,7 @@ export function DealForm({
       // Cleaned user notes
       const cleanNotes = rawNotes
         .replace(/\[Kategori:\s*[^\]]+\]/g, '')
-        .replace(/\[Motivasi Hermes:\s*[^\]]+\]/g, '')
+        .replace(/\[Motivasi(?:\s+[^\]:]+)?:\s*[^\]]+\]/g, '')
         .trim();
       setNotes(cleanNotes);
     } else {
@@ -128,11 +130,11 @@ export function DealForm({
     }
   }, [open, deal, defaultStageId, stages]);
 
-  // Generate contextual AI motivation via Hermes Agent
+  // Generate contextual AI motivation
   const handleGenerateMotivation = async () => {
     if (!title.trim()) {
       toast.error(
-        'Ketikkan judul misi terlebih dahulu agar Hermes dapat meracik motivasi yang relevan.'
+        'Ketikkan judul misi terlebih dahulu agar motivasi yang relevan dapat diracik.'
       );
       return;
     }
@@ -153,7 +155,7 @@ export function DealForm({
       const data = await res.json();
       if (data.success && data.motivation) {
         setMotivationText(data.motivation);
-        toast.success('Pesan semangat Hermes berhasil diracik!');
+        toast.success('Pesan semangat berhasil diracik!');
       } else {
         toast.error(data.error || 'Gagal meracik motivasi AI');
       }
@@ -207,13 +209,13 @@ export function DealForm({
       switch (data.data?.status) {
         case 'delivered':
           toast.success(
-            'Misi disimpan & pengingat WhatsApp berhasil dikirim oleh Hermes Agent!'
+            'Misi disimpan & pengingat WhatsApp berhasil dikirim!'
           );
           break;
         case 'held':
           toast.info(
             data.data.circadianReason ||
-              'Pengingat ditahan oleh Hermes (di luar jam aktif).'
+              'Pengingat ditahan (di luar jam aktif).'
           );
           break;
         case 'needs_phone':
@@ -223,7 +225,7 @@ export function DealForm({
           break;
         case 'scheduled':
           toast.success(
-            'Misi dijadwalkan. Pengingat WhatsApp dikirim Hermes pada waktunya.'
+            'Misi dijadwalkan. Pengingat WhatsApp dikirim pada waktunya.'
           );
           break;
         case 'queued':
@@ -406,24 +408,17 @@ export function DealForm({
                     <span className="text-[10px] font-semibold text-[#16282d]/70 dark:text-[#8ea5a0]">
                       Tanggal Agenda:
                     </span>
-                    <Input
-                      type="date"
+                    <DatePicker
                       value={dueDate}
-                      onChange={(e) => setDueDate(e.target.value)}
-                      className="h-9 rounded-xl border-[#ebe8e1] bg-white text-xs text-[#16282d] dark:border-white/10 dark:bg-[#152327] dark:text-[#e5ede9]"
+                      onChange={setDueDate}
+                      placeholder="Pilih tanggal agenda"
                     />
                   </div>
                   <div className="space-y-1">
                     <span className="text-[10px] font-semibold text-[#16282d]/70 dark:text-[#8ea5a0]">
-                      Jam Pelaksanaan:
+                      Jam Pengingat:
                     </span>
-                    <Input
-                      type="time"
-                      value={dueTime}
-                      onChange={(e) => setDueTime(e.target.value)}
-                      placeholder="11:00"
-                      className="h-9 rounded-xl border-[#ebe8e1] bg-white text-xs text-[#16282d] dark:border-white/10 dark:bg-[#152327] dark:text-[#e5ede9]"
-                    />
+                    <TimePicker value={dueTime} onChange={setDueTime} />
                   </div>
                 </div>
               </div>
@@ -435,11 +430,11 @@ export function DealForm({
                     <Calendar className="h-3.5 w-3.5 text-[#2d6a4f] dark:text-[#95d5b2]" />
                     <span>Target Tanggal Selesai</span>
                   </Label>
-                  <Input
-                    type="date"
+                  <DatePicker
                     value={dueDate}
-                    onChange={(e) => setDueDate(e.target.value)}
-                    className="h-9 rounded-xl border-[#ebe8e1] bg-[#faf8f5] text-xs text-[#16282d] dark:border-white/10 dark:bg-[#152327] dark:text-[#e5ede9]"
+                    onChange={setDueDate}
+                    placeholder="Pilih target tanggal"
+                    className="bg-[#faf8f5]"
                   />
                 </div>
 
@@ -513,7 +508,7 @@ export function DealForm({
                   ) : (
                     <>
                       <Sparkles className="h-3 w-3 text-[#2d6a4f] dark:text-[#95d5b2]" />
-                      <span>Buat Motivasi Hermes</span>
+                      <span>Buat Motivasi</span>
                     </>
                   )}
                 </button>
@@ -532,7 +527,7 @@ export function DealForm({
                 <div className="animate-in fade-in space-y-1 rounded-xl border border-[#2d6a4f]/25 bg-[#cbead9]/20 p-3 duration-200 dark:border-[#52b788]/30 dark:bg-[#1a382b]/50">
                   <div className="flex items-center gap-1.5 text-[10px] font-bold tracking-wider text-[#2d6a4f] uppercase dark:text-[#95d5b2]">
                     <Sparkles className="h-3 w-3 text-[#2d6a4f] dark:text-[#95d5b2]" />
-                    <span>Pesan Semangat Pamong Hermes (AI):</span>
+                    <span>Pesan Semangat Pamong (AI):</span>
                   </div>
                   <p className="text-xs leading-relaxed text-[#16282d]/85 italic dark:text-[#e5ede9]/85">
                     &ldquo;{motivationText}&rdquo;
@@ -556,7 +551,7 @@ export function DealForm({
                     Tembakkan Pengingat Proaktif ke WhatsApp
                   </span>
                   <p className="mt-0.5 text-[11px] leading-relaxed text-[#16282d]/65 dark:text-[#8ea5a0]">
-                    Hermes Agent akan otomatis mengirim pesan WA lengkap dengan
+                    Sistem akan otomatis mengirim pesan WA lengkap dengan
                     jadwal, durasi fokus, dan pesan motivasi.
                   </p>
                 </div>

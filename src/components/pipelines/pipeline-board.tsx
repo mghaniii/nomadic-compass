@@ -1,29 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  DndContext,
-  DragOverlay,
-  KeyboardSensor,
-  PointerSensor,
-  useSensor,
-  useSensors,
-  useDroppable,
-  useDraggable,
-  closestCorners,
-  type DragEndEvent,
-  type DragStartEvent,
-} from "@dnd-kit/core";
+import { useMemo } from "react";
 import type { Deal, PipelineStage } from "@/types";
 import { DealCard } from "./deal-card";
 import { Button } from "@/components/ui/button";
 import { Plus } from "lucide-react";
-import { useAuth } from "@/hooks/use-auth";
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
   deals: Deal[];
-  onDealMoved: (dealId: string, newStageId: string) => void;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
   onVerifyProof?: (deal: Deal) => void;
@@ -32,14 +17,10 @@ interface PipelineBoardProps {
 export function PipelineBoard({
   stages,
   deals,
-  onDealMoved,
   onAddDeal,
   onEditDeal,
   onVerifyProof,
 }: PipelineBoardProps) {
-  const { defaultCurrency } = useAuth();
-  const [activeDealId, setActiveDealId] = useState<string | null>(null);
-
   const sortedStages = useMemo(
     () => [...stages].sort((a, b) => a.position - b.position),
     [stages],
@@ -55,92 +36,18 @@ export function PipelineBoard({
     return map;
   }, [sortedStages, deals]);
 
-  const sensors = useSensors(
-    // 5px activation distance avoids clicks being interpreted as drags.
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
-    // Keyboard drag support: focus a card, Space to pick up, arrows to move,
-    // Space to drop, Escape to cancel.
-    useSensor(KeyboardSensor),
-  );
-
-  const activeDeal = activeDealId
-    ? deals.find((d) => d.id === activeDealId) ?? null
-    : null;
-
-  function handleDragStart(event: DragStartEvent) {
-    setActiveDealId(String(event.active.id));
-  }
-
-  function handleDragEnd(event: DragEndEvent) {
-    setActiveDealId(null);
-    const { active, over } = event;
-    if (!over) return;
-    const dealId = String(active.id);
-    const targetStageId = String(over.id);
-
-    const deal = deals.find((d) => d.id === dealId);
-    if (!deal || deal.stage_id === targetStageId) return;
-    if (!sortedStages.some((s) => s.id === targetStageId)) return;
-
-    const targetStage = sortedStages.find((s) => s.id === targetStageId);
-    const isStageKarya =
-      targetStage?.name?.toLowerCase().includes("karya") ||
-      targetStage?.name?.toLowerCase().includes("terverifikasi") ||
-      targetStage?.position === 3;
-
-    // If moved directly to Karya Terverifikasi, verify physical proof first
-    if (isStageKarya && onVerifyProof && deal.status !== "won") {
-      onVerifyProof(deal);
-      return;
-    }
-
-    onDealMoved(dealId, targetStageId);
-  }
-
-  function handleDragCancel() {
-    setActiveDealId(null);
-  }
-
   return (
-    <DndContext
-      sensors={sensors}
-      collisionDetection={closestCorners}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
-    >
-      <div className="pipeline-scroll flex gap-4 overflow-x-auto pb-6 pt-2 snap-x snap-mandatory lg:snap-none">
-        {sortedStages.map((stage) => {
-          const stageDeals = dealsByStage.get(stage.id) ?? [];
-          const totalValue = stageDeals.reduce((sum, d) => sum + (d.value || 0), 0);
-          return (
-            <StageColumn
-              key={stage.id}
-              stage={stage}
-              deals={stageDeals}
-              totalValue={totalValue}
-              currency={defaultCurrency}
-              onAddDeal={onAddDeal}
-              onEditDeal={onEditDeal}
-              onVerifyProof={onVerifyProof}
-            />
-          );
-        })}
-      </div>
-
-      <DragOverlay>
-        {activeDeal && (
-          <div className="w-[280px]">
-            <DealCard
-              deal={activeDeal}
-              stage={sortedStages.find((s) => s.id === activeDeal.stage_id) ?? null}
-              onEdit={() => {}}
-              onVerifyProof={onVerifyProof}
-              isOverlay
-            />
-          </div>
-        )}
-      </DragOverlay>
+    <div className="pipeline-scroll flex gap-4 overflow-x-auto pb-6 pt-2 snap-x snap-mandatory lg:snap-none">
+      {sortedStages.map((stage) => (
+        <StageColumn
+          key={stage.id}
+          stage={stage}
+          deals={dealsByStage.get(stage.id) ?? []}
+          onAddDeal={onAddDeal}
+          onEditDeal={onEditDeal}
+          onVerifyProof={onVerifyProof}
+        />
+      ))}
 
       <style jsx global>{`
         @media (hover: none), (pointer: coarse) {
@@ -172,29 +79,23 @@ export function PipelineBoard({
           }
         }
       `}</style>
-    </DndContext>
+    </div>
   );
 }
 
 function StageColumn({
   stage,
   deals,
-  totalValue,
-  currency,
   onAddDeal,
   onEditDeal,
   onVerifyProof,
 }: {
   stage: PipelineStage;
   deals: Deal[];
-  totalValue: number;
-  currency: string;
   onAddDeal: (stageId: string) => void;
   onEditDeal: (deal: Deal) => void;
   onVerifyProof?: (deal: Deal) => void;
 }) {
-  const { setNodeRef, isOver } = useDroppable({ id: stage.id });
-
   return (
     <div className="flex w-[85vw] min-w-[260px] max-w-[320px] shrink-0 snap-start flex-col rounded-xl border border-[#ebe8e1] dark:border-white/10 bg-[#f6f3ec]/80 dark:bg-[#152327] p-4 shadow-2xs lg:w-auto lg:max-w-none lg:flex-1 lg:basis-[260px] lg:shrink lg:snap-none">
       {/* 3px colored top border */}
@@ -214,21 +115,14 @@ function StageColumn({
         {deals.length > 0 ? `${deals.length} Misi Aktif` : "Belum ada misi"}
       </p>
 
-      <div
-        ref={setNodeRef}
-        className={`mt-3 flex flex-1 flex-col gap-2 rounded-lg transition-all min-h-[140px] ${
-          isOver
-            ? "bg-[#496457]/5 outline outline-2 outline-dashed outline-[#496457] outline-offset-2"
-            : ""
-        }`}
-      >
+      <div className="mt-3 flex flex-1 flex-col gap-2 rounded-lg transition-all min-h-[140px]">
         {deals.length === 0 ? (
-          <div className="flex flex-1 items-center justify-center rounded-lg border-2 border-dashed border-[#e5e2db] dark:border-white/10 py-10 text-xs text-[#73787a] dark:text-[#8ea5a0]">
-            Tarik misi ke sini
+          <div className="flex flex-1 items-center justify-center rounded-lg border border-dashed border-[#e5e2db] dark:border-white/10 py-10 text-center text-xs text-[#73787a] dark:text-[#8ea5a0]">
+            Belum ada misi pada tahap ini
           </div>
         ) : (
           deals.map((deal) => (
-            <DraggableDealCard
+            <DealCard
               key={deal.id}
               deal={deal}
               stage={stage}
@@ -248,38 +142,6 @@ function StageColumn({
         <Plus className="mr-1.5 h-3.5 w-3.5 text-[#496457] dark:text-[#95d5b2]" />
         <span>Tambah Misi</span>
       </Button>
-    </div>
-  );
-}
-
-function DraggableDealCard({
-  deal,
-  stage,
-  onEdit,
-  onVerifyProof,
-}: {
-  deal: Deal;
-  stage: PipelineStage;
-  onEdit: (deal: Deal) => void;
-  onVerifyProof?: (deal: Deal) => void;
-}) {
-  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
-    id: deal.id,
-  });
-
-  return (
-    <div
-      ref={setNodeRef}
-      {...listeners}
-      {...attributes}
-      style={{ opacity: isDragging ? 0.3 : 1, touchAction: "none" }}
-    >
-      <DealCard
-        deal={deal}
-        stage={stage}
-        onEdit={onEdit}
-        onVerifyProof={onVerifyProof}
-      />
     </div>
   );
 }

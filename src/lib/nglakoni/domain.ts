@@ -95,6 +95,53 @@ export function deriveEvidenceProgress(evidence: {
   };
 }
 
+export interface KanbanMissionRef {
+  id: string;
+  topic_id: string | null;
+}
+
+export interface KanbanTopicRef {
+  id: string;
+  status: string | null;
+}
+
+/**
+ * Kanban hanya boleh menampilkan deal yang masih terhubung ke topik belajar
+ * yang hidup (bukan archived). Deal manual (tanpa mission_id) dan misi manual
+ * ber-kategori (notes `[Kategori: ...]`) tetap ditampilkan walau tanpa topik.
+ * Mission yatim (`topic_id=NULL`) tanpa catatan kategori adalah sisa topik
+ * yang sudah dihapus dan harus disembunyikan.
+ */
+export function filterVisibleKanbanDeals<
+  T extends { mission_id?: string | null; notes?: string | null },
+>(
+  deals: T[],
+  missionsById: Map<string, KanbanMissionRef>,
+  topicsById: Map<string, KanbanTopicRef>
+): T[] {
+  return deals.filter((deal) => {
+    if (!deal.mission_id) return true;
+    const mission = missionsById.get(deal.mission_id);
+    if (!mission) return false;
+    if (!mission.topic_id) {
+      return typeof deal.notes === 'string' && deal.notes.includes('[Kategori:');
+    }
+    const topic = topicsById.get(mission.topic_id);
+    if (!topic) return false;
+    return topic.status !== 'archived';
+  });
+}
+
+/**
+ * Hanya misi yang dibuat lewat form manual "Tambah Misi -> Simpan Misi"
+ * (`POST /api/horizon/missions`) yang boleh diedit dari kartu Kanban.
+ * Misi hasil topik belajar (RPC nglakoni_command) tidak punya metadata
+ * `[Kategori: ...]` di notes dan harus read-only dari Kanban.
+ */
+export function isEditableKanbanDeal<T extends { notes?: string | null }>(deal: T): boolean {
+  return typeof deal.notes === 'string' && deal.notes.includes('[Kategori:');
+}
+
 export function validateProofFile(size: number, type: string) {
   if (!Number.isInteger(size) || size <= 0 || size > MAX_PROOF_BYTES) throw new Error('Ukuran bukti harus 1 byte–10 MiB.');
   if (!(PROOF_TYPES as readonly string[]).includes(type)) throw new Error('Gunakan JPEG, PNG, WebP, atau PDF.');
