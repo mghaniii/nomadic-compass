@@ -15,15 +15,6 @@ const groups = [
   { title: 'Ruang kerja', items: ['whatsapp', 'templates', 'fields'] },
 ] as const;
 
-const colors = {
-  profile: 'bg-[#e0f6ee] text-[#00795b]',
-  security: 'bg-[#eaf0ff] text-[#2862e8]',
-  appearance: 'bg-[#f1ebff] text-[#7540d6]',
-  whatsapp: 'bg-[#def9e9] text-[#009d50]',
-  templates: 'bg-[#fff3da] text-[#ab6200]',
-  fields: 'bg-[#fceaf0] text-[#be3764]',
-};
-
 export function SettingsOverview({
   onSelect,
 }: {
@@ -141,11 +132,7 @@ export function SettingsOverview({
                     onClick={() => onSelect(id)}
                     className="settings-row group flex min-h-24 w-full items-center gap-3 py-4 text-left tracking-[-0.02em] @sm/list:gap-[15px]"
                   >
-                    <span
-                      className={`grid size-10 shrink-0 place-items-center rounded-[13px] @sm/list:size-11 ${colors[id]}`}
-                    >
-                      <Icon className="size-[21px]" />
-                    </span>
+                    <Icon className="size-5 shrink-0 text-[#424849] transition-colors group-hover:text-[#00785b] dark:text-[#a3b5b2] dark:group-hover:text-emerald-300" />
                     <span className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-2">
                       <span>
                         <span className="block font-semibold transition-colors group-hover:text-[#00785b] dark:group-hover:text-emerald-300">

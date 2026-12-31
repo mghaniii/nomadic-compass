@@ -21,16 +21,15 @@ export const secondary =
 export const notice =
   'flex flex-wrap items-center gap-4 rounded-2xl border border-[#c9eadd] bg-[#e9f7f2] p-5 @2xl:px-[26px] @2xl:py-[25px] dark:border-emerald-700/50 dark:bg-emerald-900/20';
 export const tones = {
-  green: 'bg-[#dff6ee] text-[#00795b]',
-  blue: 'bg-[#eaf0ff] text-[#2862df]',
-  purple: 'bg-[#f1ebff] text-[#7540d6]',
-  amber: 'bg-[#fff3da] text-[#a86000]',
-  pink: 'bg-[#fceaf0] text-[#be3764]',
-  whatsapp: 'bg-[#def9e9] text-[#008845]',
+  green: 'bg-transparent text-[#424849] dark:text-[#a3b5b2]',
+  blue: 'bg-transparent text-[#424849] dark:text-[#a3b5b2]',
+  purple: 'bg-transparent text-[#424849] dark:text-[#a3b5b2]',
+  amber: 'bg-transparent text-[#424849] dark:text-[#a3b5b2]',
+  pink: 'bg-transparent text-[#424849] dark:text-[#a3b5b2]',
+  whatsapp: 'bg-transparent text-[#424849] dark:text-[#a3b5b2]',
 };
 export function PanelTitle({
   icon: Icon,
-  tone = 'green',
   children,
 }: {
   icon: LucideIcon;
@@ -38,15 +37,11 @@ export function PanelTitle({
   children: React.ReactNode;
 }) {
   return (
-    <h2 className="flex items-center gap-3 text-[19px] leading-tight font-bold tracking-[-.035em]">
-      <span
-        className={
-          'grid size-10 shrink-0 place-items-center rounded-[10px] ' +
-          tones[tone]
-        }
-      >
-        <Icon size={20} />
-      </span>
+    <h2 className="flex items-center gap-2.5 text-[19px] leading-tight font-bold tracking-[-.035em]">
+      <Icon
+        size={20}
+        className="shrink-0 text-[#424849] dark:text-[#a3b5b2]"
+      />
       {children}
     </h2>
   );
@@ -60,9 +55,10 @@ export function ChatLink({
 }) {
   return (
     <div className={notice}>
-      <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-[#d2f1e5] text-[#00795b]">
-        <MessageSquareText size={20} />
-      </span>
+      <MessageSquareText
+        size={20}
+        className="shrink-0 text-[#424849] dark:text-[#a3b5b2]"
+      />
       <div className="min-w-0 flex-1 basis-48">
         <h3 className="font-semibold">{title}</h3>
         <p className={muted + ' mt-1'}>{description}</p>
